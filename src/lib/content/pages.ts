@@ -12,8 +12,8 @@ export const DEFAULT_PAGES: Record<PageSlug, { title_ar: string; title_en: strin
   shipping: {
     title_ar: "الشحن والتوصيل",
     title_en: "Shipping & delivery",
-    body_ar: "نوصل لكل محافظات العراق.\n\n• بغداد: ١–٢ يوم عمل، مع خيار التوصيل السريع خلال ٢٤ ساعة.\n• باقي المحافظات: ٢–٥ أيام عمل.\n• الطلبات المطبوعة حسب الطلب تحتاج ٢–٤ أيام إضافية للإنتاج.\n\nرسوم التوصيل تظهر عند إتمام الطلب حسب المحافظة. التوصيل مجاني للطلبات فوق ١٥٠ ألف دينار.\n\nالدفع نقداً عند الاستلام.",
-    body_en: "We deliver to every governorate in Iraq.\n\n• Baghdad: 1–2 business days, with express delivery within 24 hours.\n• Other governorates: 2–5 business days.\n• Custom printed orders need an extra 2–4 days for production.\n\nDelivery fees are shown at checkout based on your governorate. Free delivery on orders over 150,000 IQD.\n\nPay cash on delivery.",
+    body_ar: "نوصل لكل محافظات العراق.\n\n• التوصيل خلال ٢–٣ أيام لبغداد وكل المحافظات.\n• الطلبات المطبوعة حسب الطلب تحتاج ٢–٤ أيام إضافية للإنتاج.\n\nرسوم التوصيل تظهر عند إتمام الطلب حسب المحافظة. التوصيل مجاني للطلبات فوق ١٥٠ ألف دينار.\n\nالدفع نقداً عند الاستلام.",
+    body_en: "We deliver to every governorate in Iraq.\n\n• Delivery takes 2–3 days to Baghdad and every governorate.\n• Custom printed orders need an extra 2–4 days for production.\n\nDelivery fees are shown at checkout based on your governorate. Free delivery on orders over 150,000 IQD.\n\nPay cash on delivery.",
   },
   returns: {
     title_ar: "الاستبدال والإرجاع",

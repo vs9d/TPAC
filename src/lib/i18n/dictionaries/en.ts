@@ -166,7 +166,7 @@ const en: Dict = {
     material: "Fabric & material",
     printing: "Printing",
     delivery: "Delivery & returns",
-    deliveryBody: "Delivery in 1–3 days in Baghdad and 2–5 days to other governorates. Cash on delivery. No exchanges or returns: every piece is printed to order, just for you.",
+    deliveryBody: "Delivery in 2–3 days to Baghdad and every governorate. Cash on delivery. No exchanges or returns: every piece is printed to order, just for you.",
     related: "You may also like",
     reviews: "Reviews",
     noReviews: "No reviews yet.",

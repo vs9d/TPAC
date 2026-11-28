@@ -5,9 +5,9 @@ export function defaultFaq(s: { lead_days_min: number; lead_days_max: number; mi
   return [
     {
       q_ar: "شگد ياخذ الطلب حتى يوصلني؟",
-      a_ar: `نطبع قطعتك خلال ${s.lead_days_min}–${s.lead_days_max} أيام عمل، وبعدها التوصيل ياخذ ١–٣ أيام لبغداد و٢–٥ أيام لباقي المحافظات.`,
+      a_ar: `نطبع قطعتك خلال ${s.lead_days_min}–${s.lead_days_max} أيام عمل، وبعدها التوصيل ياخذ ٢–٣ أيام لبغداد وكل المحافظات.`,
       q_en: "How long until my order arrives?",
-      a_en: `We print your piece in ${s.lead_days_min}–${s.lead_days_max} working days, then delivery takes 1–3 days in Baghdad and 2–5 days elsewhere.`,
+      a_en: `We print your piece in ${s.lead_days_min}–${s.lead_days_max} working days, then delivery takes 2–3 days to Baghdad and every governorate.`,
     },
     {
       q_ar: "شگد سعر التوصيل؟",
