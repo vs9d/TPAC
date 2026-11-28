@@ -2003,6 +2003,48 @@ await flow("TPAC Creators: join → approval → design on the official mockup w
   await adminCtx.close();
 });
 
+await flow("TPAC Creators: a customer who already has an account is sent to sign in, then joins", async (page) => {
+  await db.query("delete from rate_limits");
+  const email = `fan${Date.now()}@example.com`;
+  // an ordinary TPAC customer account
+  await page.goto(`${BASE}/ar/account/register`);
+  await page.fill("#full_name", "Mustafa Fan");
+  await page.fill("#email", email);
+  await page.fill("#phone", `0773${String(Date.now()).slice(-7)}`);
+  await page.fill("#password", "fan-pass-2026");
+  await page.fill("#confirm", "fan-pass-2026");
+  await page.getByRole("button", { name: "إنشاء الحساب" }).click();
+  await page.waitForURL(/account$/);
+  await page.context().clearCookies();
+  // later, signed out, they apply as a creator with the same email
+  const uname = `fan${Date.now() % 1000000}`;
+  await page.goto(`${BASE}/ar/creators/join`);
+  const form = page.locator("form:has(input[name=display_name])");
+  await form.locator("input[name=display_name]").fill("Mustafa Fan");
+  await form.getByLabel("اسم المستخدم").fill(uname);
+  await form.locator("input[name=phone]").fill(`0774${String(Date.now()).slice(-7)}`);
+  await form.locator("input[name=email]").fill(email);
+  await form.locator("input[name=password]").fill("another-pass-2026");
+  await form.getByLabel("Instagram", { exact: true }).fill(`@${uname}`);
+  await form.getByRole("button", { name: "قدّم طلب الانضمام" }).click();
+  await page.getByText("عندك حساب TPAC بهالإيميل").waitFor();
+  assert.equal((await one("select count(*)::int n from creators where username = $1", [uname])).n, 0);
+  // sign in → back to the join page, signed in, the email already filled → apply
+  await form.getByRole("link", { name: "سجّل دخول" }).click();
+  await page.waitForURL(/account\/login/);
+  await page.fill("#email", email);
+  await page.fill("#password", "fan-pass-2026");
+  await page.locator("form:has(#password)").getByRole("button").last().click();
+  await page.waitForURL(/creators\/join/);
+  const form2 = page.locator("form:has(input[name=display_name])");
+  assert.equal(await form2.locator("input[name=email]").inputValue(), email);
+  await form2.getByLabel("اسم المستخدم").fill(uname);
+  await form2.getByRole("button", { name: "قدّم طلب الانضمام" }).click();
+  await page.getByText(/وصل طلبك/).first().waitFor({ timeout: 20000 });
+  const c = await one("select status, email, socials from creators where username = $1", [uname]);
+  assert.deepEqual([c.status, c.email], ["pending", email]);
+});
+
 await flow("app (PWA): manifest, service worker, offline page, install on iPhone, phone notifications", async (page, ctx) => {
   // the manifest: installable, with maskable icons and shortcuts
   const man = await (await page.request.get(`${BASE}/manifest.webmanifest`)).json();

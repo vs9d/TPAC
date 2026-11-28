@@ -31,6 +31,7 @@ export function CreatorJoinForm({ signedIn, defaults }: { signedIn: boolean; def
   const [done, setDone] = useState<{ needsEmail: boolean } | null>(null);
   const [avatar, setAvatar] = useState<File | null>(null);
   const [user, setUser] = useState("");
+  const [hasAccount, setHasAccount] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -44,16 +45,18 @@ export function CreatorJoinForm({ signedIn, defaults }: { signedIn: boolean; def
       });
       if (!r.ok) {
         setErrors(r.fields ?? {});
+        setHasAccount(r.error === "email_taken");
         toast.error(
           r.fields?.username ? (r.fields.username === "taken" ? (ar ? "اسم المستخدم محجوز — جرّب غيره" : "That username is taken") : (ar ? "اسم المستخدم: حروف إنكليزية صغيرة وأرقام و _ . (٣ حروف أو أكثر)" : "Username: lowercase letters, digits, _ and . (3+)"))
-            : r.error === "email_taken" ? (ar ? "هذا الإيميل عنده حساب — سجّل دخول أولاً" : "That email has an account — sign in first")
+            : r.error === "email_taken" ? (ar ? "هذا الإيميل عنده حساب بـ TPAC — سجّل دخول بيه وكمّل" : "That email already has a TPAC account — sign in with it to continue")
+              : r.error === "not_ready" ? (ar ? "خدمة المبدعين بعدها تتجهّز — جرّب بعد شوي" : "Creators isn't ready yet — try again shortly")
               : r.error === "weak_password" ? (ar ? "الرمز ضعيف — ٨ أحرف أو أكثر" : "Password too weak — 8+ characters")
                 : r.error === "already" ? (ar ? "عندك طلب انضمام من قبل" : "You've already applied")
                   : r.fields?.email ? (ar ? "اكتب إيميل صحيح — عليه توصلك إشعارات المبيعات والأرباح" : "Enter a valid email — sales and earnings notifications go there")
                   : r.fields?.phone ? (ar ? "رقم الهاتف غير صحيح" : "Phone number is not valid")
                     : r.error === "rate_limited" ? (ar ? "محاولات كثيرة — حاول بعد شوي" : "Too many tries — try again shortly")
                       : r.error === "signup_busy" ? (ar ? "التسجيلات كثيرة هسه — جرّب بعد ساعة، أو سجّل دخول إذا عندك حساب" : "Too many sign-ups right now — try again in an hour, or sign in if you have an account")
-                      : creatorFieldError(r.fields, ar) ?? (r.error === "generic" ? (ar ? "صار خلل بسيط — جرّب مرة ثانية" : "Something went wrong — try again") : ar ? "تأكد من الخانات" : "Check the fields"),
+                      : creatorFieldError(r.fields, ar) ?? (r.error === "generic" ? (ar ? `صار خلل بسيط — جرّب مرة ثانية${r.ref ? ` (رمز ${r.ref})` : ""}` : `Something went wrong — try again${r.ref ? ` (code ${r.ref})` : ""}`) : ar ? "تأكد من الخانات" : "Check the fields"),
         );
         return;
       }
@@ -132,6 +135,12 @@ export function CreatorJoinForm({ signedIn, defaults }: { signedIn: boolean; def
           {SOCIALS.map(([k, label]) => <input key={k} name={k} type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} dir="ltr" className={cn("field w-full text-sm", err(`socials.${k}`))} placeholder={k === "website" ? "Website — yoursite.com" : `${label} — @yourname`} aria-label={label} aria-invalid={!!errors[`socials.${k}`]} />)}
         </div>
       </fieldset>
+      {hasAccount && !signedIn && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pine bg-pine-soft/40 p-4 text-sm">
+          <span>{ar ? "عندك حساب TPAC بهالإيميل. سجّل دخول بيه، وترجع لهالصفحة تكمّل طلب الانضمام." : "You already have a TPAC account with this email. Sign in, and you'll come back here to finish."}</span>
+          <Link href={`/${locale}/account/login?next=${encodeURIComponent(`/${locale}/creators/join`)}`} className="btn btn-brand h-11 px-5">{ar ? "سجّل دخول" : "Sign in"}</Link>
+        </div>
+      )}
       <button type="submit" disabled={pending || user.length < 3} className="btn btn-brand h-12 w-full text-base">
         {pending ? <Loader2 className="size-5 animate-spin" /> : <Sparkles className="size-5" />} {ar ? "قدّم طلب الانضمام" : "Apply to join"}
       </button>

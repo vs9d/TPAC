@@ -381,7 +381,7 @@ const checkPw = (pw, stored) => {
 };
 const refreshTokens = new Map();
 function userJson(u) {
-  return { id: u.id, aud: "authenticated", role: "authenticated", email: u.email, email_confirmed_at: u.created_at, phone: "", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: u.raw_user_meta_data ?? {}, identities: [], created_at: u.created_at, updated_at: u.created_at, is_anonymous: false };
+  return { id: u.id, aud: "authenticated", role: "authenticated", email: u.email, email_confirmed_at: u.created_at, phone: "", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: u.raw_user_meta_data ?? {}, identities: [{ id: u.id, user_id: u.id, provider: "email", identity_data: { email: u.email, sub: u.id } }], created_at: u.created_at, updated_at: u.created_at, is_anonymous: false };
 }
 function session(u) {
   const now = Math.floor(Date.now() / 1000);

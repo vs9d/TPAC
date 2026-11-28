@@ -15,7 +15,7 @@ import { skuPrefix } from "@/lib/product-tools";
 import { normalizeSocialLink, type CreatorSocial } from "@/lib/creator-labels";
 import { notifyAdmin } from "@/lib/notifications";
 
-type Fail = { ok: false; error: string; fields?: Record<string, string> };
+type Fail = { ok: false; error: string; fields?: Record<string, string>; ref?: string };
 // "@name", "name", "instagram.com/name" or a full link → a clean https link (anything else: "url")
 const link = (kind: CreatorSocial) => z.unknown().transform((v, ctx) => {
   const out = normalizeSocialLink(kind, v);
@@ -61,6 +61,7 @@ export async function joinCreators(input: unknown): Promise<{ ok: true; needsEma
   let userId: string | null = null;
   let email: string | null = null;
   let needsEmail = false;
+  let createdAccount = false;
   const session = await getSession();
   if (session) {
     userId = session.userId;
@@ -78,18 +79,29 @@ export async function joinCreators(input: unknown): Promise<{ ok: true; needsEma
       if (error?.code === "weak_password") return { ok: false, error: "weak_password" };
       if (error?.code === "email_address_invalid") return { ok: false, error: "validation", fields: { email: "invalid" } };
       if (error?.code === "over_email_send_rate_limit" || error?.code === "over_request_rate_limit" || error?.status === 429) return { ok: false, error: "signup_busy" };
-      console.error("joinCreators: sign-up failed", error?.code, error?.message);
-      return { ok: false, error: "generic" };
+      console.error("joinCreators: sign-up failed", error?.code, error?.status, error?.message);
+      return { ok: false, error: "generic", ref: `S-${error?.code ?? error?.status ?? "?"}` };
     }
+    // an email that already has a TPAC account: Supabase answers with a stand-in user (no identities) instead of an error
+    if (Array.isArray(data.user.identities) && data.user.identities.length === 0) return { ok: false, error: "email_taken" };
     userId = data.user.id;
     email = d.email;
     needsEmail = !data.session;
+    createdAccount = true;
   }
   const { error } = await db.from("creators").insert({
     user_id: userId, username: d.username, display_name: d.display_name, phone: d.phone, email,
     bio: d.bio || null, socials: cleanSocials(d.socials),
   });
-  if (error) return { ok: false, error: error.code === "23505" ? "already" : "generic" };
+  if (error) {
+    console.error("joinCreators: creator row failed", error.code, error.message);
+    // the account made a moment ago is removed again, so the same email can simply try again
+    if (createdAccount && userId) await db.auth.admin.deleteUser(userId).catch(() => undefined);
+    if (error.code === "23505") return { ok: false, error: createdAccount ? "validation" : "already", ...(createdAccount ? { fields: { username: "taken" } } : {}) };
+    if (error.code === "23503") return { ok: false, error: "email_taken" };
+    if (["42P01", "PGRST205", "PGRST204", "42703"].includes(String(error.code))) return { ok: false, error: "not_ready", ref: `D-${error.code}` };
+    return { ok: false, error: "generic", ref: `D-${error.code ?? "?"}` };
+  }
   after(() => notifyAdmin("inquiry.created", "طلب انضمام مبدع", `${d.display_name} (@${d.username})`, "/ar/admin/creators"));
   return { ok: true, needsEmail };
 }
