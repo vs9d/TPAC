@@ -14,6 +14,7 @@ const NAMES: Record<string, [string, string, string]> = {
   new_arrivals: ["وصل حديثاً", "New arrivals", 'data: {"limit": 8}'],
   featured_collection: ["مجموعة مختارة", "Featured collection", 'data: {"collection_slug": "baghdad-nights"} — أو جدولة مجموعة مميزة من صفحة المجموعات/الحملات'],
   best_sellers: ["الأكثر مبيعاً", "Best sellers", ""],
+  creators: ["تصاميم المبدعين", "Creator designs", "صور المبدعين وأحدث تصاميمهم المنشورة — تطلع تلقائياً لمن يكون أكو تصاميم مقبولة."],
   custom_design: ["التصميم الخاص", "Custom design", ""],
   bulk: ["الجامعات والشركات", "University & bulk", ""],
   story: ["قصة العلامة", "Brand story", ""],

@@ -1895,6 +1895,18 @@ await flow("TPAC Creators: join → approval → design on the official mockup w
   await admin.locator("section").filter({ hasText: "Baghdad Nights" }).getByRole("button", { name: "Approve & publish" }).click();
   await waitFor("select p.is_published from creator_products c join products p on p.id = c.product_id where c.id = $1", [cpId], (r) => r.is_published === true);
   const prod = await one("select p.slug, p.base_price from creator_products c join products p on p.id = c.product_id where c.id = $1", [cpId]);
+  // approved → on the homepage ("Designed by our creators") and on the creator designs page, with the creator's name
+  {
+    const v = await browser.newPage();
+    await v.goto(`${BASE}/en`);
+    const home = v.locator("section[aria-labelledby=home-creators]");
+    await home.getByText("Baghdad Nights").first().waitFor();
+    await home.getByRole("link", { name: /Ali Art/ }).first().waitFor();
+    await v.goto(`${BASE}/en/creators/designs`);
+    await v.getByRole("link", { name: /Baghdad Nights/ }).first().waitFor();
+    assert.ok(await v.getByText("Ali Art").count() > 0, "creator name on the card");
+    await v.close();
+  }
 
   // 5) the store: creator page + product page credit the creator
   const buyerCtx = await browser.newContext({ viewport: { width: 1366, height: 900 } });

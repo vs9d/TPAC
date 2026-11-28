@@ -49,6 +49,7 @@ export default async function CreatorsPage({ params }: { params: Promise<{ local
               <Link href={`/${locale}/creators/join`} className="btn btn-accent h-12"><Sparkles className="size-5" /> {ar ? "انضم كمبدع" : "Join as a creator"}</Link>
             )}
             <Link href={`/${locale}/creators/top`} className="btn btn-outline h-12 border-paper/40 text-paper hover:bg-paper hover:text-ink"><Trophy className="size-5" /> {ar ? "أفضل المبدعين" : "Top creators"}</Link>
+            <Link href={`/${locale}/creators/designs`} className="btn btn-outline h-12 border-paper/40 text-paper hover:bg-paper hover:text-ink"><Sparkles className="size-5" /> {ar ? "تصاميم المبدعين" : "Creator designs"}</Link>
           </div>
           <ol className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {steps.map(([Icon, h, b], i) => {

@@ -155,7 +155,8 @@ export async function signCreatorUpload(input: unknown): Promise<{ ok: true; pat
   if (!parsed.success) return { ok: false, error: "validation" };
   const c = await getMyCreator();
   if (!c || c.status === "rejected" || c.status === "suspended") return { ok: false, error: "not_authorized" };
-  if (!(await rateLimit("upload", "creator"))) return { ok: false, error: "rate_limited" };
+  // approved creators upload as much as they like; only a pending account's profile pictures are limited (spam)
+  if (c.status !== "approved" && !(await rateLimit("upload", `creator:${c.user_id}`))) return { ok: false, error: "rate_limited" };
   const d = parsed.data;
   const ext = d.type === "image/png" ? "png" : d.type === "image/webp" ? "webp" : "jpg";
   let path: string;
@@ -182,7 +183,6 @@ export async function createCreatorDraft(productTypeId: string): Promise<{ ok: t
   const c = await assertCreator().catch(() => null);
   if (!c) return { ok: false, error: "not_authorized" };
   if (!uuid.safeParse(productTypeId).success) return { ok: false, error: "validation" };
-  if (!(await rateLimit("design", "creator-draft"))) return { ok: false, error: "rate_limited" };
   const db = createAdminClient();
   const { data: type } = await db.from("product_types").select("id, default_price, creator_base_price, category_id, creator_enabled, is_active, name_ar, name_en").eq("id", productTypeId).maybeSingle();
   if (!type || !type.creator_enabled || !type.is_active) return { ok: false, error: "type_unavailable" };

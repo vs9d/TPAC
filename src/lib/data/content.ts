@@ -33,6 +33,14 @@ export const getHomepageSections = cache(async (): Promise<HomepageSection[]> =>
   return (data as HomepageSection[]) ?? [];
 });
 
+/** Every section key in the CMS, hidden ones included (so a hidden section is never slotted back in). */
+export const getHomepageKeys = cache(async (): Promise<string[]> => {
+  if (!isSupabaseConfigured()) return [];
+  const supabase = await createClient();
+  const { data } = await supabase.from("homepage_sections").select("key");
+  return ((data ?? []) as { key: string }[]).map((r) => r.key);
+});
+
 export const getBanners = cache(async (placement: PromoBanner["placement"]): Promise<PromoBanner[]> => {
   if (!isSupabaseConfigured()) return [];
   const supabase = await createClient();

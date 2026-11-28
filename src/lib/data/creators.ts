@@ -13,11 +13,17 @@ export interface CreatorListing {
 export async function creatorListings(creatorId: string, opts: { publishedOnly?: boolean } = {}): Promise<CreatorListing[]> {
   if (!isSupabaseConfigured()) return [];
   const db = createAdminClient();
-  let q = db.from("creator_products")
-    .select("id, product_id, title, status, markup, base_price, view_count, created_at, review_note, product_types(name_ar), products!inner(slug, base_price, is_published, product_images(url, sort_order))")
-    .eq("creator_id", creatorId).order("created_at", { ascending: false }).limit(300);
-  if (opts.publishedOnly) q = q.eq("status", "approved").eq("products.is_published", true);
-  const { data } = await q;
+  // every listing, however many: read in pages of 500
+  const data: unknown[] = [];
+  for (let from = 0; ; from += 500) {
+    let q = db.from("creator_products")
+      .select("id, product_id, title, status, markup, base_price, view_count, created_at, review_note, product_types(name_ar), products!inner(slug, base_price, is_published, product_images(url, sort_order))")
+      .eq("creator_id", creatorId).order("created_at", { ascending: false }).order("id").range(from, from + 499);
+    if (opts.publishedOnly) q = q.eq("status", "approved").eq("products.is_published", true);
+    const { data: page } = await q;
+    data.push(...(page ?? []));
+    if (!page || page.length < 500) break;
+  }
   type Row = { id: string; product_id: string; title: string; status: string; markup: number; base_price: number; view_count: number; created_at: string; review_note: string | null; product_types: { name_ar: string } | null; products: { slug: string; base_price: number; is_published: boolean; product_images: { url: string; sort_order: number }[] } };
   return ((data ?? []) as unknown as Row[]).map((r) => ({
     id: r.id, product_id: r.product_id, title: r.title, status: r.status, markup: r.markup, base_price: r.base_price, view_count: r.view_count,
@@ -63,7 +69,7 @@ export interface EarningRow {
   id: string; order_id: string; order_number: string; product_name: string; size_code: string | null; quantity: number; amount: number;
   status: string; void_reason: string | null; available_at: string | null; created_at: string; order_status: string | null; creator_product_id: string | null;
 }
-export async function creatorEarnings(creatorId: string, limit = 500): Promise<EarningRow[]> {
+export async function creatorEarnings(creatorId: string, limit = 5000): Promise<EarningRow[]> {
   const db = createAdminClient();
   const { data } = await db.from("creator_earnings").select("id, order_id, order_number, product_name, size_code, quantity, amount, status, void_reason, available_at, created_at, creator_product_id").eq("creator_id", creatorId).order("created_at", { ascending: false }).limit(limit);
   const rows = (data ?? []) as Omit<EarningRow, "order_status">[];
@@ -85,3 +91,45 @@ export async function creatorFollowers(creatorId: string): Promise<number> {
 }
 
 export type { Creator };
+
+/* ------------------------------------------------------------------ showcase (homepage + "creator designs" page) */
+
+export interface ShowcaseItem {
+  id: string; slug: string; title: string; price: number; image: string | null;
+  creator: { username: string; display_name: string; avatar_url: string | null };
+}
+export interface ShowcaseCreator { username: string; display_name: string; avatar_url: string | null }
+
+/** Approved, published designs of active creators, newest first — public fields only (never sales or views). */
+export const creatorShowcase = cache(async (opts: { limit?: number; offset?: number } = {}): Promise<{ items: ShowcaseItem[]; total: number }> => {
+  if (!isSupabaseConfigured()) return { items: [], total: 0 };
+  const limit = Math.min(Math.max(opts.limit ?? 12, 1), 96);
+  const offset = Math.max(opts.offset ?? 0, 0);
+  const { data, count } = await createAdminClient().from("creator_products")
+    .select("id, title, approved_at, creators!inner(username, display_name, avatar_url, status), products!inner(slug, base_price, is_published, product_images(url, sort_order))", { count: "exact" })
+    .eq("status", "approved").eq("products.is_published", true).eq("creators.status", "approved")
+    .order("approved_at", { ascending: false, nullsFirst: false }).order("id")
+    .range(offset, offset + limit - 1);
+  type Row = { id: string; title: string; creators: ShowcaseCreator & { status: string }; products: { slug: string; base_price: number; product_images: { url: string; sort_order: number }[] } };
+  const items = ((data ?? []) as unknown as Row[]).map((r) => ({
+    id: r.id, slug: r.products.slug, title: r.title, price: r.products.base_price,
+    image: [...(r.products.product_images ?? [])].sort((a, b) => a.sort_order - b.sort_order)[0]?.url ?? null,
+    creator: { username: r.creators.username, display_name: r.creators.display_name, avatar_url: r.creators.avatar_url },
+  }));
+  return { items, total: count ?? items.length };
+});
+
+/** Approved creators with at least one design in the store, with their photos (newest design first). */
+export const showcaseCreators = cache(async (limit = 16): Promise<ShowcaseCreator[]> => {
+  if (!isSupabaseConfigured()) return [];
+  const { data } = await createAdminClient().from("creator_products")
+    .select("approved_at, creators!inner(username, display_name, avatar_url, status), products!inner(is_published)")
+    .eq("status", "approved").eq("products.is_published", true).eq("creators.status", "approved")
+    .order("approved_at", { ascending: false, nullsFirst: false }).limit(400);
+  const seen = new Map<string, ShowcaseCreator>();
+  for (const r of (data ?? []) as unknown as { creators: ShowcaseCreator }[]) {
+    if (!seen.has(r.creators.username)) seen.set(r.creators.username, { username: r.creators.username, display_name: r.creators.display_name, avatar_url: r.creators.avatar_url });
+    if (seen.size >= limit) break;
+  }
+  return [...seen.values()];
+});
