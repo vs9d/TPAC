@@ -18,8 +18,8 @@ export const DEFAULT_PAGES: Record<PageSlug, { title_ar: string; title_en: strin
   returns: {
     title_ar: "الاستبدال والإرجاع",
     title_en: "Exchanges & returns",
-    body_ar: "يمكنك استبدال المقاس أو المنتج خلال ٧ أيام من الاستلام بشرط أن تكون القطعة بحالتها الأصلية وغير مغسولة.\n\nالمنتجات المطبوعة حسب الطلب أو بتصميم خاص لا تُستبدل ولا تُرجع إلا في حال وجود خطأ في الطباعة أو عيب في التصنيع.\n\nللاستبدال تواصل معنا عبر واتساب مع رقم الطلب.",
-    body_en: "You can exchange a size or product within 7 days of delivery, provided the item is in its original condition and unwashed.\n\nCustom or personalised printed items can't be exchanged or returned unless there's a printing error or manufacturing defect.\n\nTo request an exchange, message us on WhatsApp with your order number.",
+    body_ar: "كل قطع TPAC تنطبع حسب الطلب وخاصة إلك، لهذا ما يتوفر استبدال أو إرجاع بعد الطلب.\n\nقبل لا تطلب، تأكد من المقاس من جدول المقاسات بصفحة كل منتج أو من صفحة «اعرف قياسك».\n\nإذا وصلتك القطعة بيها خطأ بالطباعة أو عيب بالتصنيع، راسلنا على الواتساب برقم الطلب وصورة للقطعة وإحنا نعالجها.",
+    body_en: "Every TPAC piece is printed to order, just for you, so exchanges and returns aren't available once you order.\n\nBefore ordering, check your size with the chart on each product page or on “Find your size”.\n\nIf your piece arrives with a printing error or a manufacturing defect, message us on WhatsApp with your order number and a photo and we'll sort it out.",
   },
   "size-guide": {
     title_ar: "دليل المقاسات",
