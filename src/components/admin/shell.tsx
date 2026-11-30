@@ -47,6 +47,7 @@ export function AdminShell({ children, role, name, badges }: { children: React.R
         { href: `${base}/portfolio`, label: t("أعمالنا والعملاء السابقين", "Portfolio & clients"), icon: Images },
         { href: `${base}/marketing`, label: t("البانرات والحملات", "Banners & campaigns"), icon: Megaphone },
         { href: `${base}/homepage`, label: t("الصفحة الرئيسية", "Homepage"), icon: Home },
+        { href: `${base}/menus`, label: t("القوائم", "Menus"), icon: Menu },
       ],
     },
     {

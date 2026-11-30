@@ -2129,6 +2129,34 @@ await flow("TPAC Club: welcome gift → points on delivery → redeem to a code 
   assert.equal((await one("select coalesce(sum(points), 0)::int n from club_ledger where user_id = $1", [me.id])).n, 50 + earned - 100 - earned, "the order's points are reversed (already-redeemed points stay spent)");
 });
 
+await flow("menus: the admin hides TPAC Club from the menus, then brings it back", async (page) => {
+  await becomeAdmin(page, "menus");
+  const toggle = async (show) => {
+    await page.goto(`${BASE}/ar/admin/menus`);
+    for (const place of ["mobile", "footer"]) {
+      const box = page.locator(`input[name="show:club:${place}"]`);
+      if (show) await box.check(); else await box.uncheck();
+    }
+    await page.getByRole("button", { name: "حفظ" }).click();
+    await waitFor("select value from website_settings where key = 'nav'", [], (r) => show ? !(r.value.hidden.club ?? []).length : (r.value.hidden.club ?? []).length === 2);
+  };
+  const phone = await browser.newContext({ ...devices["iPhone 13"], serviceWorkers: "block" });
+  const p = await phone.newPage();
+  const look = async () => {
+    await p.goto(`${BASE}/ar`);
+    const footer = await p.locator("footer").getByRole("link", { name: "نادي TPAC" }).count();
+    await p.getByRole("button", { name: "القائمة" }).first().click();
+    const menu = await p.getByRole("navigation", { name: "القائمة" }).getByRole("link", { name: /نادي TPAC/ }).count();
+    return { footer, menu };
+  };
+  await toggle(false);
+  assert.deepEqual(await look(), { footer: 0, menu: 0 }, "hidden from both menus");
+  assert.equal((await p.goto(`${BASE}/ar/club`)).status(), 200, "the page itself still works");
+  await toggle(true);
+  assert.deepEqual(await look(), { footer: 1, menu: 1 }, "back in both menus");
+  await phone.close();
+});
+
 await flow("app (PWA): manifest, service worker, offline page, install on iPhone, phone notifications", async (page, ctx) => {
   // the manifest: installable, with maskable icons and shortcuts
   const man = await (await page.request.get(`${BASE}/manifest.webmanifest`)).json();

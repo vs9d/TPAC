@@ -369,4 +369,6 @@ export interface SiteSettings {
   };
   /** The phone app (PWA): whether the "Get the app" button, banner and menu entry are shown. Off by default. */
   app: { show_install: boolean };
+  /** Menus: which links are hidden, and where (Admin → Menus). */
+  nav: { hidden: Record<string, ("header" | "mobile" | "footer")[]> };
 }

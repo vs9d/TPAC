@@ -5,6 +5,7 @@ import { assertAdmin, assertStaff } from "@/lib/auth";
 import { deliveryZoneSchema, fieldErrors } from "@/lib/validation";
 import { normalizeIraqiPhone } from "@/lib/phone";
 import { PAGE_SLUGS } from "@/lib/content/pages";
+import { NAV_ITEMS, type NavPlace } from "@/lib/nav-items";
 import { bool, str, dbError, logActivity, type ActionState } from "./common";
 
 const KEYS = ["brand", "contact", "social", "checkout", "languages", "notifications", "app"] as const;
@@ -60,6 +61,22 @@ export async function saveSettings(_prev: ActionState, form: FormData): Promise<
   const { error } = await supabase.from("website_settings").upsert({ key, value, updated_by: session.userId }, { onConflict: "key" });
   if (error) return dbError(error);
   await logActivity("settings.updated", "settings", key);
+  revalidatePath("/[locale]", "layout");
+  return { ok: true };
+}
+
+/** Menus: each link × place is a checkbox "show"; unchecked ones are stored as hidden. */
+export async function saveNavSettings(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const session = await assertAdmin();
+  const hidden: Record<string, NavPlace[]> = {};
+  for (const item of NAV_ITEMS) {
+    const off = item.places.filter((p) => form.get(`show:${item.key}:${p}`) !== "on");
+    if (off.length) hidden[item.key] = off;
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.from("website_settings").upsert({ key: "nav", value: { hidden }, updated_by: session.userId }, { onConflict: "key" });
+  if (error) return dbError(error);
+  await logActivity("settings.updated", "settings", "nav", { hidden });
   revalidatePath("/[locale]", "layout");
   return { ok: true };
 }

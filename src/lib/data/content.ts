@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   languages: { default: "ar", enabled: ["ar", "en"] },
   notifications: { admin_email: "", admin_whatsapp: "", customer_email: true, customer_whatsapp: true, admin_new_order: true, admin_low_stock: true, admin_bulk_request: true },
   app: { show_install: false },
+  nav: { hidden: {} },
 };
 
 export const getSettings = cache(async (): Promise<SiteSettings> => {

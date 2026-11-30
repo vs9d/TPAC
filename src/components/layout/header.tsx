@@ -11,11 +11,12 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { LocaleSwitch } from "./locale-switch";
 import { SearchOverlay } from "./search-overlay";
 import { InstallAppLink } from "@/components/pwa/install";
+import { navShown, type NavHidden } from "@/lib/nav-items";
 import { cn } from "@/lib/format";
 
 export interface NavCategory { slug: string; name_ar: string; name_en: string }
 
-export function Header({ categories, signedIn, isStaff }: { categories: NavCategory[]; signedIn: boolean; isStaff: boolean }) {
+export function Header({ categories, signedIn, isStaff, navHidden }: { categories: NavCategory[]; signedIn: boolean; isStaff: boolean; navHidden?: NavHidden }) {
   const { locale, dict } = useI18n();
   const pathname = usePathname();
   const lines = useCart((s) => s.lines);
@@ -52,15 +53,15 @@ export function Header({ categories, signedIn, isStaff }: { categories: NavCateg
   }, [menu]);
 
   const primary = [
-    { href: L("/shop?new=1"), label: dict.nav.newArrivals, match: "new=1", wide: true },
-    { href: L("/shop"), label: dict.nav.shop, match: "/shop" },
-    { href: L("/collections"), label: dict.nav.collections, match: "/collections" },
-    { href: L("/couples"), label: locale === "ar" ? "للمرتبطين 💞" : "Couples 💞", match: "/couples" },
-    { href: L("/design"), label: dict.nav.customDesign, match: "/design", brand: true },
-    { href: L("/bulk"), label: dict.nav.bulk, match: "/bulk" },
-    { href: L("/reviews"), label: dict.reviews.navLabel, match: "/reviews", wide: true },
-    { href: L("/size-finder"), label: locale === "ar" ? "اعرف قياسك" : "Find your size", match: "/size-finder", widest: true },
-  ];
+    { key: "new_arrivals", href: L("/shop?new=1"), label: dict.nav.newArrivals, match: "new=1", wide: true },
+    { key: "shop", href: L("/shop"), label: dict.nav.shop, match: "/shop" },
+    { key: "collections", href: L("/collections"), label: dict.nav.collections, match: "/collections" },
+    { key: "couples", href: L("/couples"), label: locale === "ar" ? "للمرتبطين 💞" : "Couples 💞", match: "/couples" },
+    { key: "design", href: L("/design"), label: dict.nav.customDesign, match: "/design", brand: true },
+    { key: "bulk", href: L("/bulk"), label: dict.nav.bulk, match: "/bulk" },
+    { key: "reviews", href: L("/reviews"), label: dict.reviews.navLabel, match: "/reviews", wide: true },
+    { key: "size_finder", href: L("/size-finder"), label: locale === "ar" ? "اعرف قياسك" : "Find your size", match: "/size-finder", widest: true },
+  ].filter((i) => navShown(navHidden, i.key, "header"));
   const active = (m: string) => (m === "new=1" ? false : pathname.includes(m));
 
   const iconBtn = "grid size-11 place-items-center rounded-full border border-line text-ink transition-colors hover:bg-bone active:bg-stone";
@@ -144,17 +145,17 @@ export function Header({ categories, signedIn, isStaff }: { categories: NavCateg
               <div className="flex-1 space-y-6 overflow-y-auto px-4 pb-6 pt-2">
                 <ul className="space-y-2">
                   {[
-                    { href: L("/shop"), label: dict.nav.shop, icon: ShoppingBag },
-                    { href: L("/design"), label: dict.nav.customDesign, icon: Paintbrush, brand: true },
-                    { href: L("/couples"), label: locale === "ar" ? "للمرتبطين 💞" : "For couples 💞", icon: Heart },
-                    { href: L("/bulk"), label: dict.nav.bulk, icon: Building2 },
-                    { href: L("/creators"), label: locale === "ar" ? "TPAC Creators — للمصممين" : "TPAC Creators", icon: Sparkles },
-                    { href: L("/club"), label: locale === "ar" ? "نادي TPAC — نقاط وخصومات" : "TPAC Club — points & rewards", icon: Crown },
-                    { href: L("/portfolio"), label: locale === "ar" ? "أعمالنا" : "Our work", icon: Images },
-                    { href: L("/reviews"), label: dict.reviews.navLabel, icon: Star },
-                    { href: L("/size-finder"), label: locale === "ar" ? "اعرف قياسك" : "Find your size", icon: Ruler },
-                    { href: L("/track"), label: dict.nav.track, icon: PackageSearch },
-                  ].map((item) => (
+                    { key: "shop", href: L("/shop"), label: dict.nav.shop, icon: ShoppingBag },
+                    { key: "design", href: L("/design"), label: dict.nav.customDesign, icon: Paintbrush, brand: true },
+                    { key: "couples", href: L("/couples"), label: locale === "ar" ? "للمرتبطين 💞" : "For couples 💞", icon: Heart },
+                    { key: "bulk", href: L("/bulk"), label: dict.nav.bulk, icon: Building2 },
+                    { key: "creators", href: L("/creators"), label: locale === "ar" ? "TPAC Creators — للمصممين" : "TPAC Creators", icon: Sparkles },
+                    { key: "club", href: L("/club"), label: locale === "ar" ? "نادي TPAC — نقاط وخصومات" : "TPAC Club — points & rewards", icon: Crown },
+                    { key: "portfolio", href: L("/portfolio"), label: locale === "ar" ? "أعمالنا" : "Our work", icon: Images },
+                    { key: "reviews", href: L("/reviews"), label: dict.reviews.navLabel, icon: Star },
+                    { key: "size_finder", href: L("/size-finder"), label: locale === "ar" ? "اعرف قياسك" : "Find your size", icon: Ruler },
+                    { key: "track", href: L("/track"), label: dict.nav.track, icon: PackageSearch },
+                  ].filter((i) => navShown(navHidden, i.key, "mobile")).map((item) => (
                     <li key={item.href}>
                       <Link href={item.href} className={cn("flex items-center gap-3 rounded-2xl px-4 py-3.5 font-[family-name:var(--font-display)] text-lg font-bold", item.brand ? "bg-pine text-white dark:text-night" : "bg-bone")}>
                         <item.icon className="size-5" /> <span className="flex-1">{item.label}</span> <Arrow className="size-4 opacity-60" />
@@ -162,7 +163,7 @@ export function Header({ categories, signedIn, isStaff }: { categories: NavCateg
                     </li>
                   ))}
                 </ul>
-                <div>
+                {navShown(navHidden, "categories", "mobile") && <div>
                   <p className="eyebrow mb-3 text-mute">{dict.shop.category}</p>
                   <ul className="flex flex-wrap gap-2">
                     {categories.map((c) => (
@@ -173,7 +174,7 @@ export function Header({ categories, signedIn, isStaff }: { categories: NavCateg
                       </li>
                     ))}
                   </ul>
-                </div>
+                </div>}
               </div>
               <div className="space-y-2 border-t border-line p-4">
                 <InstallAppLink className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-pine text-sm font-bold text-pine">

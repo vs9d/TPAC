@@ -27,7 +27,7 @@ export default async function StoreLayout({ children, params }: { children: Reac
       </a>
       {!isSupabaseConfigured() && <div className="bg-amber px-4 py-2 text-center text-xs font-semibold text-ink">{dict.common.serviceUnavailable}</div>}
       <AnnouncementBar items={announcements.map((a) => ({ id: a.id, text_ar: a.title_ar ?? "", text_en: a.title_en ?? "", link: a.link }))} />
-      <Header categories={nav} signedIn={!!session} isStaff={isStaffRole(session?.profile?.role)} />
+      <Header categories={nav} signedIn={!!session} isStaff={isStaffRole(session?.profile?.role)} navHidden={settings.nav?.hidden} />
       <main id="main">{children}</main>
       <Footer locale={locale} dict={dict} settings={settings} categories={nav} />
       <CartDrawer />
