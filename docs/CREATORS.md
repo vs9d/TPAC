@@ -8,6 +8,14 @@ A marketplace for designers on top of the existing store. Creators sell designs 
 2. Go to Admin → TPAC Creators → Settings and switch on the garments that creators may use (`product_types.creator_enabled`). Each garment can also have its own maximum markup and commission.
 3. Review the platform rules on the same page: commission, minimum withdrawal, return window (hold days), mandatory review, maximum markup and payout methods.
 
+## Trusted creators
+
+- Admin → TPAC Creators → a creator → **Trusted creator**: their designs go live as soon as they publish, without review, even when review is required for everyone. Edits to a live design stay live.
+- Turning it on sends the creator a congratulations notification and email (always sent). The message reminds them to upload only their own work, in good quality, with nothing offensive and no logos or photos that aren't theirs.
+- Turning it off sends a short notice. From then on new designs go through review again; live designs stay live.
+- Staff are notified of every design that goes live this way, and can still hide any design.
+- Migration: `supabase/add-creator-auto-approve.sql`.
+
 ## Email notifications
 
 - Every creator notification is shown in the dashboard and also emailed: account approved, design reviewed, new sale, order completed or cancelled, earning returned, withdrawal approved, paid or rejected, commission changes and staff broadcasts.

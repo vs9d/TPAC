@@ -49,6 +49,34 @@ export async function setCreatorCommission(_: ActionState, form: FormData): Prom
   return { ok: true, message: "✓" };
 }
 
+/**
+ * Trusted creator: their designs go live without review. They're told by notification and email
+ * (kind "account": always emailed, whatever their email setting); staff can still hide any design.
+ */
+export async function setCreatorAutoApprove(_: ActionState, form: FormData): Promise<ActionState> {
+  const session = await assertAdmin();
+  const id = str(form.get("id"));
+  const on = bool(form.get("auto_approve"));
+  if (!UUID.test(id)) return { ok: false, error: "validation" };
+  const db = createAdminClient();
+  const { data: c } = await db.from("creators").select("user_id, status, auto_approve").eq("user_id", id).maybeSingle();
+  if (!c) return { ok: false, error: "not_found" };
+  if (!!c.auto_approve === on) return { ok: true, message: "✓" };
+  await db.from("creators").update({ auto_approve: on, auto_approved_at: on ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq("user_id", id);
+  if (on) {
+    await notifyCreator(id, "ألف مبروك 🎉 صرت مبدع موثوق بـ TPAC",
+      "من هسه تصاميمك تنشر بالمتجر أول ما ترفعها، بدون ما تنتظر مراجعة. هذي ثقة نعطيها للمبدعين المميزين، ونتمنى تحافظ عليها: ارفع تصاميم من شغلك أنت وبجودة عالية، وابتعد عن أي محتوى مسيء أو صور وشعارات مو إلك. أي تصميم يخالف هالشروط ينشال، وممكن ترجع تصاميمك للمراجعة. نفتخر بيك، كمّل بنفس المستوى 💚",
+      "/creator-studio/designs", "account");
+  } else {
+    await notifyCreator(id, "تصاميمك الجديدة ترجع للمراجعة",
+      "من هسه كل تصميم جديد يمر على مراجعة الإدارة قبل النشر. تصاميمك المنشورة تبقى بالمتجر مثل ما هي. إذا عندك سؤال تواصل ويانا.",
+      "/creator-studio/designs", "account");
+  }
+  await logActivity(on ? "creator.auto_approve_on" : "creator.auto_approve_off", "creator", id, { by: session.userId });
+  refresh();
+  return { ok: true, message: on ? "تفعّل ✓ وانرسلت رسالة للمبدع" : "انطفى ✓ وانرسلت رسالة للمبدع" };
+}
+
 /** A returned piece: its earning is removed (never edited by the creator). */
 export async function voidCreatorEarning(_: ActionState, form: FormData): Promise<ActionState> {
   await assertAdmin();

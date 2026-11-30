@@ -10,6 +10,8 @@ export interface Creator {
   user_id: string; username: string; display_name: string; bio: string | null; avatar_url: string | null; cover_url: string | null;
   phone: string | null; email: string | null; email_notifications: boolean; socials: Record<string, string>; status: CreatorStatus; review_note: string | null;
   commission_mode: "percent" | "fixed" | null; commission_value: number | null; created_at: string; approved_at: string | null;
+  /** trusted creator: designs go live without review */
+  auto_approve?: boolean;
 }
 export interface CreatorSettings {
   commission_mode: "percent" | "fixed"; commission_value: number; min_withdrawal: number; hold_days: number;

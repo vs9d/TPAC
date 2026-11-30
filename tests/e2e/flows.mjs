@@ -2007,6 +2007,24 @@ await flow("TPAC Creators: join → approval → design on the official mockup w
     await visitor.close();
   }
 
+  // 7d) trusted creator: the admin turns on "no review" → congratulations by notification and email → edits go live without review
+  await db.query(readFileSync(new URL("../../supabase/add-creator-auto-approve.sql", import.meta.url), "utf8"));
+  await admin.goto(`${BASE}/en/admin/creators/${me.user_id}`);
+  const trust = admin.locator("form:has(input[name=auto_approve])");
+  await trust.getByLabel("Their designs go live without review").check();
+  await trust.getByRole("button", { name: "Save" }).click();
+  await waitFor("select auto_approve from creators where user_id = $1", [me.user_id], (r) => r.auto_approve === true);
+  await waitFor("select count(*)::int n from creator_notifications where creator_id = $1 and title like 'ألف مبروك%'", [me.user_id], (r) => r.n === 1);
+  await waitFor("select email_status from creator_notifications where creator_id = $1 and title like 'ألف مبروك%'", [me.user_id], (r) => r.email_status === "sent", 20000);
+  assert.ok(mails.some((m) => m.to?.[0] === inbox && /ألف مبروك/.test(m.subject) && /بدون ما تنتظر مراجعة/.test(m.html) && /مسيء/.test(m.html)), "congratulations email with the reminder");
+  await page.goto(`${BASE}/en/creator-studio/designs/${cpId}`);
+  await page.getByText(/Trusted creator/).first().waitFor();
+  await page.getByLabel("Design name").fill("Baghdad Nights II");
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByText(/Published ✓/).waitFor({ timeout: 60000 });
+  const live = await one("select c.status, c.title, p.is_published from creator_products c join products p on p.id = c.product_id where c.id = $1", [cpId]);
+  assert.deepEqual([live.status, live.title, live.is_published], ["approved", "Baghdad Nights II", true], "a trusted creator's change goes live without review");
+
   // 8) reports are staff only
   const csv = await admin.request.get(`${BASE}/api/admin/creators/earnings`);
   assert.equal(csv.status(), 200);

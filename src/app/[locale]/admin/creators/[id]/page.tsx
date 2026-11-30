@@ -4,9 +4,9 @@ import { isLocale } from "@/lib/i18n/config";
 import { adminT } from "@/lib/admin-i18n";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PageHeader, Card, Pill } from "@/components/admin/ui";
-import { AdminForm, Input, Select, Textarea, Submit } from "@/components/admin/form";
+import { AdminForm, Input, Select, Textarea, Submit, Checkbox } from "@/components/admin/form";
 import { CreatorsTabs } from "@/components/admin/creators-tabs";
-import { setCreatorCommission, setCreatorStatus, voidCreatorEarning } from "@/lib/actions/admin/creators";
+import { setCreatorAutoApprove, setCreatorCommission, setCreatorStatus, voidCreatorEarning } from "@/lib/actions/admin/creators";
 import { creatorBalance, CREATOR_ORDER_STATUS, getCreatorSettings, type Creator } from "@/lib/creators";
 import { creatorEarnings, creatorListings } from "@/lib/data/creators";
 import { STATUS_LABEL } from "@/lib/creator-labels";
@@ -97,6 +97,14 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                 })}
               </ul>
             )}
+          </Card>
+          <Card title={t("مبدع موثوق", "Trusted creator")}>
+            <AdminForm action={setCreatorAutoApprove} className="space-y-3">
+              <input type="hidden" name="id" value={c.user_id} />
+              <Checkbox name="auto_approve" label={t("تصاميمه تنشر تلقائياً بدون مراجعة", "Their designs go live without review")} defaultChecked={!!c.auto_approve} />
+              <p className="text-xs text-mute">{t("لمن تفعّلها توصله رسالة تهنئة بالإشعارات والإيميل، ويها تذكير يستخدمها بشكل محترم. تكدر تخفي أي تصميم وتطفيها بأي وقت.", "Turning it on sends a congratulations message (notification + email) with a reminder to use it responsibly. You can still hide any design or turn it off anytime.")}</p>
+              <Submit variant="outline">{t("حفظ", "Save")}</Submit>
+            </AdminForm>
           </Card>
           <Card title={t("الحساب", "Account")}>
             <dl className="space-y-1 text-sm">

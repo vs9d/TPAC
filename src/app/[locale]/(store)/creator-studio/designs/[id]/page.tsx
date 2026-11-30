@@ -33,7 +33,7 @@ export default async function EditCreatorDesign({ params }: { params: Promise<{ 
         type={type} colors={colors} designs={(designs as ProductDesignRow[]) ?? []}
         chosenColors={[...new Set(active.map((v) => v.color_id))]} chosenSizes={[...new Set(active.map((v) => v.size_code))]}
         base={creatorBasePrice(type as { default_price: number; creator_base_price?: number | null })} maxMarkup={creatorMaxMarkup(type, settings)}
-        rule={effectiveCommission(me, type, settings)} reviewRequired={settings.review_required}
+        rule={effectiveCommission(me, type, settings)} reviewRequired={settings.review_required && !me.auto_approve}
       />
     </div>
   );

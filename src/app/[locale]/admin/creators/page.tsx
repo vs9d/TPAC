@@ -35,7 +35,7 @@ export default async function AdminCreators({ params, searchParams }: { params: 
       {error ? <Empty>{t("شغّل supabase/add-creators.sql أولاً", "Run supabase/add-creators.sql first")}</Empty> : list.length === 0 ? <Empty>{t("ماكو أحد هنا", "Nobody here")}</Empty> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {list.map((c) => { const x = totals.get(c.user_id); return (
-            <Card key={c.user_id} title={c.display_name} actions={<Pill tone={c.status === "approved" ? "good" : c.status === "pending" ? "warn" : "neutral"}>{label[c.status]}</Pill>}>
+            <Card key={c.user_id} title={c.display_name} actions={<span className="flex gap-1">{c.auto_approve && <Pill tone="good">{t("موثوق ✓", "Trusted ✓")}</Pill>}<Pill tone={c.status === "approved" ? "good" : c.status === "pending" ? "warn" : "neutral"}>{label[c.status]}</Pill></span>}>
               <div className="flex items-center gap-3">
                 {c.avatar_url ? (
                   // eslint-disable-next-line @next/next/no-img-element

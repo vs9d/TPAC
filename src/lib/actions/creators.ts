@@ -278,7 +278,9 @@ export async function saveCreatorDesign(input: unknown): Promise<{ ok: true; sta
   if (off.length) await db.from("product_variants").update({ is_active: false }).in("id", off);
 
   // review: submitting sends it to staff; changing a published design sends it back (unless review is off)
-  const publishNow = !settings.review_required && (d.submit || cp.status === "approved");
+  // no review when review is off for everyone, or for this trusted creator
+  const reviewed = settings.review_required && !c.auto_approve;
+  const publishNow = !reviewed && (d.submit || cp.status === "approved");
   const status = publishNow ? "approved" : d.submit || cp.status === "approved" || cp.status === "pending" ? "pending" : cp.status;
   const now = new Date().toISOString();
   await db.from("products").update({
@@ -296,6 +298,8 @@ export async function saveCreatorDesign(input: unknown): Promise<{ ok: true; sta
     status, ...(status === "pending" ? { submitted_at: now, review_note: null } : {}), ...(publishNow ? { approved_at: now } : {}), updated_at: now,
   }).eq("id", cp.id);
   if (status === "pending") after(() => notifyAdmin("inquiry.created", "تصميم مبدع ينتظر المراجعة", `«${d.title}» — @${c.username}`, "/ar/admin/creators/designs"));
+  // a trusted creator's design went live without review: staff still hear about it
+  if (publishNow && c.auto_approve && cp.status !== "approved") after(() => notifyAdmin("inquiry.created", "تصميم انشر تلقائياً (مبدع موثوق)", `«${d.title}» — @${c.username}`, "/ar/admin/creators/designs"));
   revalidatePath(`/[locale]/creator/${c.username}`, "page");
   const rule = effectiveCommission(c, type, settings);
   return { ok: true, status, price, earning: earningPerPiece(d.markup, rule) };

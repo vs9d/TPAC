@@ -40,6 +40,7 @@ export default async function CreatorStudioLayout({ children, params }: { childr
         <div>
           <p className="eyebrow text-pine">TPAC Creators</p>
           <h1 className="display text-2xl md:text-3xl">{ar ? `أهلاً ${me.display_name} 👋` : `Hi ${me.display_name} 👋`}</h1>
+          {me.auto_approve && <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-pine-soft px-3 py-1 text-xs font-bold text-pine">✓ {ar ? "مبدع موثوق — تصاميمك تنشر مباشرة" : "Trusted creator — your designs go live right away"}</p>}
         </div>
       </header>
       <CreatorStudioNav unread={count ?? 0} username={me.username} />
