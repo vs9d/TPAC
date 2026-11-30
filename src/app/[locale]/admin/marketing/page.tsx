@@ -20,7 +20,7 @@ export default async function AdminMarketing({ params }: { params: Promise<{ loc
     supabase.from("campaigns").select("*").order("created_at", { ascending: false }),
     supabase.from("newsletter_subscribers").select("*", { count: "exact" }).eq("is_active", true).order("created_at", { ascending: false }).limit(50),
     supabase.from("collections").select("id, name_ar, name_en"),
-    supabase.from("discount_codes").select("id, code"),
+    supabase.from("discount_codes").select("id, code").not("code", "like", "CLUB-%").not("code", "like", "SHIP-%"),
   ]);
   const placements = [{ value: "announcement", label: t("شريط الإعلانات", "Announcement bar") }, { value: "hero", label: t("سلايد الواجهة الرئيسية", "Homepage hero slide") }, { value: "promo", label: t("بانر ترويجي", "Promo banner") }];
   const bannerFields = (b?: PromoBanner) => (

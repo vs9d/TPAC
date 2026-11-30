@@ -2057,6 +2057,60 @@ await flow("TPAC Creators: a customer who already has an account is sent to sign
   assert.deepEqual([c.status, c.email], ["pending", email]);
 });
 
+await flow("TPAC Club: welcome gift → points on delivery → redeem to a code → code works in the bag", async (page) => {
+  await db.query(readFileSync(new URL("../../supabase/add-tpac-club.sql", import.meta.url), "utf8"));
+  await db.query("delete from rate_limits");
+  const email = `club${Date.now()}@example.com`;
+  await page.goto(`${BASE}/ar/account/register`);
+  await page.fill("#full_name", "Club Member");
+  await page.fill("#email", email);
+  await page.fill("#phone", `0775${String(Date.now()).slice(-7)}`);
+  await page.fill("#password", "club-pass-2026");
+  await page.fill("#confirm", "club-pass-2026");
+  await page.getByRole("button", { name: "إنشاء الحساب" }).click();
+  await page.waitForURL(/account$/);
+  const me = await one("select id from auth.users where email = $1", [email]);
+  // the public page, then the member's page with the welcome gift (once)
+  await page.goto(`${BASE}/ar/club`);
+  await page.getByRole("heading", { name: "كل طلب يرجعلك" }).waitFor();
+  await page.goto(`${BASE}/ar/account/club`);
+  await page.getByText("هدية الانضمام 🎉").waitFor();
+  await page.reload();
+  assert.equal((await one("select coalesce(sum(points), 0)::int n from club_ledger where user_id = $1", [me.id])).n, 50, "welcome gift once");
+  // an order for this account: nothing until it's delivered, then points (1 per 1,000 IQD)
+  const v = await one("select v.id from product_variants v join products p on p.id = v.product_id join inventory i on i.variant_id = v.id where i.quantity >= 3 and p.is_published and v.is_active and coalesce(v.price_override, p.base_price) >= 20000 limit 1");
+  const placed = (await db.query("select public.place_order($1::jsonb) r", [JSON.stringify({ items: [{ variant_id: v.id, quantity: 3 }], customer_name: "Club Member", phone: "07751234567", governorate: "baghdad", city: "Karrada", address_line: "St 62", delivery_method: "standard", payment_method: "cod", user_id: me.id, locale: "ar" })])).rows[0].r;
+  const o = await one("select id, subtotal, discount_total from orders where id = $1", [placed.order_id]);
+  await page.goto(`${BASE}/ar/checkout/success?order=${placed.order_number}`);
+  await page.getByText(`+${Math.floor((o.subtotal - o.discount_total) / 1000)} نقطة ⭐`).waitFor();
+  assert.equal((await one("select coalesce(sum(points), 0)::int n from club_ledger where user_id = $1", [me.id])).n, 50);
+  await db.query("update orders set status = 'delivered' where id = $1", [o.id]);
+  const earned = Math.floor((o.subtotal - o.discount_total) / 1000);
+  assert.equal((await one("select coalesce(sum(points), 0)::int n from club_ledger where user_id = $1", [me.id])).n, 50 + earned);
+  // redeem 100 points → a 5,000 IQD one-time code
+  await page.goto(`${BASE}/ar/account/club`);
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: /١٠٠ نقطة|100 نقطة/ }).click();
+  await page.getByText(/كوبونك بـ .* جاهز/).waitFor();
+  const code = (await one("select coupon_code from club_ledger where user_id = $1 and kind = 'redeem' order by created_at desc limit 1", [me.id])).coupon_code;
+  assert.match(code, /^CLUB-[A-Z0-9]{8}$/);
+  assert.equal((await one("select coalesce(sum(points), 0)::int n from club_ledger where user_id = $1", [me.id])).n, 50 + earned - 100);
+  await page.screenshot({ path: `${SHOTS}/club.png`, fullPage: true });
+  // the code works in the bag, once
+  const pv = await one("select p.slug, c.name_ar, v.size_code from product_variants v join products p on p.id = v.product_id join colors c on c.id = v.color_id join inventory i on i.variant_id = v.id where i.quantity >= 3 and p.is_published and v.is_active and coalesce(v.price_override, p.base_price) >= 18000 limit 1");
+  await page.goto(`${BASE}/ar/product/${pv.slug}`);
+  await page.getByRole("radio", { name: pv.name_ar }).click();
+  await page.getByRole("radio", { name: pv.size_code, exact: true }).click();
+  await page.getByRole("button", { name: "أضف إلى السلة" }).click();
+  await page.goto(`${BASE}/ar/cart`);
+  await page.fill("#discount", code);
+  await page.getByRole("button", { name: "تطبيق" }).click();
+  await page.getByText("تم تطبيق الخصم").waitFor();
+  // a cancelled delivery takes its points back
+  await db.query("update orders set status = 'cancelled' where id = $1", [o.id]);
+  assert.equal((await one("select coalesce(sum(points), 0)::int n from club_ledger where user_id = $1", [me.id])).n, 50 + earned - 100 - earned, "the order's points are reversed (already-redeemed points stay spent)");
+});
+
 await flow("app (PWA): manifest, service worker, offline page, install on iPhone, phone notifications", async (page, ctx) => {
   // the manifest: installable, with maskable icons and shortcuts
   const man = await (await page.request.get(`${BASE}/manifest.webmanifest`)).json();

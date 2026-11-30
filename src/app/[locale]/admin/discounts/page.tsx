@@ -15,7 +15,7 @@ export default async function AdminDiscounts({ params }: { params: Promise<{ loc
   const t = adminT(locale);
   const supabase = await createClient();
   const [{ data }, { data: usageRows }] = await Promise.all([
-    supabase.from("discount_codes").select("*").order("created_at", { ascending: false }),
+    supabase.from("discount_codes").select("*").not("code", "like", "CLUB-%").not("code", "like", "SHIP-%").order("created_at", { ascending: false }), // club codes live in TPAC Club
     supabase.from("discount_usage").select("discount_code_id, amount, phone, user_id, created_at, order:orders(id, order_number, customer_name, phone, total, status)").order("created_at", { ascending: false }).limit(2000),
   ]);
   type Use = { discount_code_id: string; amount: number; phone: string | null; user_id: string | null; created_at: string; order: { id: string; order_number: string; customer_name: string; phone: string; total: number; status: string } | null };

@@ -271,8 +271,11 @@ describe("order status workflow", () => {
     expect(hist.slice(1).every((h) => h.changed_by === staff)).toBe(true);
     const [o] = await q("select payment_status from orders where id = $1", [orderId]);
     expect(o).toEqual({ payment_status: "paid" }); // COD settled on delivery
-    const [n] = await q<{ n: number }>("select count(*)::int n from notifications where order_id = $1 and audience = 'customer' and user_id = $2", [orderId, bob]);
+    const [n] = await q<{ n: number }>("select count(*)::int n from notifications where order_id = $1 and audience = 'customer' and user_id = $2 and event not like 'club.%'", [orderId, bob]);
     expect(n!.n).toBe(5);
+    // + TPAC Club: the points earned on delivery
+    const [c] = await q<{ n: number }>("select count(*)::int n from notifications where order_id = $1 and user_id = $2 and event = 'club.earned'", [orderId, bob]);
+    expect(c!.n).toBe(1);
   });
 
   it("rejects backwards and post-terminal transitions", async () => {

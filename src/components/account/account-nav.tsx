@@ -11,6 +11,7 @@ export function AccountNav() {
   const items = [
     [base, dict.account.overview],
     [`${base}/orders`, dict.account.orders],
+    [`${base}/club`, locale === "ar" ? "نادي TPAC ⭐" : "TPAC Club ⭐"],
     [`${base}/addresses`, dict.account.addresses],
     [`${base}/favorites`, dict.account.favorites],
     [`${base}/profile`, dict.account.profile],

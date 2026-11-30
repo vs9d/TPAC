@@ -55,6 +55,7 @@ export function Footer({ locale, dict, settings, categories }: { locale: Locale;
             <li><Link href={L("/group")} className="hover:text-amber">{locale === "ar" ? "طلب جماعي برابط" : "Group order by link"}</Link></li>
             <li><Link href={L("/community")} className="hover:text-amber">{locale === "ar" ? "تصاميم الزبائن" : "Customer designs"}</Link></li>
             <li><Link href={L("/creators")} className="hover:text-amber">TPAC Creators</Link></li>
+            <li><Link href={L("/club")} className="hover:text-amber">{locale === "ar" ? "نادي TPAC" : "TPAC Club"}</Link></li>
             <li><Link href={L("/creators/designs")} className="hover:text-amber">{locale === "ar" ? "تصاميم المبدعين" : "Creator designs"}</Link></li>
             <li><InstallAppLink className="hover:text-amber" /></li>
             <li><Link href={L("/portfolio")} className="hover:text-amber">{locale === "ar" ? "أعمالنا" : "Our work"}</Link></li>

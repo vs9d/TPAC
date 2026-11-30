@@ -3,7 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, ShoppingCart, Package, Boxes, Users, Building2, Tag, Megaphone, Home, Settings, Bell, History, MessageSquare, Star, Palette, Menu, X, Store, Layers, Shirt, Brush, Frame, Images, MessageCircle, Sparkles } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Package, Boxes, Users, Building2, Tag, Megaphone, Home, Settings, Bell, History, MessageSquare, Star, Palette, Menu, X, Store, Layers, Shirt, Brush, Frame, Images, MessageCircle, Sparkles, Crown } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { adminT } from "@/lib/admin-i18n";
 import { cn } from "@/lib/format";
@@ -43,6 +43,7 @@ export function AdminShell({ children, role, name, badges }: { children: React.R
       label: t("التسويق", "Marketing"),
       items: [
         { href: `${base}/discounts`, label: t("الكوبونات والخصومات", "Coupons & discounts"), icon: Tag },
+        { href: `${base}/club`, label: t("نادي TPAC", "TPAC Club"), icon: Crown },
         { href: `${base}/portfolio`, label: t("أعمالنا والعملاء السابقين", "Portfolio & clients"), icon: Images },
         { href: `${base}/marketing`, label: t("البانرات والحملات", "Banners & campaigns"), icon: Megaphone },
         { href: `${base}/homepage`, label: t("الصفحة الرئيسية", "Homepage"), icon: Home },
