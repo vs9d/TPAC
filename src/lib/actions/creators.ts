@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getSession } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { phoneSchema, fieldErrors, uuid } from "@/lib/validation";
-import { assertCreator, creatorBalance, creatorBasePrice, creatorMaxMarkup, effectiveCommission, earningPerPiece, getCreatorSettings, getMyCreator, MARKUP_CEILING } from "@/lib/creators";
+import { assertCreator, creatorBalance, creatorBasePrice, creatorMaxMarkup, effectiveCommission, earningPerPiece, getCreatorSettings, getMyCreator, MARKUP_CEILING, notifyCreator } from "@/lib/creators";
 import { designItem, generatedImage, writeProductPrinting } from "@/lib/printing-write";
 import { skuPrefix } from "@/lib/product-tools";
 import { normalizeSocialLink, type CreatorSocial } from "@/lib/creator-labels";
@@ -350,4 +350,100 @@ export async function trackCreatorView(creatorId: string, productId?: string): P
   if (!uuid.safeParse(creatorId).success || (productId && !uuid.safeParse(productId).success)) return;
   if (!(await rateLimit("quote", "creator-view"))) return;
   await createAdminClient().rpc("creator_track", { p_creator: creatorId, p_kind: productId ? "product" : "page", p_product: productId ?? null });
+}
+
+/* ------------------------------------------------------------------ growth: tracked links, bag nudges, collaborations */
+
+/** A tracked link for one of the creator's designs (or their page): thetpac.com/c/<code>. */
+export async function createCreatorLink(input: unknown): Promise<{ ok: true; code: string } | Fail> {
+  const c = await assertCreator().catch(() => null);
+  if (!c) return { ok: false, error: "not_authorized" };
+  const parsed = z.object({ creator_product_id: uuid.nullable().optional(), label: z.string().trim().min(1).max(60) }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: "validation", fields: fieldErrors(parsed.error) };
+  const db = createAdminClient();
+  const cpId = parsed.data.creator_product_id ?? null;
+  if (cpId) {
+    const { data: own } = await db.from("creator_products").select("id").eq("id", cpId).eq("creator_id", c.user_id).maybeSingle();
+    if (!own) return { ok: false, error: "not_found" };
+  }
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+  for (let i = 0; i < 4; i++) {
+    const code = Array.from(randomBytes(8), (b) => alphabet[b % alphabet.length]).join("");
+    const { error } = await db.from("creator_links").insert({ creator_id: c.user_id, creator_product_id: cpId, code, label: parsed.data.label });
+    if (!error) { revalidatePath("/[locale]/creator-studio/links", "page"); return { ok: true, code }; }
+    if (error.code !== "23505") return { ok: false, error: "generic" };
+  }
+  return { ok: false, error: "generic" };
+}
+
+export async function deleteCreatorLink(id: unknown): Promise<{ ok: boolean }> {
+  const c = await assertCreator().catch(() => null);
+  if (!c || !uuid.safeParse(id).success) return { ok: false };
+  await createAdminClient().from("creator_links").delete().eq("id", id as string).eq("creator_id", c.user_id);
+  revalidatePath("/[locale]/creator-studio/links", "page");
+  return { ok: true };
+}
+
+/** A creator's design went into someone's bag: count it and (at most hourly) tell the creator. */
+export async function noteCreatorCartAdd(productId: unknown): Promise<void> {
+  if (!uuid.safeParse(productId).success) return;
+  if (!(await rateLimit("share", "cart-add"))) return;
+  const db = createAdminClient();
+  await db.rpc("creator_cart_add", { p_product: productId as string }).then(() => undefined, () => undefined);
+}
+
+const collabSchema = z.object({ creator_product_id: uuid, username: z.string().trim().toLowerCase().regex(/^@?[a-z0-9][a-z0-9_.]{2,29}$/), share_percent: z.number().int().min(1).max(90) });
+
+/** Invite another approved creator onto one of your designs with a share of its earnings (theirs once they accept). */
+export async function inviteCollaborator(input: unknown): Promise<{ ok: true } | Fail> {
+  const c = await assertCreator().catch(() => null);
+  if (!c) return { ok: false, error: "not_authorized" };
+  const parsed = collabSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "validation", fields: fieldErrors(parsed.error) };
+  const d = parsed.data;
+  const db = createAdminClient();
+  const { data: cp } = await db.from("creator_products").select("id, title").eq("id", d.creator_product_id).eq("creator_id", c.user_id).maybeSingle();
+  if (!cp) return { ok: false, error: "not_found" };
+  const { data: other } = await db.from("creators").select("user_id, display_name").eq("username", d.username.replace(/^@/, "")).eq("status", "approved").maybeSingle();
+  if (!other) return { ok: false, error: "no_creator" };
+  if (other.user_id === c.user_id) return { ok: false, error: "self" };
+  const { data: existing } = await db.from("creator_collaborators").select("creator_id, share_percent, status").eq("creator_product_id", cp.id).neq("status", "declined");
+  const taken = ((existing ?? []) as { creator_id: string; share_percent: number }[]).filter((x) => x.creator_id !== other.user_id).reduce((a, x) => a + x.share_percent, 0);
+  if (taken + d.share_percent > 90) return { ok: false, error: "too_much", fields: { share_percent: String(90 - taken) } };
+  const { error } = await db.from("creator_collaborators").upsert({ creator_product_id: cp.id, owner_id: c.user_id, creator_id: other.user_id, share_percent: d.share_percent, status: "pending", responded_at: null }, { onConflict: "creator_product_id,creator_id" });
+  if (error) return { ok: false, error: "generic" };
+  await notifyCreator(other.user_id as string, "دعوة تعاون 🤝", `${c.display_name} (@${c.username}) يدعوك تكون شريك بتصميم «${cp.title}» بحصة ${d.share_percent}٪ من أرباحه. اقبل أو ارفض من «تعاوناتي».`, "/creator-studio/collabs", "design");
+  revalidatePath(`/[locale]/creator-studio/designs/${cp.id}`, "page");
+  return { ok: true };
+}
+
+export async function respondCollaboration(input: unknown): Promise<{ ok: true } | Fail> {
+  const c = await assertCreator().catch(() => null);
+  if (!c) return { ok: false, error: "not_authorized" };
+  const parsed = z.object({ id: uuid, accept: z.boolean() }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: "validation" };
+  const db = createAdminClient();
+  const { data: row } = await db.from("creator_collaborators").update({ status: parsed.data.accept ? "accepted" : "declined", responded_at: new Date().toISOString() })
+    .eq("id", parsed.data.id).eq("creator_id", c.user_id).eq("status", "pending").select("owner_id, share_percent, creator_products(id, title, products(slug))").maybeSingle();
+  if (!row) return { ok: false, error: "not_found" };
+  const cp = row.creator_products as unknown as { id: string; title: string; products: { slug: string } | null } | null;
+  await notifyCreator(row.owner_id as string, parsed.data.accept ? "انقبل التعاون ✓" : "ما انقبلت دعوة التعاون",
+    `${c.display_name} (@${c.username}) ${parsed.data.accept ? `صار شريك بـ «${cp?.title}» بحصة ${row.share_percent}٪ — من البيعة الجاية.` : `رفض الشراكة بـ «${cp?.title}».`}`, `/creator-studio/designs/${cp?.id ?? ""}`, "design");
+  if (cp?.products?.slug) revalidatePath(`/[locale]/product/${cp.products.slug}`, "page");
+  revalidatePath("/[locale]/creator-studio/collabs", "page");
+  return { ok: true };
+}
+
+/** The owner ends a collaboration (future sales only; past earnings stay as they are). */
+export async function removeCollaborator(id: unknown): Promise<{ ok: boolean }> {
+  const c = await assertCreator().catch(() => null);
+  if (!c || !uuid.safeParse(id).success) return { ok: false };
+  const db = createAdminClient();
+  const { data: row } = await db.from("creator_collaborators").delete().eq("id", id as string).eq("owner_id", c.user_id).select("creator_id, creator_products(id, title)").maybeSingle();
+  if (row) {
+    const cp = row.creator_products as unknown as { id: string; title: string } | null;
+    await notifyCreator(row.creator_id as string, "انتهت الشراكة", `«${cp?.title}»: الشراكة انتهت للمبيعات الجاية. أرباحك السابقة تبقى مثل ما هي.`, "/creator-studio/collabs", "design");
+    revalidatePath(`/[locale]/creator-studio/designs/${cp?.id ?? ""}`, "page");
+  }
+  return { ok: true };
 }

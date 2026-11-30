@@ -148,6 +148,9 @@ export async function saveCreatorSettings(_: ActionState, form: FormData): Promi
     min_withdrawal: Math.max(0, int(form.get("min_withdrawal"))), hold_days: Math.max(0, Math.min(90, int(form.get("hold_days")))),
     max_markup: Math.max(0, int(form.get("max_markup"))), review_required: bool(form.get("review_required")),
     payout_methods: methods.length ? methods : before.payout_methods,
+    // "50:5, 150:10" → [{pieces: 50, bonus: 5}, …]
+    goals: str(form.get("goals")).split(/[,\n،]/).map((x) => x.trim().split(/[:×x\s]+/).map(Number)).filter(([p, b]) => Number.isInteger(p) && p! > 0 && Number.isInteger(b) && b! > 0 && b! <= 100000)
+      .map(([pieces, bonus]) => ({ pieces: pieces!, bonus: bonus! })).sort((a, b) => a.pieces - b.pieces).slice(0, 6),
   };
   const db = createAdminClient();
   await db.from("website_settings").upsert({ key: "creators", value: next }, { onConflict: "key" });

@@ -2,12 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Plus } from "lucide-react";
 import { isLocale } from "@/lib/i18n/config";
-import { getMyCreator, creatorBalance } from "@/lib/creators";
+import { getMyCreator, creatorBalance, getCreatorSettings, effectiveCommission } from "@/lib/creators";
 import { creatorDaily, creatorEarnings, creatorListings } from "@/lib/data/creators";
 import { BarChart } from "@/components/creators/bar-chart";
 import { formatIQD, formatNumber } from "@/lib/format";
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
+const now0 = () => new Date();
 
 export default async function CreatorOverview({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -24,6 +25,15 @@ export default async function CreatorOverview({ params }: { params: Promise<{ lo
   const published = listings.filter((l) => l.status === "approved").length;
   const conv = pageViews + productViews > 0 ? (orders / (pageViews + productViews)) * 100 : 0;
   const totalEarned = live.reduce((n, e) => n + e.amount, 0);
+  // this month's goal (pieces of the creator's own designs, Baghdad time — the same count as the earnings trigger)
+  const settings = await getCreatorSettings();
+  const monthStart = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baghdad", year: "numeric", month: "2-digit" }).format(now0()) + "-01T00:00:00+03:00");
+  const ownIds = new Set(listings.map((l) => l.id));
+  const soldThisMonth = live.filter((e) => e.creator_product_id && ownIds.has(e.creator_product_id) && new Date(e.created_at) >= monthStart).reduce((n, e) => n + e.quantity, 0);
+  const goals = [...(settings.goals ?? [])].sort((a, b) => a.pieces - b.pieces);
+  const reached = [...goals].reverse().find((g) => soldThisMonth >= g.pieces) ?? null;
+  const nextGoal = goals.find((g) => soldThisMonth < g.pieces) ?? null;
+  const rule = effectiveCommission(me, null, settings);
 
   // earnings per day (30), week (12) and month (12)
   const sumBy = (key: (d: Date) => string) => {
@@ -56,6 +66,21 @@ export default async function CreatorOverview({ params }: { params: Promise<{ lo
   );
   return (
     <div className="space-y-6">
+      {goals.length > 0 && (
+        <section className="rounded-[1.5rem] border-2 border-amber/50 bg-amber/10 p-5" aria-label={ar ? "هدف الشهر" : "Monthly goal"}>
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <p className="font-bold">🎯 {ar ? "هدف هالشهر" : "This month's goal"}</p>
+            <p className="text-sm tabular-nums">{ar ? `${soldThisMonth} قطعة` : `${soldThisMonth} pieces`}{nextGoal ? ` / ${nextGoal.pieces}` : ""}</p>
+          </div>
+          {nextGoal && <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-paper" role="progressbar" aria-valuemin={0} aria-valuemax={nextGoal.pieces} aria-valuenow={soldThisMonth} aria-label={ar ? "التقدم للهدف" : "Goal progress"}><div className="h-full rounded-full bg-amber" style={{ width: `${Math.min(100, (soldThisMonth / nextGoal.pieces) * 100)}%` }} /></div>}
+          <p className="mt-2 text-sm">
+            {nextGoal
+              ? (ar ? `باقيلك ${nextGoal.pieces - soldThisMonth} قطعة، وبعدها كل بيعة بهالشهر تاخذ ${rule.mode === "percent" ? `+${nextGoal.bonus}٪ (تصير ${Math.min(100, rule.value + nextGoal.bonus)}٪ من إضافتك)` : `+${formatIQD(nextGoal.bonus, locale)} لكل قطعة`}.` : `${nextGoal.pieces - soldThisMonth} more pieces, then every sale this month earns ${rule.mode === "percent" ? `+${nextGoal.bonus} points (${Math.min(100, rule.value + nextGoal.bonus)}% of your markup)` : `+${formatIQD(nextGoal.bonus, locale)} per piece`}.`)
+              : (ar ? "وصلت لأعلى هدف هالشهر 🏆" : "You've reached the top goal this month 🏆")}
+            {reached && <span className="block text-xs text-mute">{ar ? `هسه تاخذ مكافأة ${rule.mode === "percent" ? `+${reached.bonus}٪` : `+${formatIQD(reached.bonus, locale)}`} على كل بيعة.` : `You're earning a ${rule.mode === "percent" ? `+${reached.bonus} points` : `+${formatIQD(reached.bonus, locale)}`} bonus on every sale.`}</span>}
+          </p>
+        </section>
+      )}
       {listings.length === 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[1.5rem] bg-pine-soft p-5">
           <p className="font-semibold text-pine">{ar ? "ابدي بأول تصميم — كل تصميم ممكن يصير مصدر دخل 🎨" : "Start with your first design — every design can earn 🎨"}</p>

@@ -16,6 +16,7 @@ import { formatDate } from "@/lib/format";
 import { customerUploadsEnabled } from "@/lib/designer-settings";
 import { getGiftBox } from "@/lib/gift-box";
 import { getCreatorById } from "@/lib/creators";
+import { creatorPartners } from "@/lib/data/creators";
 import { CreatorViewTracker } from "@/components/creators/view-tracker";
 import { Amiri } from "next/font/google";
 
@@ -66,6 +67,8 @@ export default async function ProductPage({ params }: Props) {
   // TPAC Creators: whose design this is
   const creatorId = (product as unknown as { creator_id?: string | null }).creator_id;
   const creator = creatorId ? await getCreatorById(creatorId).catch(() => null) : null;
+  // a collaboration: the partners who accepted are credited next to the owner
+  const partners = creator ? await creatorPartners(product.id).catch(() => []) : [];
   let favorite = false;
   if (session) {
     const supabase = await createClient();
@@ -136,11 +139,11 @@ export default async function ProductPage({ params }: Props) {
               <img src={creator.avatar_url} alt="" className="size-full object-cover" />
             ) : <span className="text-xs font-bold">{creator.display_name.slice(0, 1)}</span>}
           </span>
-          <span><span className="block text-[11px] text-mute">{locale === "ar" ? "تصميم" : "Designed by"}</span><span className="font-bold">{creator.display_name}</span></span>
+          <span><span className="block text-[11px] text-mute">{locale === "ar" ? "تصميم" : "Designed by"}</span><span className="font-bold">{[creator.display_name, ...partners.map((p) => p.display_name)].join(" × ")}</span></span>
           <span className="ms-2 text-xs font-semibold text-pine">{locale === "ar" ? "💚 تدعمه بكل قطعة" : "💚 supported by every piece"}</span>
         </Link>
       )}
-      <ProductView product={product} sizeOrder={sizes.map((s) => s.code)} garment={garment} initialFavorite={favorite} signedIn={!!session} customStudio={customStudio} giftBox={giftBox} boxFont={amiri.style.fontFamily} />
+      <ProductView product={product} sizeOrder={sizes.map((s) => s.code)} garment={garment} initialFavorite={favorite} signedIn={!!session} customStudio={customStudio} giftBox={giftBox} boxFont={amiri.style.fontFamily} creatorListing={!!creator} />
 
       <section className="mt-20 border-t border-line pt-12" aria-labelledby="reviews">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">

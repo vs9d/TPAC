@@ -133,3 +133,14 @@ export const showcaseCreators = cache(async (limit = 16): Promise<ShowcaseCreato
   }
   return [...seen.values()];
 });
+
+/** Accepted collaborators on a creator's design (public: names only). */
+export async function creatorPartners(productId: string): Promise<{ username: string; display_name: string }[]> {
+  if (!isSupabaseConfigured()) return [];
+  const { data } = await createAdminClient().from("creator_collaborators")
+    .select("creators!creator_collaborators_creator_id_fkey(username, display_name, status), creator_products!inner(product_id)")
+    .eq("status", "accepted").eq("creator_products.product_id", productId);
+  return ((data ?? []) as unknown as { creators: { username: string; display_name: string; status: string } | null }[])
+    .map((r) => r.creators).filter((c): c is { username: string; display_name: string; status: string } => !!c && c.status === "approved")
+    .map(({ username, display_name }) => ({ username, display_name }));
+}

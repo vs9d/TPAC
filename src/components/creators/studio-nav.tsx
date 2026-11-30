@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, Brush, LayoutDashboard, ReceiptText, UserRound, Wallet } from "lucide-react";
+import { Bell, Brush, Handshake, LayoutDashboard, Link2, ReceiptText, UserRound, Wallet } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { cn } from "@/lib/format";
 
@@ -14,6 +14,8 @@ export function CreatorStudioNav({ unread, username }: { unread: number; usernam
     [base, LayoutDashboard, ar ? "نظرة عامة" : "Overview"],
     [`${base}/designs`, Brush, ar ? "تصاميمي" : "My designs"],
     [`${base}/orders`, ReceiptText, ar ? "طلباتي" : "My orders"],
+    [`${base}/links`, Link2, ar ? "روابطي" : "My links"],
+    [`${base}/collabs`, Handshake, ar ? "تعاوناتي" : "Collaborations"],
     [`${base}/wallet`, Wallet, ar ? "المحفظة والسحب" : "Wallet"],
     [`${base}/notifications`, Bell, ar ? "الإشعارات" : "Notifications"],
     [`${base}/profile`, UserRound, ar ? "صفحتي" : "My page"],

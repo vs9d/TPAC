@@ -37,6 +37,7 @@ export default async function AdminCreatorSettings({ params }: { params: Promise
               <Input name="hold_days" type="number" min={0} max={90} label={t("فترة الإرجاع بعد التوصيل (أيام)", "Return window after delivery (days)")} defaultValue={s.hold_days} />
             </div>
             <Textarea name="payout_methods" label={t("طرق السحب (وحدة بكل سطر)", "Payout methods (one per line)")} defaultValue={s.payout_methods.join("\n")} rows={3} />
+            <Input name="goals" label={t("أهداف شهرية: قطع:مكافأة (مثلاً 50:5, 150:10)", "Monthly goals: pieces:bonus (e.g. 50:5, 150:10)")} defaultValue={(s.goals ?? []).map((g) => `${g.pieces}:${g.bonus}`).join(", ")} dir="ltr" hint={t("لمن المبدع يبيع هالعدد بالشهر، المبيعات اللي بعدها تاخذ المكافأة فوق نسبته (نقاط مئوية من الإضافة، أو دينار لكل قطعة إذا نسبته ثابتة). فارغ = بدون أهداف.", "Once a creator sells that many pieces in a month, later sales earn the bonus on top (percentage points of the markup, or IQD per piece on a fixed rule). Empty = no goals.")} />
             <Checkbox name="review_required" label={t("كل تصميم لازم ينراجع قبل النشر", "Every design is reviewed before publishing")} defaultChecked={s.review_required} />
             <Submit>{t("حفظ", "Save")}</Submit>
           </AdminForm>

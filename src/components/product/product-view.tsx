@@ -1,4 +1,5 @@
 "use client";
+import { noteCreatorCartAdd } from "@/lib/actions/creators";
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
@@ -18,7 +19,7 @@ import { CoupleFields } from "./couple-fields";
 import { cleanValues, missingInputs, parseCoupleOptions, resolveLocally, type OptionValues, type ResolvedOption } from "@/lib/couple-options";
 import { GiftBoxPicker, type GiftOption } from "@/components/designer/gift-box";
 
-export function ProductView({ product, sizeOrder, garment, initialFavorite, signedIn, customStudio = true, giftBox = null, boxFont }: { product: ProductDetail; sizeOrder: string[]; garment: string; initialFavorite: boolean; signedIn: boolean; customStudio?: boolean; giftBox?: GiftOption | null; boxFont?: string }) {
+export function ProductView({ product, sizeOrder, garment, initialFavorite, signedIn, customStudio = true, giftBox = null, boxFont, creatorListing = false }: { product: ProductDetail; sizeOrder: string[]; garment: string; initialFavorite: boolean; signedIn: boolean; customStudio?: boolean; giftBox?: GiftOption | null; boxFont?: string; creatorListing?: boolean }) {
   const { locale, dict } = useI18n();
   const router = useRouter();
   const add = useCart((s) => s.add);
@@ -117,6 +118,8 @@ export function ProductView({ product, sizeOrder, garment, initialFavorite, sign
         ...(shownOptions.length ? { options: shownOptions } : {}),
       },
     });
+    // a creator's design went into a bag: they get a (rate-limited) nudge to share it
+    if (creatorListing) void noteCreatorCartAdd(product.id).catch(() => undefined);
     if (buyNow) router.push(`/${locale}/checkout`);
     else {
       toast.success(dict.product.added);

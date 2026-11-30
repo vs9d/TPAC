@@ -1,5 +1,6 @@
 "use server";
 import { after } from "next/server";
+import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getSession } from "@/lib/auth";
@@ -77,6 +78,10 @@ export async function placeOrder(input: unknown): Promise<CheckoutResult> {
     const { data: cart } = await supabase.from("carts").select("id").eq("user_id", session.userId).maybeSingle();
     if (cart) await supabase.from("cart_items").delete().eq("cart_id", cart.id);
   }
+
+  // a creator's tracked link brought this visitor (within 30 days): credit the order to it
+  const ref = (await cookies()).get("tpac_ref")?.value;
+  if (ref && /^[0-9a-f-]{36}$/.test(ref)) await createAdminClient().from("order_attributions").insert({ order_id: order.order_id, link_id: ref }).then(() => undefined, () => undefined);
 
   after(() => notifyOrder(order.order_id, "created"));
   return { ok: true, order_number: order.order_number, order_id: order.order_id };

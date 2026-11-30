@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { CollabManager } from "@/components/creators/collabs";
 import Link from "next/link";
 import { isLocale } from "@/lib/i18n/config";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -23,6 +24,7 @@ export default async function EditCreatorDesign({ params }: { params: Promise<{ 
     getCreatorSettings(),
   ]);
   if (!typeRow) notFound();
+  const { data: collabs } = await db.from("creator_collaborators").select("id, share_percent, status, partner:creators!creator_collaborators_creator_id_fkey(username, display_name)").eq("creator_product_id", cp.id).order("created_at");
   const type = normType(typeRow as ProductTypeRow) as ProductTypeRow & { creator_max_markup?: number | null; creator_commission_mode?: string | null; creator_commission_value?: number | null };
   const active = ((variants ?? []) as { color_id: string; size_code: string; is_active: boolean }[]).filter((v) => v.is_active);
   return (
@@ -35,6 +37,7 @@ export default async function EditCreatorDesign({ params }: { params: Promise<{ 
         base={creatorBasePrice(type as { default_price: number; creator_base_price?: number | null })} maxMarkup={creatorMaxMarkup(type, settings)}
         rule={effectiveCommission(me, type, settings)} reviewRequired={settings.review_required && !me.auto_approve}
       />
+      <CollabManager listingId={cp.id} rows={((collabs ?? []) as unknown as { id: string; share_percent: number; status: string; partner: { username: string; display_name: string } | null }[]).map((r) => ({ id: r.id, share_percent: r.share_percent, status: r.status, username: r.partner?.username ?? "", display_name: r.partner?.display_name ?? "" }))} />
     </div>
   );
 }

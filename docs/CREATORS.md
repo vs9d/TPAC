@@ -16,6 +16,25 @@ A marketplace for designers on top of the existing store. Creators sell designs 
 - Staff are notified of every design that goes live this way, and can still hide any design.
 - Migration: `supabase/add-creator-auto-approve.sql`.
 
+## Growth tools
+
+- **Story image**: My designs → **Story image** on a live design. The browser draws a 1080×1920 story with the mockup, name, price, the creator's name, a QR code and a short tracked link. The creator shares it (iPhone share sheet → Instagram/TikTok) or saves it.
+- **Tracked links** (`creator_links`): thetpac.com/c/<code>.
+  - Each visit is counted, and the link is remembered for 30 days in an httpOnly cookie.
+  - An order placed in that time is credited to the link (`order_attributions`).
+  - "My links" shows visits, orders and pieces per link. No customer data is shown.
+- **Bag alerts**: when a creator's design goes into a bag, it is counted (`creator_stats_daily.cart_adds`) and the creator gets a nudge. There is at most one per design per hour; it shows in the dashboard and by push, but not by email.
+- **Monthly goals** (Admin → Settings: `pieces:bonus`, e.g. `50:5, 150:10`):
+  - Once a creator has sold that many pieces of their own designs this month (Baghdad time, cancelled sales not counted), later sales earn the bonus on top. The bonus is percentage points of the markup, or IQD per piece on a fixed rule.
+  - It is applied by the earnings trigger and saved on each earning (`goal_bonus`).
+  - The dashboard shows progress toward the next goal.
+- **Collaborations** (`creator_collaborators`):
+  - The owner invites an approved creator by @username with a share of 1–90%; the owner keeps at least 10%.
+  - After the invitee accepts, every sale's earning is split by the trigger: one earning row per creator, and the owner keeps any rounding.
+  - The product page credits "A × B". Ending a partnership affects future sales only.
+- **FAQ** on /creators: cost, earnings, payouts, ownership, review, collaborations, links. It uses the live settings.
+- Migration: `supabase/add-creator-growth.sql`. Running `add-creators.sql` again no longer brings back the old earnings function.
+
 ## Email notifications
 
 - Every creator notification is shown in the dashboard and also emailed: account approved, design reviewed, new sale, order completed or cancelled, earning returned, withdrawal approved, paid or rejected, commission changes and staff broadcasts.

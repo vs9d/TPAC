@@ -6,6 +6,7 @@ import { getMyCreator } from "@/lib/creators";
 import { creatorListings } from "@/lib/data/creators";
 import { formatIQD, cn } from "@/lib/format";
 import { STATUS_LABEL } from "@/lib/creator-labels";
+import { StoryMaker } from "@/components/creators/story-maker";
 
 
 export default async function CreatorDesigns({ params }: { params: Promise<{ locale: string }> }) {
@@ -42,6 +43,7 @@ export default async function CreatorDesigns({ params }: { params: Promise<{ loc
                     {p.review_note && (p.status === "rejected" || p.status === "changes_requested") && <p className="line-clamp-2 text-xs text-danger">{p.review_note}</p>}
                   </div>
                 </Link>
+                {p.status === "approved" && p.is_published && <div className="mt-2"><StoryMaker listingId={p.id} image={p.image} title={p.title} price={p.price} creatorName={me.display_name} /></div>}
               </li>
             );
           })}

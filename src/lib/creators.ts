@@ -16,8 +16,10 @@ export interface Creator {
 export interface CreatorSettings {
   commission_mode: "percent" | "fixed"; commission_value: number; min_withdrawal: number; hold_days: number;
   review_required: boolean; max_markup: number; payout_methods: string[];
+  /** monthly goals: after `pieces` sold this month, later sales earn `bonus` more (percentage points, or IQD per piece on a fixed rule) */
+  goals: { pieces: number; bonus: number }[];
 }
-export const DEFAULT_CREATOR_SETTINGS: CreatorSettings = { commission_mode: "percent", commission_value: 70, min_withdrawal: 25000, hold_days: 7, review_required: true, max_markup: 30000, payout_methods: ["ZainCash", "AsiaPay", "تحويل مصرفي"] };
+export const DEFAULT_CREATOR_SETTINGS: CreatorSettings = { commission_mode: "percent", commission_value: 70, min_withdrawal: 25000, hold_days: 7, review_required: true, max_markup: 30000, payout_methods: ["ZainCash", "AsiaPay", "تحويل مصرفي"], goals: [{ pieces: 50, bonus: 5 }, { pieces: 150, bonus: 10 }] };
 
 export const getCreatorSettings = cache(async (): Promise<CreatorSettings> => {
   if (!isSupabaseConfigured()) return DEFAULT_CREATOR_SETTINGS;

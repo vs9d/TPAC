@@ -32,6 +32,26 @@ export default async function CreatorsPage({ params }: { params: Promise<{ local
   const ex = ((open ?? []) as { code: string; name_ar: string; name_en: string; default_price: number; creator_base_price: number | null }[]).sort((a, b) => Number(b.code === "hoodie") - Number(a.code === "hoodie"))[0];
   const exBase = ex ? creatorBasePrice(ex) : 25000;
   const exName = ex ? (ar ? ex.name_ar : ex.name_en) : ar ? "الهودي" : "hoodie";
+  const money = (n: number) => formatIQD(n, locale);
+  const earn = s.commission_mode === "percent" ? (ar ? `${s.commission_value}٪ من اللي تضيفه على سعر القطعة` : `${s.commission_value}% of what you add on top of the garment price`) : (ar ? `${money(s.commission_value)} عن كل قطعة` : `${money(s.commission_value)} per piece`);
+  const goalsText = (s.goals ?? []).length ? (ar ? ` وإذا وصلت لأهداف الشهر (${s.goals.map((g) => `${g.pieces} قطعة`).join("، ")}) تاخذ مكافأة فوق نسبتك على المبيعات اللي بعدها.` : ` Reach the monthly goals (${s.goals.map((g) => `${g.pieces} pieces`).join(", ")}) and later sales earn a bonus on top.`) : "";
+  const faq: [string, string][] = ar ? [
+    ["التسجيل يكلّف شي؟", "لا، التسجيل مجاني وما تدفع أي شي. إحنا نطبع ونجهّز ونوصّل ونخدم الزبون، وإنت تربح من كل قطعة تنباع."],
+    ["شكد أربح؟", `تحدد إنت شكد تضيف على سعر القطعة الأساسي، وربحك ${earn}. تشوف صافي ربحك قبل لا تنشر.${goalsText}`],
+    ["شلون أسحب أرباحي؟", `الربح يصير قابل للسحب بعد ما يتسلم الزبون طلبه بـ ${s.hold_days} أيام. من «المحفظة» تطلب سحب لمن يوصل رصيدك ${money(s.min_withdrawal)} أو أكثر، على ${s.payout_methods.join(" أو ")}. الإدارة تراجع الطلب وتحوّلك، ويوصلك إشعار.`],
+    ["منو يملك التصميم؟", "التصميم يبقى ملكك. لمن تنشره بـ TPAC تسمحلنا نطبعه ونبيعه ونعرضه بالموقع طول ما هو منشور. إذا تريد توقف بيعه تواصل ويانا ونخفيه. ارفع بس تصاميم من شغلك، بدون شعارات ماركات أو صور أشخاص بدون إذنهم."],
+    ["شكد تاخذ المراجعة؟", s.review_required ? "نراجع كل تصميم قبل النشر بأقرب وقت، ويوصلك إشعار بالقبول أو بالملاحظات إذا يحتاج تعديل. المبدعين الموثوقين تصاميمهم تنشر مباشرة بدون انتظار." : "التصاميم تنشر مباشرة بعد ما تدوس «نشر»، والإدارة تتابعها."],
+    ["أكدر أسوي تصميم ويا مبدع ثاني؟", "إي. من صفحة التصميم تدعو شريك باسم مستخدمه وتحدد حصته من الأرباح، والربح يتقسم بينكم تلقائياً بكل بيعة."],
+    ["شلون أعرف أي منشور جابلي مبيعات؟", "من «روابطي» تسوّي رابط خاص لكل منشور أو ستوري، وتشوف شكد زيارة وطلب جاب. و«صورة ستوري» تجهّزلك ستوري للتصميم ويا رابطه وQR بضغطة."],
+  ] : [
+    ["Does joining cost anything?", "No — it's free. We print, pack, deliver and look after the customer; you earn from every piece sold."],
+    ["How much do I earn?", `You set how much to add on top of the base price, and you earn ${earn}. You see your net per piece before publishing.${goalsText}`],
+    ["How do I get paid?", `Earnings become withdrawable ${s.hold_days} days after the customer receives the order. From “Wallet”, request a payout once you have ${money(s.min_withdrawal)} or more, to ${s.payout_methods.join(" or ")}. Staff review and send it, and you're notified.`],
+    ["Who owns the design?", "You do. By publishing on TPAC you let us print, sell and show it while it's listed. To stop selling it, contact us and we'll hide it. Upload only your own work — no brand logos or people's photos without consent."],
+    ["How long does review take?", s.review_required ? "We review every design as soon as we can and notify you — approved, or what to change. Trusted creators' designs go live right away." : "Designs go live as soon as you publish; staff keep an eye on them."],
+    ["Can I make a design with another creator?", "Yes. From the design page, invite a partner by username with a share of its earnings; each sale is split automatically."],
+    ["How do I know which post brought sales?", "In “My links”, make a link for each post or story and see its visits and orders. “Story image” makes a ready story with its own link and QR in one tap."],
+  ];
   const steps = ar
     ? [[Brush, "ارفع تصميمك", "PNG بخلفية شفافة، على الهودي أو التيشيرت أو السويتشيرت."], [Coins, "حدّد سعرك", "سعر القطعة من TPAC + اللي تضيفه أنت. تشوف ربحك قبل النشر."], [Truck, "إحنا نكمّل", "نطبع ونجهّز ونوصّل ونخدم الزبون."], [Rocket, "اربح", "ربحك من كل قطعة تكتمل، وتسحبه لزين كاش أو حساب بنكي."]]
     : [[Brush, "Upload your design", "Transparent PNG, on hoodies, tees or sweatshirts."], [Coins, "Set your price", "TPAC's garment price + your markup. See your earning before you publish."], [Truck, "We do the rest", "Printing, packing, delivery and customer care."], [Rocket, "Earn", "From every completed piece — withdraw to ZainCash or a bank account."]];
@@ -81,6 +101,17 @@ export default async function CreatorsPage({ params }: { params: Promise<{ local
             {top.map((c) => <CreatorCardView key={c.user_id} c={c} locale={locale} stat={ar ? `${c.designs} تصميم` : `${c.designs} designs`} />)}
           </div>
         )}
+      </section>
+      <section className="container-x pb-16" aria-labelledby="creators-faq">
+        <h2 id="creators-faq" className="display mb-5 text-3xl md:text-4xl">{ar ? "أسئلة شائعة" : "Questions"}</h2>
+        <div className="divide-y divide-line rounded-[1.5rem] border border-line bg-paper">
+          {faq.map(([q, a]) => (
+            <details key={q} className="group p-5 [&_summary::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 font-bold">{q}<span className="text-xl text-mute transition group-open:rotate-45" aria-hidden="true">+</span></summary>
+              <p className="mt-2 whitespace-pre-line leading-relaxed text-ink/80">{a}</p>
+            </details>
+          ))}
+        </div>
       </section>
     </div>
   );

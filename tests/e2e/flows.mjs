@@ -2025,6 +2025,65 @@ await flow("TPAC Creators: join → approval → design on the official mockup w
   const live = await one("select c.status, c.title, p.is_published from creator_products c join products p on p.id = c.product_id where c.id = $1", [cpId]);
   assert.deepEqual([live.status, live.title, live.is_published], ["approved", "Baghdad Nights II", true], "a trusted creator's change goes live without review");
 
+  // 7e) growth tools: the bag nudge, a tracked link that brings an order, the story image, a partner, the monthly goal, the FAQ
+  await db.query(readFileSync(new URL("../../supabase/add-creator-growth.sql", import.meta.url), "utf8"));
+  assert.ok((await one("select count(*)::int n from creator_notifications where creator_id = $1 and kind = 'cart'", [me.user_id])).n >= 1, "told when the design went into a bag");
+  await page.goto(`${BASE}/en/creator-studio/links`);
+  await page.getByLabel("Link name").fill("Insta story");
+  await page.getByLabel("Opens").selectOption({ label: "Baghdad Nights II" });
+  await page.getByRole("button", { name: "New link" }).click();
+  const link = await waitFor("select id, code from creator_links where creator_id = $1 and label = 'Insta story'", [me.user_id], (r) => !!r);
+  const fanCtx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const fan = await fanCtx.newPage();
+  await fan.goto(`${BASE}/en/c/${link.code}`);
+  await fan.waitForURL(new RegExp(`/en/product/${prod.slug}`));
+  await fan.getByRole("radiogroup", { name: "Select size" }).getByRole("radio").first().click();
+  await fan.getByRole("button", { name: "Add to bag" }).click();
+  await fan.getByRole("dialog", { name: "Your bag" }).waitFor();
+  await fan.goto(`${BASE}/en/checkout`);
+  await fan.fill("#customer_name", "Link Fan");
+  await fan.fill("#phone", "07809990033");
+  await fan.selectOption("#governorate", "basra");
+  await fan.fill("#city", "Ashar");
+  await fan.fill("#address_line", "Corniche");
+  await fan.getByRole("button", { name: "Place order" }).click();
+  await fan.waitForURL(/success/);
+  await fanCtx.close();
+  assert.equal((await one("select clicks from creator_links where id = $1", [link.id])).clicks, 1);
+  await waitFor("select count(*)::int n from order_attributions where link_id = $1", [link.id], (r) => r.n === 1);
+  await page.reload();
+  const row = page.locator("li").filter({ hasText: "Insta story" });
+  assert.equal(await row.locator("dd").nth(1).innerText(), "1", "the link's order is counted");
+  // a ready story for the design (with its own tracked link)
+  await page.goto(`${BASE}/en/creator-studio/designs`);
+  await page.getByRole("button", { name: "Story image" }).first().click();
+  await page.getByRole("img", { name: "Story preview" }).waitFor({ timeout: 20000 });
+  assert.ok((await one("select count(*)::int n from creator_links where creator_id = $1 and label = 'Story'", [me.user_id])).n >= 1);
+  await page.screenshot({ path: `${SHOTS}/creator-story.png` });
+  await page.keyboard.press("Escape");
+  // a partner on the design: invited by @username, credited on the product page once they accept
+  const pid = (await one("insert into auth.users (email, raw_user_meta_data) values ($1, '{\"full_name\":\"Partner\"}') returning id", [`partner${Date.now()}@example.com`])).id;
+  const puser = `partner${Date.now() % 100000}`;
+  await db.query("insert into creators (user_id, username, display_name, email, status) values ($1, $2, 'Sara Partner', $3, 'approved')", [pid, puser, `${puser}@example.com`]);
+  await page.goto(`${BASE}/en/creator-studio/designs/${cpId}`);
+  await page.getByLabel("Creator's username").fill(`@${puser}`);
+  await page.getByLabel("Their share %").fill("30");
+  await page.getByRole("button", { name: "Invite" }).click();
+  await page.getByText("Invited").waitFor();
+  await waitFor("select count(*)::int n from creator_notifications where creator_id = $1 and title like 'دعوة تعاون%'", [pid], (r) => r.n === 1);
+  await db.query("update creator_collaborators set status = 'accepted' where creator_id = $1", [pid]);
+  const viewer = await browser.newPage();
+  await viewer.goto(`${BASE}/en/product/${prod.slug}`);
+  await viewer.getByText("Ali Art × Sara Partner").waitFor();
+  await viewer.close();
+  // the monthly goal on the dashboard, and the FAQ on the creators page
+  await db.query(`update website_settings set value = value || '{"goals":[{"pieces":50,"bonus":5},{"pieces":150,"bonus":10}]}'::jsonb where key = 'creators'`);
+  await page.goto(`${BASE}/en/creator-studio`);
+  await page.getByText("This month's goal").waitFor();
+  await page.goto(`${BASE}/en/creators`);
+  await page.getByText("Who owns the design?").click();
+  await page.getByText(/You do\. By publishing on TPAC/).waitFor();
+
   // 8) reports are staff only
   const csv = await admin.request.get(`${BASE}/api/admin/creators/earnings`);
   assert.equal(csv.status(), 200);

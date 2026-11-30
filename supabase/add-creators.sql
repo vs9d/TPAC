@@ -160,8 +160,13 @@ begin
 end $$;
 
 -- ------------------------------------------------------------------ earnings: written when an order line is created
+-- created only once: later migrations (collaborations, monthly goals) replace it, and running this
+-- file again must never bring the old version back
+do $create$ begin
+  if not exists (select 1 from pg_proc where proname = 'creator_earning_on_item' and pronamespace = 'public'::regnamespace) then
+    execute $fn$
 create or replace function public.creator_earning_on_item()
-returns trigger language plpgsql security definer set search_path = public as $$
+returns trigger language plpgsql security definer set search_path = public as $body$
 declare
   v_creator uuid;
   cp public.creator_products;
@@ -196,11 +201,14 @@ begin
     quantity, unit_price, base_price, markup, commission_mode, commission_value, amount)
   values (v_creator, new.order_id, new.id, cp.id, new.product_id, v_order.order_number, coalesce(cp.title, new.name_ar), new.size_code,
     new.quantity, new.unit_price, cp.base_price, v_markup, v_mode, v_value, v_amount)
-  on conflict (order_item_id) do nothing;
+  on conflict do nothing;
   insert into public.creator_notifications (creator_id, kind, title, body, link)
   values (v_creator, 'sale', 'بيعة جديدة 🎉', cp.title || ' × ' || new.quantity || ' — ربحك ' || v_amount || ' د.ع (معلّق لحد ما يكتمل الطلب)', '/creator-studio/orders');
   return new;
-end $$;
+end $body$;
+    $fn$;
+  end if;
+end $create$;
 drop trigger if exists creator_earning_on_item on public.order_items;
 create trigger creator_earning_on_item after insert on public.order_items
   for each row execute function public.creator_earning_on_item();
