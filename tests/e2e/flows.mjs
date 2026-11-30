@@ -2129,6 +2129,48 @@ await flow("TPAC Club: welcome gift → points on delivery → redeem to a code 
   assert.equal((await one("select coalesce(sum(points), 0)::int n from club_ledger where user_id = $1", [me.id])).n, 50 + earned - 100 - earned, "the order's points are reversed (already-redeemed points stay spent)");
 });
 
+await flow("sign-in: a creator who never opened the activation email gets in; a customer gets a clear message and a resend button", async (page) => {
+  await db.query("delete from rate_limits");
+  // a creator applies (account ready at once, signed in), then later signs in again without having activated it
+  const uname = `act${Date.now() % 1000000}`;
+  const email = `${uname}@example.com`;
+  await page.goto(`${BASE}/ar/creators/join`);
+  const form = page.locator("form:has(input[name=display_name])");
+  await form.locator("input[name=display_name]").fill("Act Creator");
+  await form.getByLabel("اسم المستخدم").fill(uname);
+  await form.locator("input[name=phone]").fill(`0776${String(Date.now()).slice(-7)}`);
+  await form.locator("input[name=email]").fill(email);
+  await form.locator("input[name=password]").fill("act-pass-2026");
+  await form.getByRole("button", { name: "قدّم طلب الانضمام" }).click();
+  await page.getByText(/وصل طلبك/).first().waitFor({ timeout: 20000 });
+  await page.getByRole("link", { name: "لوحة المبدع" }).click();
+  await page.getByText(/قيد المراجعة/).waitFor();
+  await db.query("update auth.users set email_confirmed_at = null where email = $1", [email]); // as if they signed up with the email link flow
+  await page.context().clearCookies();
+  await page.goto(`${BASE}/ar/account/login?next=/ar/creator-studio`);
+  await page.fill("#email", email);
+  await page.fill("#password", "wrong-password");
+  await page.locator("form:has(#password)").getByRole("button").last().click();
+  await page.getByText("البريد أو كلمة المرور غير صحيحة.").waitFor();
+  await page.fill("#password", "act-pass-2026");
+  await page.locator("form:has(#password)").getByRole("button").last().click();
+  await page.waitForURL(/\/ar\/creator-studio$/);
+  const conf = await waitFor("select email_confirmed_at from auth.users where email = $1", [email], (r) => !!r.email_confirmed_at, 5000).catch(() => null);
+  assert.ok(conf, `confirmed on sign-in (${JSON.stringify(await one("select email_confirmed_at from auth.users where email = $1", [email]))})`);
+  // an ordinary customer who hasn't activated: a plain message, the email kept, and a resend button
+  await page.context().clearCookies();
+  const cust = `cust${Date.now()}@example.com`;
+  await db.query("insert into auth.users (email, raw_user_meta_data, encrypted_password, email_confirmed_at) select $1, '{}'::jsonb, encrypted_password, null from auth.users where email = $2", [cust, email]);
+  await page.goto(`${BASE}/ar/account/login`);
+  await page.fill("#email", cust);
+  await page.fill("#password", "act-pass-2026");
+  await page.locator("form:has(#password)").getByRole("button").last().click();
+  await page.getByText(/حسابك بعده ما متفعّل/).waitFor();
+  assert.equal(await page.inputValue("#email"), cust);
+  await page.getByRole("button", { name: "أرسل رسالة التفعيل مرة ثانية" }).click();
+  await page.getByText(/وصلتك رسالة تفعيل جديدة/).waitFor();
+});
+
 await flow("menus: the admin hides TPAC Club from the menus, then brings it back", async (page) => {
   await becomeAdmin(page, "menus");
   const toggle = async (show) => {

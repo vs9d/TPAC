@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
-import { signIn, signUp, requestPasswordReset, updatePassword, type AuthState } from "@/lib/actions/account";
+import { signIn, signUp, requestPasswordReset, updatePassword, resendConfirmation, type AuthState } from "@/lib/actions/account";
 import { useI18n } from "@/components/i18n-provider";
 
 function useAuthErrors() {
@@ -14,7 +14,7 @@ function useAuthErrors() {
       email_taken: dict.auth.emailTaken,
       weak_password: dict.auth.weakPassword,
       rate_limited: dict.checkout.errors.rate_limited!,
-      email_not_confirmed: dict.auth.checkEmail,
+      email_not_confirmed: dict.auth.notConfirmed,
     };
     return map[state.error] ?? (state.error === "validation" ? null : dict.common.somethingWrong);
   };
@@ -36,8 +36,8 @@ export function LoginForm({ next }: { next?: string }) {
     <form action={action} className="space-y-4">
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="next" value={next ?? ""} />
-      {error && <p className="bg-danger/10 p-3 text-sm text-danger" role="alert">{error}</p>}
-      <div><label htmlFor="email" className="label">{dict.auth.email}</label><input id="email" name="email" type="email" required autoComplete="email" dir="ltr" className="field" /></div>
+      {error && state && !state.ok && state.error === "email_not_confirmed" ? <NotConfirmed email={state.email ?? ""} /> : error && <p className="bg-danger/10 p-3 text-sm text-danger" role="alert">{error}</p>}
+      <div><label htmlFor="email" className="label">{dict.auth.email}</label><input id="email" name="email" type="email" required autoComplete="email" dir="ltr" className="field" defaultValue={state && !state.ok ? state.email : undefined} /></div>
       <div>
         <div className="flex justify-between"><label htmlFor="password" className="label">{dict.auth.password}</label><Link href={`/${locale}/account/forgot-password`} className="text-xs underline">{dict.auth.forgot}</Link></div>
         <input id="password" name="password" type="password" required autoComplete="current-password" className="field" />
@@ -45,6 +45,23 @@ export function LoginForm({ next }: { next?: string }) {
       <button disabled={pending} className="btn btn-primary w-full">{pending ? <Loader2 className="size-4 animate-spin" /> : dict.auth.login}</button>
       <p className="text-center text-sm text-mute">{dict.auth.noAccount} <Link href={`/${locale}/account/register${next ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-semibold text-ink underline">{dict.auth.registerTitle}</Link></p>
     </form>
+  );
+}
+
+/** Not activated yet: say so plainly, and offer a new activation email in one tap. */
+function NotConfirmed({ email }: { email: string }) {
+  const { locale, dict } = useI18n();
+  const [sent, setSent] = useState(false);
+  const [pending, start] = useTransition();
+  return (
+    <div className="space-y-3 rounded-2xl border border-amber/50 bg-amber/10 p-4 text-sm" role="alert">
+      <p>{sent ? dict.auth.resentConfirmation : dict.auth.notConfirmed}</p>
+      {!sent && (
+        <button type="button" disabled={pending || !email} onClick={() => start(async () => { await resendConfirmation(email, locale); setSent(true); })} className="btn btn-outline h-11 w-full">
+          {pending ? <Loader2 className="size-4 animate-spin" /> : null} {dict.auth.resendConfirmation}
+        </button>
+      )}
+    </div>
   );
 }
 

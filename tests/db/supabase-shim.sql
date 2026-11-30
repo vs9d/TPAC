@@ -13,6 +13,8 @@ create table if not exists auth.users (
   raw_user_meta_data jsonb default '{}'::jsonb,
   created_at timestamptz default now()
 );
+-- like GoTrue: an account can be waiting for its email confirmation (null)
+alter table auth.users add column if not exists email_confirmed_at timestamptz default now();
 create or replace function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;

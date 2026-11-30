@@ -381,7 +381,7 @@ const checkPw = (pw, stored) => {
 };
 const refreshTokens = new Map();
 function userJson(u) {
-  return { id: u.id, aud: "authenticated", role: "authenticated", email: u.email, email_confirmed_at: u.created_at, phone: "", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: u.raw_user_meta_data ?? {}, identities: [{ id: u.id, user_id: u.id, provider: "email", identity_data: { email: u.email, sub: u.id } }], created_at: u.created_at, updated_at: u.created_at, is_anonymous: false };
+  return { id: u.id, aud: "authenticated", role: "authenticated", email: u.email, email_confirmed_at: u.email_confirmed_at === undefined ? u.created_at : u.email_confirmed_at, phone: "", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: u.raw_user_meta_data ?? {}, identities: [{ id: u.id, user_id: u.id, provider: "email", identity_data: { email: u.email, sub: u.id } }], created_at: u.created_at, updated_at: u.created_at, is_anonymous: false };
 }
 function session(u) {
   const now = Math.floor(Date.now() / 1000);
@@ -412,6 +412,8 @@ async function auth(req, res, url, body) {
     if (grant === "password") {
       const r = await pool.query("select * from auth.users where email = $1", [String(body.email ?? "").toLowerCase()]);
       if (!r.rowCount || !checkPw(String(body.password ?? ""), r.rows[0].encrypted_password)) throw authErr(400, "invalid_credentials", "Invalid login credentials");
+      // like GoTrue: the password is checked first, then the email confirmation
+      if (r.rows[0].email_confirmed_at === null) throw authErr(400, "email_not_confirmed", "Email not confirmed");
       return send(res, 200, session(r.rows[0]));
     }
     if (grant === "refresh_token") {
@@ -430,6 +432,27 @@ async function auth(req, res, url, body) {
     return send(res, 200, userJson(r.rows[0]));
   }
   if (route === "/logout") return send(res, 204, null);
+  if (route === "/resend" && req.method === "POST") return send(res, 200, {});
+  // admin API (service role): create a confirmed account, confirm one, delete one
+  if (route === "/admin/users" && req.method === "POST") {
+    const email = String(body.email ?? "").toLowerCase();
+    if (String(body.password ?? "").length < 8) throw authErr(422, "weak_password", "Password should be at least 8 characters");
+    const exists = await pool.query("select 1 from auth.users where email = $1", [email]);
+    if (exists.rowCount) throw authErr(422, "email_exists", "A user with this email address has already been registered");
+    const r = await pool.query("insert into auth.users (email, raw_user_meta_data, encrypted_password, email_confirmed_at) values ($1, $2, $3, $4) returning *", [email, JSON.stringify(body.user_metadata ?? {}), hashPw(body.password), body.email_confirm ? new Date() : null]);
+    return send(res, 200, userJson(r.rows[0]));
+  }
+  const adminUser = /^\/admin\/users\/([0-9a-f-]{36})$/.exec(route);
+  if (adminUser && req.method === "PUT") {
+    if (body.email_confirm) await pool.query("update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()) where id = $1", [adminUser[1]]);
+    const r = await pool.query("select * from auth.users where id = $1", [adminUser[1]]);
+    if (!r.rowCount) throw authErr(404, "user_not_found", "User not found");
+    return send(res, 200, userJson(r.rows[0]));
+  }
+  if (adminUser && req.method === "DELETE") {
+    await pool.query("delete from auth.users where id = $1", [adminUser[1]]);
+    return send(res, 200, {});
+  }
   if (route === "/recover") return send(res, 200, {});
   throw authErr(404, "not_found", `auth route ${route} not emulated`);
 }

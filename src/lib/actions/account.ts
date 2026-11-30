@@ -2,13 +2,14 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getSession } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { publicEnv } from "@/lib/env";
 import { isLocale } from "@/lib/i18n/config";
 import { loginSchema, registerSchema, profileSchema, addressSchema, fieldErrors } from "@/lib/validation";
 
-export type AuthState = { ok: true; message?: string } | { ok: false; error: string; fields?: Record<string, string> } | null;
+export type AuthState = { ok: true; message?: string } | { ok: false; error: string; fields?: Record<string, string>; email?: string } | null;
 
 const safeNext = (v: FormDataEntryValue | null, locale: string) => {
   const s = typeof v === "string" ? v : "";
@@ -26,9 +27,36 @@ export async function signIn(_prev: AuthState, form: FormData): Promise<AuthStat
   if (!parsed.success) return { ok: false, error: "invalid_credentials" };
   if (!(await rateLimit("auth", parsed.data.email))) return { ok: false, error: "rate_limited" };
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword(parsed.data);
-  if (error) return { ok: false, error: error.code === "email_not_confirmed" ? "email_not_confirmed" : "invalid_credentials" };
+  let { error } = await supabase.auth.signInWithPassword(parsed.data);
+  // A creator applicant who never opened the activation email: staff review every creator anyway, so their
+  // account is confirmed here and the sign-in retried. (The retry still needs the right password.)
+  if (error?.code === "email_not_confirmed" && (await confirmCreatorApplicant(parsed.data.email))) {
+    ({ error } = await supabase.auth.signInWithPassword(parsed.data));
+  }
+  if (error) return { ok: false, error: error.code === "email_not_confirmed" ? "email_not_confirmed" : "invalid_credentials", email: parsed.data.email };
   redirect(safeNext(form.get("next"), locale));
+}
+
+/** True when this email belongs to someone who applied as a creator; their account is then confirmed. */
+async function confirmCreatorApplicant(email: string): Promise<boolean> {
+  const db = createAdminClient();
+  const { data: c } = await db.from("creators").select("user_id").eq("email", email.trim().toLowerCase()).in("status", ["pending", "approved"]).maybeSingle();
+  if (!c) return false;
+  const { error } = await db.auth.admin.updateUserById(c.user_id as string, { email_confirm: true });
+  if (error) console.error("confirmCreatorApplicant", error.code);
+  return !error;
+}
+
+/** "Send the activation email again" (always answers the same, so it can't be used to look up accounts). */
+export async function resendConfirmation(email: unknown, locale: unknown): Promise<{ ok: true }> {
+  const e = String(email ?? "").trim().toLowerCase();
+  const l = locale === "en" ? "en" : "ar";
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && (await rateLimit("auth", `resend:${e}`))) {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.resend({ type: "signup", email: e, options: { emailRedirectTo: `${publicEnv.siteUrl}/${l}/auth/callback?next=/${l}/account` } });
+    if (error) console.error("resendConfirmation", error.code);
+  }
+  return { ok: true };
 }
 
 export async function signUp(_prev: AuthState, form: FormData): Promise<AuthState> {

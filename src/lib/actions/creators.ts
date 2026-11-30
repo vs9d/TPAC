@@ -7,7 +7,6 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSession } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
-import { publicEnv } from "@/lib/env";
 import { phoneSchema, fieldErrors, uuid } from "@/lib/validation";
 import { assertCreator, creatorBalance, creatorBasePrice, creatorMaxMarkup, effectiveCommission, earningPerPiece, getCreatorSettings, getMyCreator, MARKUP_CEILING } from "@/lib/creators";
 import { designItem, generatedImage, writeProductPrinting } from "@/lib/printing-write";
@@ -69,25 +68,26 @@ export async function joinCreators(input: unknown): Promise<{ ok: true; needsEma
     if (await getMyCreator()) return { ok: false, error: "already" };
   } else {
     if (!d.password) return { ok: false, error: "validation", fields: { password: "required" } };
-    const supabase = await createClient();
-    const { data, error } = await supabase.auth.signUp({
-      email: d.email, password: d.password,
-      options: { data: { full_name: d.display_name, phone: d.phone, locale: "ar" }, emailRedirectTo: `${publicEnv.siteUrl}/ar/auth/callback?next=/ar/creator-studio` },
+    // Creators are reviewed by staff before their dashboard opens, so the account is made ready to use
+    // at once — no activation email to wait for (or to land in spam) — and they're signed in right away.
+    const { data: made, error } = await db.auth.admin.createUser({
+      email: d.email, password: d.password, email_confirm: true,
+      user_metadata: { full_name: d.display_name, phone: d.phone, locale: "ar" },
     });
-    if (error || !data.user) {
-      if (error && (error.code === "user_already_exists" || /already/i.test(error.message))) return { ok: false, error: "email_taken" };
+    if (error || !made?.user) {
+      if (error && (error.code === "email_exists" || error.code === "user_already_exists" || /already/i.test(error.message))) return { ok: false, error: "email_taken" };
       if (error?.code === "weak_password") return { ok: false, error: "weak_password" };
       if (error?.code === "email_address_invalid") return { ok: false, error: "validation", fields: { email: "invalid" } };
-      if (error?.code === "over_email_send_rate_limit" || error?.code === "over_request_rate_limit" || error?.status === 429) return { ok: false, error: "signup_busy" };
-      console.error("joinCreators: sign-up failed", error?.code, error?.status, error?.message);
+      console.error("joinCreators: account failed", error?.code, error?.status, error?.message);
       return { ok: false, error: "generic", ref: `S-${error?.code ?? error?.status ?? "?"}` };
     }
-    // an email that already has a TPAC account: Supabase answers with a stand-in user (no identities) instead of an error
-    if (Array.isArray(data.user.identities) && data.user.identities.length === 0) return { ok: false, error: "email_taken" };
-    userId = data.user.id;
+    userId = made.user.id;
     email = d.email;
-    needsEmail = !data.session;
     createdAccount = true;
+    const supabase = await createClient();
+    const { error: signInError } = await supabase.auth.signInWithPassword({ email: d.email, password: d.password });
+    if (signInError) console.error("joinCreators: sign-in after sign-up failed", signInError.code);
+    needsEmail = false;
   }
   const { error } = await db.from("creators").insert({
     user_id: userId, username: d.username, display_name: d.display_name, phone: d.phone, email,
