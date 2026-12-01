@@ -19,6 +19,11 @@ import { formatIraqiPhone } from "@/lib/phone";
 import { governorateName } from "@/lib/iraq";
 import type { Order, OrderItem, StatusHistory } from "@/lib/types";
 import { LineOptions } from "@/components/product/line-options";
+import { DesignPrintDetails, GiftBoxPanel } from "@/components/admin/design-print-details";
+import { Amiri } from "next/font/google";
+
+// the gift box lid lettering, the same font the customer saw
+const amiri = Amiri({ subsets: ["arabic", "latin"], weight: ["700"], display: "swap", preload: false });
 
 interface Design { id: string; batch_id: string | null; name: string | null; options: { method?: string; finish?: string; fabric?: string; package?: string; addons?: string[] } | null; garment_type: string; size_code: string; print_locations: string[]; preview_front_path: string | null; preview_back_path: string | null; notes: string | null; config: { objects?: { type: string; location: string; text?: string; fontFamily?: string; fill?: string; artwork_id?: string }[]; reference?: DesignReferenceCfg } }
 interface Artwork { id: string; storage_path: string; mime_type: string; original_name: string | null; width: number | null; height: number | null; custom_design_id: string | null }
@@ -55,7 +60,9 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
     const artIds = [...new Set(designs.flatMap((x) => [...((x.config.objects ?? []).map((o) => o.artwork_id).filter(Boolean) as string[]), ...(x.config.reference?.artwork_ids ?? [])]))];
     if (artIds.length) artwork = ((await supabase.from("uploaded_artwork").select("*").in("id", artIds)).data as Artwork[]) ?? [];
   }
-  const optNames = await optionNames(supabase);
+  const [optNames, { data: colorRows }] = await Promise.all([optionNames(supabase), supabase.from("colors").select("id, name_ar, name_en, hex")]);
+  const colorById = new Map(((colorRows ?? []) as { id: string; name_ar: string; name_en: string; hex: string }[]).map((c) => [c.id, c]));
+  const artMap = new Map(artwork.map((a) => [a.id, a]));
   // one card per saved design (its sizes are separate rows sharing a batch)
   const designGroups = groupDesigns(designs as unknown as DesignRow[]);
   const urls = await signedUrls([
@@ -92,6 +99,10 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
                         <p className="font-semibold">{locale === "ar" ? it.name_ar : it.name_en}</p>
                         <p className="text-xs text-mute">{[it.sku, it.size_code, locale === "ar" ? it.color_name_ar : it.color_name_en].filter(Boolean).join(" · ")}</p>
                         <LineOptions options={it.options} locale={locale} className="rounded-lg bg-amber/10 p-2 text-sm" />
+                        {(() => {
+                          const box = Array.isArray(it.options) ? (it.options as { key?: string; value?: string; label_ar?: string; label_en?: string }[]).find((o) => o.key === "gift_box") : undefined;
+                          return box ? <div className="mt-2"><GiftBoxPanel text={box.value && box.value !== "بدون كتابة" ? box.value : ""} label={(locale === "ar" ? box.label_ar : box.label_en) ?? null} locale={locale} font={amiri.style.fontFamily} /></div> : null;
+                        })()}
                         {design && <Pill tone="warn">{t("تصميم خاص", "Custom design")}</Pill>}
                       </td>
                       <td className="tabular-nums">{formatIQD(it.unit_price, locale)} × {it.quantity}</td>
@@ -120,22 +131,16 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
               </div>
               <p className="mt-4 text-sm"><span className="font-semibold">{t("أماكن الطباعة", "Placements")}:</span> {d.print_locations.map((l) => dict.designer.locations[l] ?? l).join("، ")}</p>
               {optionList(d, optNames, locale).length > 0 && <p className="mt-1 text-sm"><span className="font-semibold">{t("خيارات الطباعة", "Print options")}:</span> {optionList(d, optNames, locale).join(" · ")}</p>}
-              {d.notes && <p className="mt-1 text-sm"><span className="font-semibold">{t("ملاحظات العميل", "Customer notes")}:</span> {d.notes}</p>}
+              {d.notes && <p className="mt-1 rounded-lg border border-amber/50 bg-amber/10 p-2 text-sm"><span className="font-semibold">{t("ملاحظات العميل", "Customer notes")}:</span> {d.notes}</p>}
               <DesignReferenceBlock reference={d.config.reference} paths={new Map(artwork.map((a) => [a.id, a.storage_path]))} urls={urls} locationName={(l) => dict.designer.locations[l] ?? l} locale={locale} />
-              <ul className="mt-3 space-y-1 text-sm">
-                {(d.config.objects ?? []).filter((o) => o.type === "text").map((o, i) => (
-                  <li key={i} className="flex items-center gap-2"><span className="size-3 rounded-full border" style={{ background: o.fill }} /> «{o.text}» — {o.fontFamily} — {dict.designer.locations[o.location]}</li>
-                ))}
-              </ul>
-              <div className="mt-4 space-y-2">
-                <p className="text-xs font-semibold text-mute">{t("الملفات الأصلية (للطباعة)", "Original files (for print)")}</p>
-                {artwork.filter((a) => (d.config.objects ?? []).some((o) => o.artwork_id === a.id)).map((a) => (
-                  <a key={a.id} href={urls[a.storage_path]} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between border border-line px-3 py-2 text-sm hover:border-ink">
-                    <span className="truncate">{a.original_name ?? a.storage_path.split("/").pop()} <span className="text-xs text-mute">({a.mime_type}{a.width ? ` · ${a.width}×${a.height}px` : ""})</span></span>
-                    <Download className="size-4" />
-                  </a>
-                ))}
-              </div>
+              <h3 className="mt-5 mb-2 font-bold">{t("تفاصيل الطباعة لكل مكان", "Print details, placement by placement")}</h3>
+              {(() => {
+                const row = d as unknown as DesignRow;
+                const col = colorById.get((row as { color_id: string }).color_id);
+                const pkg = row.options?.package;
+                const boxLabel = pkg && (row.options?.box_text || /gift|box|هدية|علبة/i.test(pkg + (optNames.get(`package:${pkg}`)?.ar ?? ""))) ? (optNames.get(`package:${pkg}`)?.[locale] ?? null) : null;
+                return <DesignPrintDetails d={row} urls={urls} art={artMap as never} locale={locale} locationName={(l) => dict.designer.locations[l] ?? l} garmentColor={col ? { name: locale === "ar" ? col.name_ar : col.name_en, hex: col.hex } : null} boxLabel={boxLabel} boxFont={amiri.style.fontFamily} />;
+              })()}
               <details className="mt-4 text-xs">
                 <summary className="cursor-pointer text-mute">{t("بيانات التموضع (JSON)", "Placement data (JSON)")}</summary>
                 <pre className="mt-2 max-h-64 overflow-auto bg-bone p-3" dir="ltr">{JSON.stringify(d.config, null, 2)}</pre>

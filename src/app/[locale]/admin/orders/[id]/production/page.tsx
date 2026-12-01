@@ -6,6 +6,10 @@ import { adminT } from "@/lib/admin-i18n";
 import { createClient } from "@/lib/supabase/server";
 import { PrintButton } from "@/components/admin/print-button";
 import { DesignReferenceBlock } from "@/components/admin/design-reference";
+import { GiftBoxPanel } from "@/components/admin/design-print-details";
+import { Amiri } from "next/font/google";
+
+const amiri = Amiri({ subsets: ["arabic", "latin"], weight: ["700"], display: "swap", preload: false });
 import { describeObject, groupDesigns, loadArtwork, objectCm, optionList, optionNames, previewLabel, previewPaths, type DesignRow } from "@/lib/design-admin";
 import { GARMENTS, type GarmentType } from "@/lib/garments";
 import { formatDate } from "@/lib/format";
@@ -106,6 +110,7 @@ export default async function ProductionSheet({ params }: { params: Promise<{ lo
               </tbody>
             </table>
             <DesignReferenceBlock compact reference={d.config.reference} paths={new Map([...art.values()].map((a) => [a.id, a.storage_path]))} urls={urls} locationName={(l) => dict.designer.locations[l] ?? l} locale={locale} />
+            {d.options?.box_text != null && d.options?.package && <div className="mt-3 break-inside-avoid"><GiftBoxPanel text={d.options.box_text ?? ""} label={names.get(`package:${d.options.package}`)?.[locale] ?? null} locale={locale} font={amiri.style.fontFamily} /></div>}
             {fileIds.length > 0 && (
               <p className="mt-3 text-xs"><b>{t("الملفات الأصلية", "Original files")}:</b> {fileIds.map((fid) => art.get(fid)?.original_name ?? art.get(fid)?.storage_path.split("/").pop()).filter(Boolean).join(" ، ")} <span className="no-print text-mute">— {t("تنزيل من صفحة الطلب", "download from the order page")}</span></p>
             )}

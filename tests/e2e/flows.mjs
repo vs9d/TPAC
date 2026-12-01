@@ -2230,6 +2230,22 @@ await flow("sign-in: a creator who never opened the activation email gets in; a 
   await page.getByText(/وصلتك رسالة تفعيل جديدة/).waitFor();
 });
 
+await flow("admin order page: every print detail — each placement, the font, colour, size and position in cm, the gift box", async (page) => {
+  const d = await one("select d.id, o.id as order_id from custom_designs d join order_items i on i.custom_design_id = d.id join orders o on o.id = i.order_id where d.config->'objects' @> '[{\"type\":\"text\"}]' order by o.created_at desc limit 1");
+  await db.query(`update custom_designs set options = coalesce(options, '{}'::jsonb) || '{"package":"gift","box_text":"To my First Lady"}'::jsonb where id = $1`, [d.id]);
+  await becomeAdmin(page, "orderdetail");
+  await page.goto(`${BASE}/ar/admin/orders/${d.order_id}`);
+  await page.getByText("تفاصيل الطباعة لكل مكان").waitFor();
+  const t = await one("select o->>'fontLabel' f, o->>'text' txt from custom_designs, jsonb_array_elements(config->'objects') o where id = $1 and o->>'type' = 'text' limit 1", [d.id]);
+  await page.getByText(t.txt, { exact: true }).first().waitFor();
+  assert.ok(await page.getByText(t.f, { exact: true }).count() > 0, "font name shown");
+  assert.ok(await page.getByText(/سم من أعلى منطقة الطباعة/).count() > 0, "position in cm");
+  assert.ok(await page.getByText(/^عرض .* × ارتفاع .* سم$/).count() > 0, "size in cm");
+  const box = page.locator("section").filter({ hasText: "الكتابة على الغطاء" }).last();
+  await box.waitFor();
+  assert.match(await box.innerText(), /To my First Lady/, "the words on the lid");
+});
+
 await flow("menus: the admin hides TPAC Club from the menus, then brings it back", async (page) => {
   await becomeAdmin(page, "menus");
   const toggle = async (show) => {
