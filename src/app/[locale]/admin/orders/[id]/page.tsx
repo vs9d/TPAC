@@ -21,6 +21,8 @@ import type { Order, OrderItem, StatusHistory } from "@/lib/types";
 import { LineOptions } from "@/components/product/line-options";
 import { DesignPrintDetails, GiftBoxPanel } from "@/components/admin/design-print-details";
 import { Amiri } from "next/font/google";
+import { WhatsAppCompose } from "@/components/admin/whatsapp-compose";
+import { publicEnv } from "@/lib/env";
 
 // the gift box lid lettering, the same font the customer saw
 const amiri = Amiri({ subsets: ["arabic", "latin"], weight: ["700"], display: "swap", preload: false });
@@ -69,6 +71,7 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
     ...designs.flatMap((d) => previewPaths(d as unknown as DesignRow).map((p) => p.path)),
     ...artwork.map((a) => a.storage_path),
   ]);
+  const { data: zone } = await supabase.from("delivery_zones").select("estimated_days_min, estimated_days_max").eq("governorate", order.governorate).maybeSingle<{ estimated_days_min: number; estimated_days_max: number }>();
   const allowed = nextStatuses(order.status);
   const wa = `https://wa.me/${order.phone}?text=${encodeURIComponent(`${locale === "ar" ? "مرحباً" : "Hello"} ${order.customer_name} — TPAC ${order.order_number}`)}`;
 
@@ -80,6 +83,7 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
         actions={<>
           <Pill tone={STATUS_TONE[order.status]}>{dict.status[order.status]}</Pill>
           <a href={wa} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm"><MessageCircle className="size-4" /> WhatsApp</a>
+          <a href="#wa-ready" className="btn btn-outline btn-sm"><MessageCircle className="size-4" /> {t("رسالة جاهزة", "Ready message")}</a>
           <Link href={`/${locale}/admin/orders/${id}/invoice`} target="_blank" className="btn btn-outline btn-sm"><Printer className="size-4" /> {t("الفاتورة", "Invoice")}</Link>
           {designs.length > 0 && <Link href={`/${locale}/admin/orders/${id}/production`} target="_blank" className="btn btn-brand btn-sm"><Printer className="size-4" /> {t("ورقة التصنيع", "Production sheet")}</Link>}
         </>}
@@ -163,6 +167,17 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
         </div>
 
         <div className="space-y-6">
+          <div id="wa-ready" className="scroll-mt-24">
+            <Card title={t("رسالة واتساب جاهزة", "Ready WhatsApp message")}>
+              <WhatsAppCompose ui={locale} order={{
+                phone: order.phone, name: order.customer_name, number: order.order_number, status: order.status, method: order.delivery_method,
+                total: formatIQD(order.total, order.locale ?? "ar"), paid: order.payment_status === "paid", cod: order.payment_method === "cod",
+                address: [governorateName(order.governorate, order.locale ?? "ar"), order.city, order.address_line].filter(Boolean).join(" — "),
+                trackUrl: `${publicEnv.siteUrl}/${order.locale ?? "ar"}/track?order=${order.order_number}`,
+                daysMin: zone?.estimated_days_min ?? 2, daysMax: zone?.estimated_days_max ?? 3, lang: order.locale === "en" ? "en" : "ar",
+              }} />
+            </Card>
+          </div>
           <Card title={t("تحديث الحالة", "Update status")}>
             {allowed.length ? (
               <AdminForm action={updateOrderStatus} className="space-y-3" resetOnSuccess>

@@ -2271,6 +2271,31 @@ await flow("admin order page: every print detail — each placement, the font, c
   }
 });
 
+await flow("admin order page: a ready WhatsApp message for the status, one tap to the customer's chat", async (page) => {
+  const o = await one("select id, order_number, phone, customer_name, delivery_method from orders where status not in ('delivered', 'cancelled') order by created_at desc limit 1");
+  await becomeAdmin(page, "wacompose");
+  await page.goto(`${BASE}/ar/admin/orders/${o.id}`);
+  const card = page.locator("#wa-ready");
+  await card.getByRole("radio", { name: /قيد الطباعة/ }).click();
+  await card.locator('input[type="date"]').fill("2026-12-10");
+  const link = card.getByRole("link", { name: "افتح واتساب الزبون" });
+  const href = await link.getAttribute("href");
+  assert.ok(href.startsWith(`https://wa.me/${o.phone}?text=`), href);
+  const msg = decodeURIComponent(href.split("?text=")[1]);
+  assert.match(msg, new RegExp(`^مرحبا ${o.customer_name.split(" ")[0]}`));
+  assert.ok(msg.includes(o.order_number) && msg.includes("قيد الطباعة"), msg);
+  assert.ok(msg.includes("الخميس 10 كانون الأول"), "the day in Iraqi month names");
+  assert.ok(msg.includes(`/track?order=${o.order_number}`), "tracking link");
+  // switching to express says so; an edit to the text is what gets sent
+  await card.getByRole("combobox").selectOption("express");
+  assert.match(await card.locator("textarea").inputValue(), /سريع/);
+  await card.locator("textarea").fill("رسالة خاصة");
+  assert.equal(decodeURIComponent((await link.getAttribute("href")).split("?text=")[1]), "رسالة خاصة");
+  // the address check message carries the address
+  await card.getByRole("radio", { name: "تأكيد العنوان" }).click();
+  assert.match(await card.locator("textarea").inputValue(), /📍/);
+});
+
 await flow("menus: the admin hides TPAC Club from the menus, then brings it back", async (page) => {
   await becomeAdmin(page, "menus");
   const toggle = async (show) => {
