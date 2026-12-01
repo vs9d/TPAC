@@ -139,7 +139,7 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
                 const col = colorById.get((row as { color_id: string }).color_id);
                 const pkg = row.options?.package;
                 const boxLabel = pkg && (row.options?.box_text || /gift|box|هدية|علبة/i.test(pkg + (optNames.get(`package:${pkg}`)?.ar ?? ""))) ? (optNames.get(`package:${pkg}`)?.[locale] ?? null) : null;
-                return <DesignPrintDetails d={row} urls={urls} art={artMap as never} locale={locale} locationName={(l) => dict.designer.locations[l] ?? l} garmentColor={col ? { name: locale === "ar" ? col.name_ar : col.name_en, hex: col.hex } : null} boxLabel={boxLabel} boxFont={amiri.style.fontFamily} />;
+                return <DesignPrintDetails d={row} urls={urls} art={artMap as never} locale={locale} locationName={(l) => dict.designer.locations[l] ?? l} garmentColor={col ? { name: locale === "ar" ? col.name_ar : col.name_en, hex: col.hex } : null} boxLabel={boxLabel} boxFont={amiri.style.fontFamily} fileName={order.order_number} />;
               })()}
               <details className="mt-4 text-xs">
                 <summary className="cursor-pointer text-mute">{t("بيانات التموضع (JSON)", "Placement data (JSON)")}</summary>

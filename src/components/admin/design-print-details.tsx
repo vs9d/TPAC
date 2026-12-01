@@ -3,8 +3,9 @@ import { Download, Gift } from "lucide-react";
 import { FONTS, FONT_CLASSES } from "@/components/designer/studio-data";
 import { GiftBoxArt } from "@/components/designer/gift-box";
 import { GARMENTS, type GarmentType } from "@/lib/garments";
-import { objectCm, previewLabel, previewPaths, type ArtworkRow, type DesignObjectCfg, type DesignRow } from "@/lib/design-admin";
+import { cmPerUnit, objectCm, previewLabel, previewPaths, type ArtworkRow, type DesignObjectCfg, type DesignRow } from "@/lib/design-admin";
 import { shapeById } from "@/lib/design-assets";
+import { PrintFileButton, type PlacementFile } from "@/components/admin/print-file";
 
 type L = "ar" | "en";
 type Area = { x: number; y: number; width: number; height: number; cm: { width: number; height: number } };
@@ -15,12 +16,12 @@ const previewFor = (loc: string) => (loc === "back" ? "back" : loc === "sleeve" 
 /** Where an element sits on its print area, in cm: distance from the area's top edge, and left/right of its centre. */
 function placement(o: DesignObjectCfg & { left?: number; top?: number }, area: Area | undefined, l: L) {
   if (!area || o.left == null || o.top == null) return null;
-  const k = area.cm.width / area.width;
-  const kh = area.cm.height / area.height;
+  const k = cmPerUnit(area);
   const rad = ((o.angle ?? 0) * Math.PI) / 180;
   const w = Math.abs(o.width * o.scaleX), h = Math.abs(o.height * o.scaleY);
   const bh = Math.abs(w * Math.sin(rad)) + Math.abs(h * Math.cos(rad));
-  const fromTop = Math.max(0, (o.top - bh / 2 - area.y) * kh);
+  // measured from the top of the print area as drawn in the print file (centred when the box is taller than its cm)
+  const fromTop = Math.max(0, area.cm.height / 2 + (o.top - bh / 2 - (area.y + area.height / 2)) * k);
   const dx = (o.left - (area.x + area.width / 2)) * k; // + = to the viewer's right
   const side = Math.abs(dx) < 0.5 ? tr(l, "بالوسط", "centred") : dx > 0 ? tr(l, `${dx.toFixed(1)} سم يمين الوسط`, `${dx.toFixed(1)} cm right of centre`) : tr(l, `${(-dx).toFixed(1)} سم يسار الوسط`, `${(-dx).toFixed(1)} cm left of centre`);
   return `${tr(l, `${fromTop.toFixed(1)} سم من أعلى منطقة الطباعة`, `${fromTop.toFixed(1)} cm below the top of the print area`)} · ${side}`;
@@ -34,17 +35,40 @@ const fontOf = (o: DesignObjectCfg) => FONTS.find((f) => f.label === o.fontLabel
  * text in its real font with its colour, size and exact position in cm, each image with its file,
  * size and resolution, the shapes, and the gift box with the customer's words.
  */
-export function DesignPrintDetails({ d, urls, art, locale, locationName, garmentColor, boxLabel, boxFont }: {
+export function DesignPrintDetails({ d, urls, art, locale, locationName, garmentColor, boxLabel, boxFont, fileName = "TPAC" }: {
   d: DesignRow; urls: Record<string, string>; art: Map<string, ArtworkRow>; locale: L;
-  locationName: (l: string) => string; garmentColor?: { name: string; hex: string } | null; boxLabel?: string | null; boxFont?: string;
+  locationName: (l: string) => string; garmentColor?: { name: string; hex: string } | null; boxLabel?: string | null; boxFont?: string; fileName?: string;
 }) {
   const objs = (d.config.objects ?? []) as (DesignObjectCfg & { left?: number; top?: number; flipX?: boolean; flipY?: boolean; textAlign?: string; lineHeight?: number })[];
   const areas = { ...GARMENTS[d.garment_type as GarmentType]?.printAreas, ...(d.config.areas ?? {}) } as Record<string, Area>;
   const previews = new Map(previewPaths(d).map((p) => [p.key, p.path]));
   const places = [...new Set([...d.print_locations, ...objs.map((o) => o.location)])];
   const boxText = d.options?.box_text?.trim();
+  // the saved layout of each placement, ready to be drawn at print size in the admin's browser
+  const files: PlacementFile[] = places.filter((loc) => areas[loc]).map((loc) => ({
+    key: loc, label: locationName(loc), area: areas[loc]!,
+    objects: objs.filter((o) => o.location === loc && o.left != null && o.top != null).map((o) => {
+      const a = o.artwork_id ? art.get(o.artwork_id) : undefined;
+      const shape = o.type === "shape" ? shapeById(o.shape_id ?? "") : undefined;
+      return {
+        type: o.type, left: o.left!, top: o.top!, width: o.width, height: o.height, scaleX: o.scaleX, scaleY: o.scaleY,
+        angle: o.angle, flipX: o.flipX, flipY: o.flipY, opacity: o.opacity,
+        url: a ? urls[a.storage_path] ?? null : null, filters: o.filters,
+        text: o.text, family: o.type === "text" ? fontOf(o) : undefined, fontSize: o.fontSize, fontWeight: o.fontWeight, fontStyle: o.fontStyle,
+        underline: o.underline, textAlign: o.textAlign, charSpacing: o.charSpacing, fill: o.fill, stroke: o.stroke, strokeWidth: o.strokeWidth,
+        path: shape?.path, evenodd: shape?.evenodd,
+      };
+    }).filter((o) => (o.type === "image" ? !!o.url : o.type === "shape" ? !!o.path : !!o.text)),
+  }));
+  const ar = locale === "ar";
   return (
     <div className={`space-y-4 ${FONT_CLASSES}`}>
+      {files.some((f) => f.objects.length) && (
+        <div className="rounded-2xl border border-line bg-bone/60 p-3">
+          <PrintFileButton files={files} baseName={fileName} ar={ar} all />
+          <p className="mt-2 text-xs text-mute">{tr(locale, "كل مكان بملف لحاله بقياس الطباعة الحقيقي، خلفية شفافة، بنفس الخطوط والصور الأصلية — جاهز للطباعة بدون إعادة تصميم.", "One file per placement at real print size, transparent background, same fonts and original images — ready to print, no redesign.")}</p>
+        </div>
+      )}
       {garmentColor && (
         <p className="flex items-center gap-2 text-sm"><span className="font-semibold">{tr(locale, "لون القطعة", "Garment colour")}:</span><span className="size-4 rounded-full border border-line" style={{ background: garmentColor.hex }} />{garmentColor.name} <span className="text-xs text-mute" dir="ltr">{garmentColor.hex}</span></p>
       )}
@@ -57,6 +81,7 @@ export function DesignPrintDetails({ d, urls, art, locale, locationName, garment
             <header className="flex flex-wrap items-center justify-between gap-2 bg-bone px-4 py-2.5">
               <h4 className="font-bold">{locationName(loc)}</h4>
               {area && <span className="text-xs text-mute">{tr(locale, "منطقة الطباعة", "Print area")} <b>{tr(locale, `عرض ${area.cm.width} × ارتفاع ${area.cm.height} سم`, `${area.cm.width} × ${area.cm.height} cm`)}</b></span>}
+              {(() => { const f = files.find((x) => x.key === loc); return f && f.objects.length ? <div className="w-full sm:w-auto"><PrintFileButton files={[f]} baseName={fileName} ar={ar} /></div> : null; })()}
             </header>
             <div className={`grid gap-4 p-4 ${photo && urls[photo] ? "sm:grid-cols-[10rem_1fr]" : ""}`}>
               {photo && urls[photo] && (

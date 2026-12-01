@@ -2244,6 +2244,31 @@ await flow("admin order page: every print detail — each placement, the font, c
   const box = page.locator("section").filter({ hasText: "الكتابة على الغطاء" }).last();
   await box.waitFor();
   assert.match(await box.innerText(), /To my First Lady/, "the words on the lid");
+  // a print-ready file per placement, drawn from the saved layout — no redesign needed
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "ملف الطباعة PNG" }).first().click()]);
+  const name = dl.suggestedFilename();
+  assert.match(name, /^TP\w+-\w+-[\d.]+x[\d.]+cm-\d+dpi\.png$/, name);
+  const png = readFileSync(await dl.path());
+  assert.equal(png.subarray(1, 4).toString(), "PNG");
+  const [, cmW, cmH, dpi] = name.match(/-([\d.]+)x([\d.]+)cm-(\d+)dpi/).map(Number);
+  assert.equal(png.readUInt32BE(16), Math.round((cmW / 2.54) * dpi), "print width in pixels");
+  assert.equal(png.readUInt32BE(20), Math.round((cmH / 2.54) * dpi), "print height in pixels");
+  writeFileSync(`${SHOTS}/${name}`, png);
+  // "all": one file per placement that has something on it (the uploaded image included)
+  const places = Number((await one("select count(distinct o->>'location') n from custom_designs, jsonb_array_elements(config->'objects') o where id = $1", [d.id])).n);
+  const got = [];
+  page.on("download", (x) => got.push(x));
+  await page.getByRole("button", { name: /نزّل ملفات الطباعة/ }).first().click();
+  for (let i = 0; i < 60 && got.length < places; i++) await page.waitForTimeout(250);
+  assert.equal(got.length, places, "a file for each placement");
+  for (const x of got) {
+    const buf = readFileSync(await x.path());
+    writeFileSync(`${SHOTS}/all-${x.suggestedFilename()}`, buf);
+    // transparent around the print, and the print itself is there
+    const st = await require("sharp")(buf).stats();
+    assert.equal(st.channels[3].min, 0, "transparent background");
+    assert.equal(st.channels[3].max, 255, "something is drawn");
+  }
 });
 
 await flow("menus: the admin hides TPAC Club from the menus, then brings it back", async (page) => {

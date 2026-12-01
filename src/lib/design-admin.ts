@@ -72,7 +72,17 @@ export function objectCm(garment: string, o: DesignObjectCfg, saved?: DesignRow[
   const h = Math.abs(o.height * o.scaleY);
   const bw = Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad));
   const bh = Math.abs(w * Math.sin(rad)) + Math.abs(h * Math.cos(rad));
-  return { w: (bw * a.cm.width) / a.width, h: (bh * a.cm.height) / a.height };
+  const k = cmPerUnit(a);
+  return { w: bw * k, h: bh * k };
+}
+
+/**
+ * cm per canvas unit of a print area. One scale for both directions (the smaller fit), so nothing is
+ * stretched when the area's box on the photo isn't exactly the shape of its size in cm — the same
+ * scale the print file is drawn at, so the sizes listed match the file.
+ */
+export function cmPerUnit(a: { width: number; height: number; cm: { width: number; height: number } }) {
+  return Math.min(a.cm.width / a.width, a.cm.height / a.height);
 }
 
 export function describeObject(o: DesignObjectCfg, locale: "ar" | "en", art: Map<string, ArtworkRow>): string {
