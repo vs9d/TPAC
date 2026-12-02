@@ -33,12 +33,14 @@ const addDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n
 function dayName(iso: string, lang: "ar" | "en") {
   const d = new Date(`${iso}T12:00:00`);
   if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat(lang === "ar" ? "ar-IQ-u-nu-latn" : "en-GB", { weekday: "long", day: "numeric", month: "long" }).format(d);
+  const parts = new Intl.DateTimeFormat(lang === "ar" ? "ar-IQ-u-nu-latn" : "en-GB", { weekday: "long", day: "numeric", month: "long" }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${get("weekday")} ${get("day")} ${get("month")}`;
 }
 
-function build(key: Key, o: ComposeOrder, speed: Speed, day: string) {
-  const ar = o.lang === "ar";
-  const when = dayName(day, o.lang);
+function build(key: Key, o: ComposeOrder, speed: Speed, day: string, lang: "ar" | "en") {
+  const ar = lang === "ar";
+  const when = dayName(day, lang);
   const first = o.name.trim().split(/\s+/)[0] || o.name;
   const speedAr = speed === "express" ? "سريع ⚡" : speed === "pickup" ? "استلام من المحل" : "عادي";
   const speedEn = speed === "express" ? "express ⚡" : speed === "pickup" ? "pickup from the shop" : "standard";
@@ -73,7 +75,8 @@ export function WhatsAppCompose({ order, ui }: { order: ComposeOrder; ui: "ar" |
   const [key, setKey] = useState<Key>(forStatus(order.status));
   const [speed, setSpeed] = useState<Speed>(order.method);
   const [day, setDay] = useState(() => addDays(order.method === "express" ? 1 : Math.max(1, order.daysMax)));
-  const generated = useMemo(() => build(key, order, speed, day), [key, order, speed, day]);
+  const [lang, setLang] = useState<"ar" | "en">(order.lang);
+  const generated = useMemo(() => build(key, order, speed, day, lang), [key, order, speed, day, lang]);
   const [edited, setEdited] = useState<{ base: string; text: string } | null>(null);
   // an edit sticks until the template, speed or day changes
   const text = edited && edited.base === generated ? edited.text : generated;
@@ -107,11 +110,18 @@ export function WhatsAppCompose({ order, ui }: { order: ComposeOrder; ui: "ar" |
           </label>
         </div>
       )}
-      <label className="block text-sm">
-        <span className="mb-1 block text-mute">{t("الرسالة (تكدر تعدلها)", "Message (editable)")}</span>
-        <textarea value={text} onChange={(e) => setEdited({ base: generated, text: e.target.value })} rows={7} dir={order.lang === "ar" ? "rtl" : "ltr"}
-          className="w-full rounded-xl border border-line bg-paper p-3 text-sm leading-relaxed" />
-      </label>
+      <div className="block text-sm">
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <span className="text-mute">{t("الرسالة (تكدر تعدلها)", "Message (editable)")}</span>
+          <div className="flex overflow-hidden rounded-full border border-line text-xs font-semibold" role="radiogroup" aria-label={t("لغة الرسالة", "Message language")}>
+            {(["ar", "en"] as const).map((l) => (
+              <button key={l} type="button" role="radio" aria-checked={lang === l} onClick={() => setLang(l)} className={`min-h-9 px-3 ${lang === l ? "bg-ink text-paper" : "bg-paper"}`}>{l === "ar" ? "عربي" : "English"}</button>
+            ))}
+          </div>
+        </div>
+        <textarea value={text} onChange={(e) => setEdited({ base: generated, text: e.target.value })} rows={9} dir={lang === "ar" ? "rtl" : "ltr"}
+          aria-label={t("الرسالة", "Message")} className="w-full rounded-xl border border-line bg-paper p-3 text-sm leading-relaxed" />
+      </div>
       <div className="grid grid-cols-[1fr_auto] gap-2">
         <a href={href} target="_blank" rel="noopener noreferrer" className="btn h-12 gap-2 bg-[#25D366] font-bold text-white hover:bg-[#1ebe5a]">
           <MessageCircle className="size-5" /> {t("افتح واتساب الزبون", "Open customer's WhatsApp")}

@@ -2232,7 +2232,7 @@ await flow("sign-in: a creator who never opened the activation email gets in; a 
 
 await flow("admin order page: every print detail — each placement, the font, colour, size and position in cm, the gift box", async (page) => {
   const d = await one("select d.id, o.id as order_id from custom_designs d join order_items i on i.custom_design_id = d.id join orders o on o.id = i.order_id where d.config->'objects' @> '[{\"type\":\"text\"}]' order by o.created_at desc limit 1");
-  await db.query(`update custom_designs set options = coalesce(options, '{}'::jsonb) || '{"package":"gift","box_text":"To my First Lady"}'::jsonb where id = $1`, [d.id]);
+  await db.query(`update custom_designs set options = coalesce(options, '{}'::jsonb) || '{"package":"gift","box_text":"To my First Lady"}'::jsonb where id in (select custom_design_id from order_items where order_id = $1)`, [d.order_id]);
   await becomeAdmin(page, "orderdetail");
   await page.goto(`${BASE}/ar/admin/orders/${d.order_id}`);
   await page.getByText("تفاصيل الطباعة لكل مكان").waitFor();
@@ -2277,6 +2277,7 @@ await flow("admin order page: a ready WhatsApp message for the status, one tap t
   await page.goto(`${BASE}/ar/admin/orders/${o.id}`);
   const card = page.locator("#wa-ready");
   await card.getByRole("radio", { name: /قيد الطباعة/ }).click();
+  await card.getByRole("radio", { name: "عربي" }).click(); // English-site orders start in English
   await card.locator('input[type="date"]').fill("2026-12-10");
   const link = card.getByRole("link", { name: "افتح واتساب الزبون" });
   const href = await link.getAttribute("href");
