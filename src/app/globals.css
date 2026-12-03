@@ -254,18 +254,82 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------------------------------------------------------------- Christmas theme (Admin → Settings) */
+/* ---------------------------------------------------------------- Christmas theme — "كريسمس بغدادي" (Admin → Settings)
+   Everything is scoped to .xmas, which exists only while the admin has the theme on. */
+:root {
+  --xmas-gold: #e8b84a;
+  --xmas-red: #c0272f;
+  --khatam: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 0 L12.93 2.93 L17.07 2.93 L17.07 7.07 L20 10 L17.07 12.93 L17.07 17.07 L12.93 17.07 L10 20 L7.07 17.07 L2.93 17.07 L2.93 12.93 L0 10 L2.93 7.07 L2.93 2.93 L7.07 2.93Z'/%3E%3C/svg%3E");
+}
+/* the bar: deep Baghdad red with a gold shanasheel lattice and gold edges */
 .season-bar {
   background:
-    radial-gradient(circle at 12% 30%, rgba(255,255,255,.14) 0 1.5px, transparent 2px) 0 0 / 46px 46px,
-    radial-gradient(circle at 60% 70%, rgba(255,255,255,.1) 0 1px, transparent 1.5px) 0 0 / 31px 31px,
-    linear-gradient(90deg, #8e1a22, #c0272f 30%, #a51d27 55%, #1f5c3f 100%);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cg fill='none' stroke='%23e8b84a' stroke-opacity='.28' stroke-width='1'%3E%3Cpath d='M18 2 L34 18 L18 34 L2 18 Z'/%3E%3Cpath d='M18 10 L20.3 15.7 L26 18 L20.3 20.3 L18 26 L15.7 20.3 L10 18 L15.7 15.7 Z'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 36px 36px,
+    linear-gradient(90deg, #4d0a12, #8c1521 35%, #a01a26 50%, #8c1521 65%, #4d0a12);
+  box-shadow: inset 0 2px 0 #e8b84a, inset 0 -2px 0 #e8b84a;
+}
+/* night over Baghdad: the homepage banner and the menu card */
+.season-night {
+  background:
+    radial-gradient(ellipse at 80% 0%, rgba(232,184,74,.18), transparent 55%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cpath d='M22 4 L40 22 L22 40 L4 22 Z' fill='none' stroke='%23e8b84a' stroke-opacity='.07'/%3E%3C/svg%3E") 0 0 / 44px 44px,
+    linear-gradient(160deg, #0a1627 0%, #12304b 55%, #0b1b2e 100%);
 }
 .season-bulb { animation: season-twinkle 2.4s ease-in-out infinite; }
-@keyframes season-twinkle {
-  0%, 100% { opacity: 1; }
-  50% { opacity: .45; }
+.season-twinkle { animation: season-twinkle 3s ease-in-out infinite; }
+.season-swing { animation: season-swing 3.2s ease-in-out infinite; }
+@keyframes season-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+@keyframes season-swing { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+
+/* header: a thin gold line under it (the garland hangs from there) */
+.xmas header.sticky { border-bottom-color: color-mix(in srgb, var(--xmas-gold) 55%, transparent) !important; }
+
+/* desktop menu: a gold star lights up over the link, and a candy-cane line under it */
+.xmas [data-xmas-nav] a { position: relative; }
+.xmas [data-xmas-nav] a::before {
+  content: ""; position: absolute; inset-inline: 28%; bottom: 3px; height: 3px; border-radius: 3px;
+  background: repeating-linear-gradient(-45deg, var(--xmas-red) 0 5px, #fff 5px 9px);
+  transform: scaleX(0); transition: transform .3s cubic-bezier(.2,.8,.2,1);
 }
+.xmas [data-xmas-nav] a::after {
+  content: ""; position: absolute; top: -5px; left: 50%; width: 11px; height: 11px; margin-left: -5.5px;
+  background: var(--xmas-gold); -webkit-mask: var(--khatam) center / contain no-repeat; mask: var(--khatam) center / contain no-repeat;
+  transform: scale(0) rotate(-45deg); transition: transform .35s cubic-bezier(.2,.8,.2,1.4);
+}
+.xmas [data-xmas-nav] a:hover::before, .xmas [data-xmas-nav] a[aria-current="page"]::before { transform: scaleX(1); }
+.xmas [data-xmas-nav] a:hover::after, .xmas [data-xmas-nav] a[aria-current="page"]::after { transform: scale(1) rotate(0); }
+/* "design your piece" becomes a wrapped gift: red, gold ribbon, a bow */
+.xmas [data-xmas-gift] {
+  background: linear-gradient(180deg, #d23440, var(--xmas-red) 60%, #a51d27) !important;
+  color: #fff !important; box-shadow: inset 0 0 0 1.5px var(--xmas-gold), 0 4px 14px -6px rgba(192,39,47,.7);
+}
+.xmas [data-xmas-gift]:hover { filter: brightness(1.08); }
+.xmas [data-xmas-nav] a[data-xmas-gift]::after {
+  content: "🎀"; -webkit-mask: none; mask: none; background: none; width: auto; height: auto; top: -11px; margin-left: -8px; font-size: 14px; line-height: 1;
+  transform: none;
+}
+
+/* phone menu: snow-dusted panel, each item with a coloured ribbon edge and a gold star */
+.xmas [data-xmas-drawer] {
+  background:
+    radial-gradient(circle at 20% 10%, color-mix(in srgb, #9cc3e6 18%, transparent) 0 1.5px, transparent 2px) 0 0 / 38px 38px,
+    radial-gradient(circle at 70% 60%, color-mix(in srgb, #9cc3e6 14%, transparent) 0 1px, transparent 1.5px) 0 0 / 27px 27px,
+    var(--color-paper);
+}
+.xmas [data-xmas-drawer] li > a { position: relative; border-inline-start: 4px solid var(--xmas-red); }
+.xmas [data-xmas-drawer] li:nth-child(3n+2) > a { border-inline-start-color: #2f8a4c; }
+.xmas [data-xmas-drawer] li:nth-child(3n) > a { border-inline-start-color: var(--xmas-gold); }
+.xmas [data-xmas-drawer] li > a[data-xmas-gift] { border-inline-start-color: var(--xmas-gold); }
+.xmas [data-xmas-drawer] li > a[data-xmas-gift]::after { content: "🎀"; position: absolute; top: -10px; inset-inline-end: 18px; font-size: 18px; line-height: 1; }
+
+/* the store's green buttons wear a little snow */
+.xmas .btn-brand { position: relative; }
+.xmas .btn-brand::after {
+  content: ""; position: absolute; inset-inline: 14%; top: -3px; height: 7px; pointer-events: none; border-radius: 6px 6px 3px 3px;
+  background: radial-gradient(circle at 10% 70%, #fff 0 3px, transparent 3.5px), radial-gradient(circle at 30% 50%, #fff 0 4px, transparent 4.5px), radial-gradient(circle at 55% 65%, #fff 0 3.5px, transparent 4px), radial-gradient(circle at 78% 50%, #fff 0 4px, transparent 4.5px), radial-gradient(circle at 93% 70%, #fff 0 3px, transparent 3.5px);
+  filter: drop-shadow(0 1px 0 rgba(0,0,0,.12));
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .season-bulb { animation: none; }
+  .season-bulb, .season-twinkle, .season-swing { animation: none; }
 }

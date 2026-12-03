@@ -2332,7 +2332,12 @@ await flow("Christmas theme: snow, lights, hat and festive bar; customers can st
   const bar = p.locator("[data-season=christmas]");
   await bar.waitFor();
   assert.match(await bar.innerText(), /هدية الأعياد/);
-  for (const sel of ["[data-season-snow]", "[data-season-lights]", "[data-season-hat]", "[data-season-footer]"]) assert.equal(await p.locator(sel).count(), 1, sel);
+  for (const sel of ["[data-season-snow]", "[data-season-lights]", "[data-season-hat]", "[data-season-footer]", "[data-season-home]"]) assert.equal(await p.locator(sel).count(), 1, sel);
+  // the phone menu gets its garland and the Christmas palm card
+  await p.getByRole("button", { name: "القائمة" }).first().click();
+  await p.locator("[data-season-menu]").waitFor();
+  assert.equal(await p.locator("[data-xmas-drawer] [data-season-lights]").count(), 1, "menu garland");
+  await p.getByRole("button", { name: "إغلاق" }).first().click();
   // the snow never gets in the way of a tap
   assert.equal(await p.locator("[data-season-snow]").evaluate((c) => getComputedStyle(c).pointerEvents), "none");
   await p.getByRole("button", { name: "إيقاف الثلج" }).click();
@@ -2354,7 +2359,8 @@ await flow("Christmas theme: snow, lights, hat and festive bar; customers can st
   await save(false);
   await p.goto(`${BASE}/ar`);
   await p.locator("header").first().waitFor();
-  for (const sel of ["[data-season=christmas]", "[data-season-snow]", "[data-season-lights]", "[data-season-hat]", "[data-season-footer]"]) assert.equal(await p.locator(sel).count(), 0, `${sel} gone`);
+  assert.equal(await p.locator(".xmas").count(), 0, "no Christmas styles at all");
+  for (const sel of ["[data-season=christmas]", "[data-season-snow]", "[data-season-lights]", "[data-season-hat]", "[data-season-footer]", "[data-season-home]"]) assert.equal(await p.locator(sel).count(), 0, `${sel} gone`);
   await save(true);
   await p.goto(`${BASE}/ar`);
   await bar.waitFor();

@@ -13,7 +13,7 @@ import { SearchOverlay } from "./search-overlay";
 import { InstallAppLink } from "@/components/pwa/install";
 import { navShown, type NavHidden } from "@/lib/nav-items";
 import { cn } from "@/lib/format";
-import { HeaderLights, SantaHat } from "@/components/season/christmas";
+import { HeaderLights, SantaHat, MenuGarland, MenuSeasonCard } from "@/components/season/christmas";
 
 export interface NavCategory { slug: string; name_ar: string; name_en: string }
 
@@ -76,12 +76,13 @@ export function Header({ categories, signedIn, isStaff, navHidden }: { categorie
           </button>
           <span className="relative inline-flex shrink-0" dir="ltr"><Logo href={L("")} priority className="h-8 w-auto md:h-9" /><SantaHat /></span>
 
-          <nav className="ms-4 hidden items-center gap-0.5 lg:flex xl:ms-6 xl:gap-1" aria-label="primary">
+          <nav className="ms-4 hidden items-center gap-0.5 lg:flex xl:ms-6 xl:gap-1" aria-label="primary" data-xmas-nav>
             {primary.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={active(item.match) ? "page" : undefined}
+                data-xmas-gift={item.brand ? "" : undefined}
                 className={cn(
                   "whitespace-nowrap rounded-full px-3 py-2 text-[0.85rem] font-semibold transition-colors xl:px-3.5",
                   "wide" in item && item.wide && "hidden xl:inline-flex",
@@ -137,6 +138,7 @@ export function Header({ categories, signedIn, isStaff, navHidden }: { categorie
               transition={{ type: "tween", duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
               className="absolute inset-y-0 start-0 flex w-[88%] max-w-sm flex-col rounded-e-[2rem] bg-paper"
               aria-label={dict.common.menu}
+              data-xmas-drawer
             >
               <div className="flex h-[68px] items-center justify-between px-4">
                 <Logo className="h-8 w-auto" />
@@ -144,6 +146,7 @@ export function Header({ categories, signedIn, isStaff, navHidden }: { categorie
                   <X className="size-5" />
                 </button>
               </div>
+              <MenuGarland />
               <div className="flex-1 space-y-6 overflow-y-auto px-4 pb-6 pt-2">
                 <ul className="space-y-2">
                   {[
@@ -159,12 +162,13 @@ export function Header({ categories, signedIn, isStaff, navHidden }: { categorie
                     { key: "track", href: L("/track"), label: dict.nav.track, icon: PackageSearch },
                   ].filter((i) => navShown(navHidden, i.key, "mobile")).map((item) => (
                     <li key={item.href}>
-                      <Link href={item.href} className={cn("flex items-center gap-3 rounded-2xl px-4 py-3.5 font-[family-name:var(--font-display)] text-lg font-bold", item.brand ? "bg-pine text-white dark:text-night" : "bg-bone")}>
+                      <Link href={item.href} data-xmas-gift={item.brand ? "" : undefined} className={cn("flex items-center gap-3 rounded-2xl px-4 py-3.5 font-[family-name:var(--font-display)] text-lg font-bold", item.brand ? "bg-pine text-white dark:text-night" : "bg-bone")}>
                         <item.icon className="size-5" /> <span className="flex-1">{item.label}</span> <Arrow className="size-4 opacity-60" />
                       </Link>
                     </li>
                   ))}
                 </ul>
+                <MenuSeasonCard />
                 {navShown(navHidden, "categories", "mobile") && <div>
                   <p className="eyebrow mb-3 text-mute">{dict.shop.category}</p>
                   <ul className="flex flex-wrap gap-2">

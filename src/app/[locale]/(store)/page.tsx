@@ -12,6 +12,7 @@ import { inWindow } from "@/lib/format";
 import type { HomepageSection } from "@/lib/types";
 import { creatorShowcase, showcaseCreators } from "@/lib/data/creators";
 import { CreatorsSection } from "@/components/home/creators-section";
+import { SeasonHomeBanner } from "@/components/season/christmas";
 
 const DEFAULT_ORDER = ["hero", "categories", "collections", "new_arrivals", "featured_collection", "best_sellers", "custom_design", "reviews", "bulk", "story", "social", "newsletter"];
 
@@ -66,7 +67,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
     const section = byKey.get(key);
     switch (key) {
       case "hero":
-        return <Hero key={key} {...ctx} section={section} banners={heroBanners.filter((b) => b.is_active)} stats={reviewStats} />;
+        return <div key={key}><Hero {...ctx} section={section} banners={heroBanners.filter((b) => b.is_active)} stats={reviewStats} /><SeasonHomeBanner /></div>;
       case "categories":
         return <CategoriesSection key={key} {...ctx} section={section} categories={categories} />;
       case "new_arrivals":
