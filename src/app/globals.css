@@ -253,3 +253,19 @@
   color: var(--color-mute);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------------------------------------------------------------- Christmas theme (Admin → Settings) */
+.season-bar {
+  background:
+    radial-gradient(circle at 12% 30%, rgba(255,255,255,.14) 0 1.5px, transparent 2px) 0 0 / 46px 46px,
+    radial-gradient(circle at 60% 70%, rgba(255,255,255,.1) 0 1px, transparent 1.5px) 0 0 / 31px 31px,
+    linear-gradient(90deg, #8e1a22, #c0272f 30%, #a51d27 55%, #1f5c3f 100%);
+}
+.season-bulb { animation: season-twinkle 2.4s ease-in-out infinite; }
+@keyframes season-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .season-bulb { animation: none; }
+}

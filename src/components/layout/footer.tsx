@@ -2,6 +2,7 @@ import { whatsappNumber } from "@/lib/whatsapp";
 import { InstallAppLink } from "@/components/pwa/install";
 import Link from "next/link";
 import Image from "next/image";
+import { FooterSnow } from "@/components/season/christmas";
 import type { Locale } from "@/lib/i18n/config";
 import type { Dict } from "@/lib/i18n/dictionaries/ar";
 import type { SiteSettings } from "@/lib/types";
@@ -16,7 +17,8 @@ export function Footer({ locale, dict, settings, categories }: { locale: Locale;
   const wa = whatsappNumber(settings.contact.whatsapp);
   const show = (key: string) => navShown(settings.nav?.hidden, key, "footer");
   return (
-    <footer className="mt-20 rounded-t-[2.5rem] bg-night text-snow md:mt-28 md:rounded-t-[3.5rem]">
+    <footer className="relative mt-20 rounded-t-[2.5rem] bg-night text-snow md:mt-28 md:rounded-t-[3.5rem]">
+      <FooterSnow />
       <div className="container-x grid grid-cols-1 gap-12 py-16 md:grid-cols-12">
         <div className="md:col-span-4">
           <Image src="/brand/tpac-logo-white.png" alt="TPAC" width={1512} height={806} className="h-12 w-auto" />

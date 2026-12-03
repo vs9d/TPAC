@@ -2325,6 +2325,42 @@ await flow("menus: the admin hides TPAC Club from the menus, then brings it back
   await phone.close();
 });
 
+await flow("Christmas theme: snow, lights, hat and festive bar; customers can stop the snow; the admin turns it all off and on", async (page) => {
+  const phone = await browser.newContext({ ...devices["iPhone 13"], serviceWorkers: "block" });
+  const p = await phone.newPage();
+  await p.goto(`${BASE}/ar`);
+  const bar = p.locator("[data-season=christmas]");
+  await bar.waitFor();
+  assert.match(await bar.innerText(), /هدية الأعياد/);
+  for (const sel of ["[data-season-snow]", "[data-season-lights]", "[data-season-hat]", "[data-season-footer]"]) assert.equal(await p.locator(sel).count(), 1, sel);
+  // the snow never gets in the way of a tap
+  assert.equal(await p.locator("[data-season-snow]").evaluate((c) => getComputedStyle(c).pointerEvents), "none");
+  await p.getByRole("button", { name: "إيقاف الثلج" }).click();
+  assert.equal(await p.locator("[data-season-snow]").count(), 0, "snow stopped");
+  await p.reload();
+  await bar.waitFor();
+  assert.equal(await p.locator("[data-season-snow]").count(), 0, "remembered");
+  await p.getByRole("button", { name: "تشغيل الثلج" }).click();
+  await p.locator("[data-season-snow]").waitFor();
+
+  await becomeAdmin(page, "season");
+  const save = async (on) => {
+    await page.goto(`${BASE}/ar/admin/settings`);
+    const form = page.locator("form:has(input[name=christmas])");
+    if (on) await form.locator("input[name=christmas]").check(); else await form.locator("input[name=christmas]").uncheck();
+    await form.getByRole("button", { name: "حفظ" }).click();
+    await waitFor("select value from website_settings where key = 'season'", [], (r) => r?.value?.christmas === on);
+  };
+  await save(false);
+  await p.goto(`${BASE}/ar`);
+  await p.locator("header").first().waitFor();
+  for (const sel of ["[data-season=christmas]", "[data-season-snow]", "[data-season-lights]", "[data-season-hat]", "[data-season-footer]"]) assert.equal(await p.locator(sel).count(), 0, `${sel} gone`);
+  await save(true);
+  await p.goto(`${BASE}/ar`);
+  await bar.waitFor();
+  await phone.close();
+});
+
 await flow("app (PWA): manifest, service worker, offline page, install on iPhone, phone notifications", async (page, ctx) => {
   // the manifest: installable, with maskable icons and shortcuts
   const man = await (await page.request.get(`${BASE}/manifest.webmanifest`)).json();

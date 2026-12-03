@@ -8,7 +8,7 @@ import { PAGE_SLUGS } from "@/lib/content/pages";
 import { NAV_ITEMS, type NavPlace } from "@/lib/nav-items";
 import { bool, str, dbError, logActivity, type ActionState } from "./common";
 
-const KEYS = ["brand", "contact", "social", "checkout", "languages", "notifications", "app"] as const;
+const KEYS = ["brand", "contact", "social", "checkout", "languages", "notifications", "app", "season"] as const;
 type Key = (typeof KEYS)[number];
 
 function build(key: Key, f: FormData): Record<string, unknown> | string {
@@ -39,6 +39,16 @@ function build(key: Key, f: FormData): Record<string, unknown> | string {
       return { default: s("default") === "en" ? "en" : "ar", enabled: ["ar", "en"] };
     case "app":
       return { show_install: bool(f.get("show_install")) };
+    case "season": {
+      const link = s("link", 300);
+      if (link && !link.startsWith("/") && !link.startsWith("https://")) return "link";
+      const until = s("until", 10);
+      if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) return "until";
+      return {
+        christmas: bool(f.get("christmas")), snow: bool(f.get("snow")), lights: bool(f.get("lights")), hat: bool(f.get("hat")),
+        banner_ar: s("banner_ar", 140), banner_en: s("banner_en", 140), link, until,
+      };
+    }
     case "notifications": {
       const wa = s("admin_whatsapp") ? normalizeIraqiPhone(s("admin_whatsapp")) : "";
       if (wa === null) return "phone";
@@ -56,7 +66,7 @@ export async function saveSettings(_prev: ActionState, form: FormData): Promise<
   const key = str(form.get("key")) as Key;
   if (!KEYS.includes(key)) return { ok: false, error: "validation" };
   const value = build(key, form);
-  if (typeof value === "string") return { ok: false, error: "validation", fields: { [value === "url" ? "instagram" : value]: value === "url" ? "url" : "phone" } };
+  if (typeof value === "string") return { ok: false, error: "validation", fields: { [value === "url" ? "instagram" : value]: value === "url" || value === "link" ? "url" : value === "until" ? "date" : "phone" } };
   const supabase = await createClient();
   const { error } = await supabase.from("website_settings").upsert({ key, value, updated_by: session.userId }, { onConflict: "key" });
   if (error) return dbError(error);

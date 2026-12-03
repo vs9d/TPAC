@@ -13,6 +13,7 @@ import { SearchOverlay } from "./search-overlay";
 import { InstallAppLink } from "@/components/pwa/install";
 import { navShown, type NavHidden } from "@/lib/nav-items";
 import { cn } from "@/lib/format";
+import { HeaderLights, SantaHat } from "@/components/season/christmas";
 
 export interface NavCategory { slug: string; name_ar: string; name_en: string }
 
@@ -73,7 +74,7 @@ export function Header({ categories, signedIn, isStaff, navHidden }: { categorie
           <button data-ripple className={cn(iconBtn, "lg:hidden")} onClick={() => setMenu(true)} aria-label={dict.common.menu} aria-expanded={menu}>
             <Menu className="size-5" />
           </button>
-          <Logo href={L("")} priority className="h-8 w-auto md:h-9" />
+          <span className="relative inline-flex shrink-0" dir="ltr"><Logo href={L("")} priority className="h-8 w-auto md:h-9" /><SantaHat /></span>
 
           <nav className="ms-4 hidden items-center gap-0.5 lg:flex xl:ms-6 xl:gap-1" aria-label="primary">
             {primary.map((item) => (
@@ -122,6 +123,7 @@ export function Header({ categories, signedIn, isStaff, navHidden }: { categorie
             </button>
           </div>
         </div>
+        <HeaderLights />
       </header>
 
       <AnimatePresence>

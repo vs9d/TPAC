@@ -371,4 +371,6 @@ export interface SiteSettings {
   app: { show_install: boolean };
   /** Menus: which links are hidden, and where (Admin → Menus). */
   nav: { hidden: Record<string, ("header" | "mobile" | "footer")[]> };
+  /** Seasonal theme (Christmas): snow, lights, hat on the logo, festive bar. */
+  season: import("@/lib/season").SeasonSettings;
 }

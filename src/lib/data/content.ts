@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
+import { DEFAULT_SEASON } from "@/lib/season";
 import type { HomepageSection, PromoBanner, SiteSettings, DeliveryZone } from "@/lib/types";
 
 export const DEFAULT_SETTINGS: SiteSettings = {
@@ -14,6 +15,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   notifications: { admin_email: "", admin_whatsapp: "", customer_email: true, customer_whatsapp: true, admin_new_order: true, admin_low_stock: true, admin_bulk_request: true },
   app: { show_install: false },
   nav: { hidden: {} },
+  season: DEFAULT_SEASON,
 };
 
 export const getSettings = cache(async (): Promise<SiteSettings> => {

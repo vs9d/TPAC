@@ -85,6 +85,22 @@ export default async function AdminSettings({ params }: { params: Promise<{ loca
             <Submit className="w-fit" variant="outline">{t("حفظ", "Save")}</Submit>
           </AdminForm>
         </Card>
+        <Card title={t("ثيم الكريسمس 🎄", "Christmas theme 🎄")} className="xl:col-span-2">
+          <AdminForm action={saveSettings} className="grid gap-3 sm:grid-cols-2">
+            <input type="hidden" name="key" value="season" />
+            <div className="sm:col-span-2"><Checkbox name="christmas" label={t("تشغيل ثيم الكريسمس على المتجر", "Turn the Christmas theme on for the store")} defaultChecked={s.season.christmas} /></div>
+            <Checkbox name="snow" label={t("❄️ ثلج نازل (الزبون يكدر يوقفه)", "❄️ Falling snow (customers can stop it)")} defaultChecked={s.season.snow} />
+            <Checkbox name="lights" label={t("💡 أضواء ملونة تحت القائمة", "💡 Coloured lights under the header")} defaultChecked={s.season.lights} />
+            <Checkbox name="hat" label={t("🎅 طاقية بابا نويل على الشعار", "🎅 Santa hat on the logo")} defaultChecked={s.season.hat} />
+            <div />
+            <Input name="banner_ar" label={t("نص الشريط (عربي)", "Bar text (Arabic)")} defaultValue={s.season.banner_ar} maxLength={140} />
+            <Input name="banner_en" label={t("نص الشريط (إنكليزي)", "Bar text (English)")} defaultValue={s.season.banner_en} maxLength={140} dir="ltr" />
+            <Input name="link" label={t("الشريط يودي على (اختياري)", "Bar links to (optional)")} defaultValue={s.season.link} placeholder="/design" dir="ltr" />
+            <Input name="until" type="date" label={t("ينطفي تلقائياً بعد يوم", "Switches off after")} defaultValue={s.season.until} />
+            <p className="text-xs text-mute sm:col-span-2">{t("يطلع شريط أحمر بالأعلى وبي عدّاد للكريسمس، وثلج خفيف، وأضواء تحت القائمة، وطاقية على الشعار، وثلج على الفوتر. بعد تاريخ الإطفاء يرجع الموقع لشكله الطبيعي لحاله. لوحة الإدارة ما تتأثر.", "A red bar on top with a Christmas countdown, light snow, lights under the header, a hat on the logo and snow on the footer. After the end date the store goes back to normal by itself. The admin isn't affected.")}</p>
+            <Submit className="w-fit">{t("حفظ", "Save")}</Submit>
+          </AdminForm>
+        </Card>
         <Card title={t("تطبيق الموبايل", "Phone app")} className="xl:col-span-2">
           <AdminForm action={saveSettings} className="grid gap-3">
             <input type="hidden" name="key" value="app" />
