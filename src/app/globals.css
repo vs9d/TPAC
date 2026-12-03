@@ -322,12 +322,11 @@
 .xmas [data-xmas-drawer] li > a[data-xmas-gift] { border-inline-start-color: var(--xmas-gold); }
 .xmas [data-xmas-drawer] li > a[data-xmas-gift]::after { content: "🎀"; position: absolute; top: -10px; inset-inline-end: 18px; font-size: 18px; line-height: 1; }
 
-/* the store's green buttons wear a little snow */
-.xmas .btn-brand { position: relative; }
-.xmas .btn-brand::after {
-  content: ""; position: absolute; inset-inline: 14%; top: -3px; height: 7px; pointer-events: none; border-radius: 6px 6px 3px 3px;
-  background: radial-gradient(circle at 10% 70%, #fff 0 3px, transparent 3.5px), radial-gradient(circle at 30% 50%, #fff 0 4px, transparent 4.5px), radial-gradient(circle at 55% 65%, #fff 0 3.5px, transparent 4px), radial-gradient(circle at 78% 50%, #fff 0 4px, transparent 4.5px), radial-gradient(circle at 93% 70%, #fff 0 3px, transparent 3.5px);
-  filter: drop-shadow(0 1px 0 rgba(0,0,0,.12));
+/* the store's green buttons wear a little snow along their top edge (a background layer: the button's
+   position and size are untouched) */
+.xmas .btn-brand {
+  background-image: radial-gradient(circle at 12% 0, #fff 0 4px, transparent 4.5px), radial-gradient(circle at 30% 0, #fff 0 5.5px, transparent 6px), radial-gradient(circle at 50% 0, #fff 0 4.5px, transparent 5px), radial-gradient(circle at 70% 0, #fff 0 5.5px, transparent 6px), radial-gradient(circle at 88% 0, #fff 0 4px, transparent 4.5px);
+  background-repeat: no-repeat; background-size: 100% 8px; background-position: top;
 }
 
 @media (prefers-reduced-motion: reduce) {
