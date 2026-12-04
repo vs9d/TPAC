@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Loader2, Upload } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { shrinkForWeb } from "@/lib/admin-upload";
 import { toast } from "@/components/ui/toast";
 
 const IMAGES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
@@ -14,13 +15,15 @@ export function MediaUrlInput({ name, label, defaultValue, kind = "image", hint 
   const [busy, setBusy] = useState(false);
   const allowed = kind === "video" ? VIDEOS : IMAGES;
   const maxMb = kind === "video" ? 40 : 12;
-  const upload = async (file: File | undefined) => {
-    if (!file) return;
+  const upload = async (picked: File | undefined) => {
+    if (!picked) return;
+    let file = picked;
     if (!allowed.includes(file.type) || file.size > maxMb * 1024 * 1024) {
       toast.error(kind === "video" ? `MP4 / WEBM / MOV ≤ ${maxMb}MB` : `JPG/PNG/WEBP ≤ ${maxMb}MB`);
       return;
     }
     setBusy(true);
+    if (kind !== "video") file = await shrinkForWeb(file, 2400);
     const supabase = createClient();
     const path = `media/${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${EXT[file.type]}`;
     const { error } = await supabase.storage.from("site-media").upload(path, file, { contentType: file.type, cacheControl: "31536000" });

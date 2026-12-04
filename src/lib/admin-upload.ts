@@ -33,3 +33,26 @@ export function checkImageFile(file: File): string | null {
 }
 
 export const extOf = (type: string) => type.split("/")[1]!.replace("jpeg", "jpg");
+
+/**
+ * Make a photo light enough to serve as-is (the store doesn't resize images on the fly any more):
+ * at most `max` px on its longest side, re-encoded as WebP (transparency kept). Small files, SVG and
+ * GIF are left alone; if the browser can't re-encode, the original is kept.
+ */
+export async function shrinkForWeb(file: File, max = 2000): Promise<File> {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    if (k === 1 && file.size < 400 * 1024) return file;
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k);
+    c.height = Math.round(bmp.height * k);
+    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/webp", 0.85));
+    if (!blob || blob.type !== "image/webp" || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.\w+$/, "") + ".webp", { type: "image/webp" });
+  } catch {
+    return file;
+  }
+}

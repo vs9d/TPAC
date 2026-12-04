@@ -14,6 +14,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   images: {
+    // Served as-is (no Vercel image transformations: the free plan's 5,000 ran out). Admin uploads are
+    // resized and saved as WebP in the browser (shrinkForWeb), so photos stay light.
+    unoptimized: true,
     formats: ["image/avif", "image/webp"],
     qualities: [70, 80, 90],
     remotePatterns: supabase

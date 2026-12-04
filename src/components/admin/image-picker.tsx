@@ -5,6 +5,7 @@ import { ImagePlus, Loader2, Star, Trash2 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { adminT } from "@/lib/admin-i18n";
 import { createClient } from "@/lib/supabase/client";
+import { shrinkForWeb } from "@/lib/admin-upload";
 import { discardUploadedImage } from "@/lib/actions/admin/products";
 import { toast } from "@/components/ui/toast";
 import type { Color } from "@/lib/types";
@@ -25,9 +26,11 @@ export function ImagePicker({ productId, colors }: { productId: string; colors: 
     const list = Array.from(files).slice(0, 12 - items.length);
     setBusy((n) => n + list.length);
     await Promise.all(
-      list.map(async (file) => {
+      list.map(async (picked) => {
+        let file = picked;
         try {
           if (!TYPES.includes(file.type) || file.size > 8 * 1024 * 1024) throw new Error(`${file.name}: ${t("نوع أو حجم غير مسموح (٨ ميغابايت)", "type or size not allowed (8 MB)")}`);
+          file = await shrinkForWeb(file);
           const ext = file.type.split("/")[1]!.replace("jpeg", "jpg");
           const path = `products/${productId}/${crypto.randomUUID()}.${ext}`;
           const { error } = await supabase.storage.from("product-images").upload(path, file, { contentType: file.type, cacheControl: "31536000" });
