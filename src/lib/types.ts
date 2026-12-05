@@ -212,6 +212,8 @@ export interface Order {
   delivery_method: "standard" | "express" | "pickup";
   payment_method: "cod" | "online";
   payment_status: "unpaid" | "pending" | "paid" | "refunded" | "failed";
+  payment_reference?: string | null;
+  paid_at?: string | null;
   status: OrderStatus;
   subtotal: number;
   discount_total: number;

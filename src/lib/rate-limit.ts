@@ -17,6 +17,7 @@ export const LIMITS = {
   group: { max: 10, window: 3600 },
   groupJoin: { max: 30, window: 3600 },
   community: { max: 10, window: 3600 },
+  payment: { max: 10, window: 600 },
 } as const;
 
 /**
