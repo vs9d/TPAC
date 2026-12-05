@@ -368,6 +368,7 @@ const ar = {
     preparing: "قيد التجهيز",
     printing: "قيد الطباعة",
     quality_check: "فحص الجودة",
+    packaging: "قيد التغليف",
     ready_to_ship: "جاهز للشحن",
     shipped: "تم الشحن",
     delivered: "تم التسليم",

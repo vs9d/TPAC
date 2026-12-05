@@ -14,7 +14,7 @@ import { getBanners, getSettings } from "@/lib/data/content";
 import { getSession, isStaffRole } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
 import { activeSeason } from "@/lib/season";
-import { SeasonProvider, FestiveBar, Snowfall } from "@/components/season/christmas";
+import { SeasonProvider, FestiveBar, Snowfall, ChristmasModeToggle } from "@/components/season/christmas";
 
 export default async function StoreLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -39,6 +39,7 @@ export default async function StoreLayout({ children, params }: { children: Reac
       <WhatsAppButton number={whatsappNumber(settings.contact.whatsapp)} locale={locale} />
       <InstallPrompt />
       <Snowfall />
+      <ChristmasModeToggle />
     </InstallSettings>
     </SeasonProvider>
   );

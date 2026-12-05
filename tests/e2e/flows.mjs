@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import pg from "pg";
+import { unzipSync } from "fflate";
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require("playwright");
@@ -1938,6 +1939,48 @@ await flow("TPAC Creators: join → approval → design on the official mockup w
   assert.equal((await one("select amount from creator_earnings where order_id = $1", [earn.order_id])).amount, 8400);
   await db.query("update website_settings set value = value || '{\"commission_value\":70}'::jsonb where key = 'creators'");
 
+  // 5a) the sale on the admin side: linked to the creator and the design by id, saved at the sale, original files one tap away
+  const line = await one("select id, creator_id, creator_product_id, creator_snapshot, product_snapshot, design_files, design_paths from order_items where order_id = $1", [earn.order_id]);
+  assert.deepEqual([line.creator_id, line.creator_product_id, line.creator_snapshot.display_name, line.product_snapshot.slug], [me.user_id, cpId, "Ali Art", prod.slug], "creator id, design id and snapshots saved with the order line");
+  assert.ok(line.design_files.length >= 1 && line.design_paths.length === line.design_files.length && line.design_files[0].path.includes("/art/"), "the original artwork is recorded with the sale");
+  assert.equal((await one("select has_creator_items from orders where id = $1", [earn.order_id])).has_creator_items, true);
+  await admin.goto(`${BASE}/en/admin/orders?source=creator`);
+  const listRow = admin.locator("tr").filter({ hasText: number });
+  await listRow.locator("[data-creator-badge]").filter({ hasText: "Creator Product · Ali Art" }).waitFor();
+  await admin.goto(`${BASE}/en/admin/orders?source=store`);
+  await admin.getByRole("heading", { name: "Orders" }).first().waitFor();
+  assert.equal(await admin.locator("tr").filter({ hasText: number }).count(), 0, "not under TPAC Store");
+  await admin.goto(`${BASE}/en/admin/orders/${earn.order_id}`);
+  await admin.locator("[data-creator-line]").filter({ hasText: "Creator Product · Ali Art" }).waitFor();
+  assert.ok((await admin.getByText("Creator Marketplace").count()) >= 1, "order source");
+  assert.equal(await admin.getByRole("link", { name: "Open product page" }).getAttribute("href"), `/en/product/${prod.slug}`);
+  const [one1] = await Promise.all([admin.waitForEvent("download"), admin.getByTestId("line-design-download").click()]);
+  const art1 = readFileSync(await one1.path());
+  assert.ok(one1.suggestedFilename().startsWith(number) && art1.subarray(1, 4).toString() === "PNG", `the original PNG (${one1.suggestedFilename()})`);
+  await admin.locator("[data-production-panel]").waitFor();
+  const [one2] = await Promise.all([admin.waitForEvent("download"), admin.getByTestId("order-print-zip").click()]);
+  assert.ok(readFileSync(await one2.path()).equals(art1), "the production panel gives the same original file");
+  await admin.screenshot({ path: `${SHOTS}/admin-order-creator.png`, fullPage: true });
+  // the creator's page in admin, with that design highlighted; one design or several in a ZIP
+  await admin.getByRole("link", { name: "Open Creator Design" }).click();
+  await admin.waitForURL(new RegExp(`/admin/creators/${me.user_id}\\?design=${cpId}`));
+  await admin.locator(`[data-design="${cpId}"][data-highlight="1"]`).waitFor();
+  const perf = await admin.locator("[data-creator-performance]").innerText();
+  assert.match(perf, /52,000/, "sales: 26,000 × 2");
+  assert.match(perf, /8,400/, "due earnings");
+  await admin.locator("[data-top-designs]").getByText("Baghdad Nights").waitFor();
+  const [zipDl] = await Promise.all([admin.waitForEvent("download"), admin.getByTestId("creator-zip").click()]);
+  assert.match(zipDl.suggestedFilename(), /\.zip$/);
+  const zip = unzipSync(new Uint8Array(readFileSync(await zipDl.path())));
+  // (selected from the order link) — a one-design ZIP still holds the original
+  assert.ok(Object.values(zip).some((b) => Buffer.from(b).equals(art1)), "the ZIP holds the original file byte for byte");
+  await admin.screenshot({ path: `${SHOTS}/admin-creator-designs.png`, fullPage: true });
+  await admin.goto(`${BASE}/en/admin/creators`);
+  await admin.locator("section").filter({ hasText: `@${uname}` }).locator("[data-creator-stats]").getByText("52,000").waitFor();
+  // creators never reach these pages
+  await page.goto(`${BASE}/en/admin/creators/${me.user_id}`);
+  assert.equal(await page.locator("[data-creator-performance], [data-creator-designs]").count(), 0, "a creator can't open the admin creator pages");
+
   // 5b) the admin changes the hoodie's price for creators: the listing is repriced, the past sale is not
   await admin.goto(`${BASE}/en/admin/creators/settings`);
   const hoodieRow = admin.locator("form:has(input[name=creator_base_price])").filter({ hasText: "Hoodie" }).first();
@@ -2373,6 +2416,55 @@ await flow("order photos: a line whose photo was removed shows the product's cur
   }
 });
 
+await flow("order lines link to their product by id: type, size and colour; product page; hidden and deleted products keep the order's data; production steps", async (page) => {
+  const it = await one("select i.id, i.order_id, i.product_id, i.product_ref, i.name_en, p.slug from order_items i join products p on p.id = i.product_id join orders o on o.id = i.order_id where o.status = 'received' and i.custom_design_id is null and p.is_published order by o.created_at desc limit 1");
+  await becomeAdmin(page, "links");
+  await page.goto(`${BASE}/en/admin/orders/${it.order_id}`);
+  const links = page.locator("[data-product-link]").first();
+  assert.equal(await links.getByRole("link", { name: "Open product page" }).getAttribute("href"), `/en/product/${it.slug}`);
+  // renamed: still the same product (linked by id)
+  await db.query("update products set slug = $2 where id = $1", [it.product_id, `${it.slug}-renamed`]);
+  try {
+    await page.reload();
+    assert.equal(await links.getByRole("link", { name: "Open product page" }).getAttribute("href"), `/en/product/${it.slug}-renamed`, "follows the product after a rename");
+    // hidden from the store
+    await db.query("update products set is_published = false where id = $1", [it.product_id]);
+    await page.reload();
+    await page.locator("[data-product-hidden]").first().waitFor();
+    assert.equal(await links.getByRole("link", { name: "Open product page" }).count(), 0);
+  } finally {
+    await db.query("update products set slug = $2, is_published = true where id = $1", [it.product_id, it.slug]);
+  }
+  // deleted: the line keeps its saved name and shows the warning
+  await db.query("update order_items set product_id = null, product_ref = gen_random_uuid() where id = $1", [it.id]);
+  try {
+    await page.reload();
+    await page.locator("[data-product-gone]").first().waitFor();
+    await page.getByText(it.name_en).first().waitFor();
+  } finally {
+    await db.query("update order_items set product_id = $2, product_ref = $2 where id = $1", [it.id, it.product_id]);
+  }
+  // production steps: one tap to the next one, packaging included
+  await page.reload();
+  const steps = page.locator("[data-production-steps]");
+  assert.equal(await steps.locator("[data-state=now]").getAttribute("data-step"), "received");
+  await steps.getByRole("button", { name: /Move to “Preparing design”/ }).click();
+  await waitFor("select status from orders where id = $1", [it.order_id], (r) => r.status === "preparing");
+  await db.query("update orders set status = 'quality_check' where id = $1", [it.order_id]);
+  await page.reload();
+  await steps.getByRole("button", { name: /Move to “Packaging”/ }).click();
+  await waitFor("select status from orders where id = $1", [it.order_id], (r) => r.status === "packaging");
+  await page.reload();
+  assert.equal(await steps.locator("[data-state=now]").getAttribute("data-step"), "packaging");
+  assert.equal(await steps.locator("[data-state=done]").count(), 4);
+  await page.getByText("Team only — never shown to the customer").waitFor();
+  await page.screenshot({ path: `${SHOTS}/admin-order-steps.png`, fullPage: true });
+  // the customer sees the new step on their tracking page
+  const tr = await one("select order_number, phone from orders where id = $1", [it.order_id]);
+  const r = await page.request.get(`${BASE}/en/track?order=${tr.order_number}`);
+  assert.equal(r.status(), 200);
+});
+
 await flow("menus: the admin hides TPAC Club from the menus, then brings it back", async (page) => {
   await becomeAdmin(page, "menus");
   const toggle = async (show) => {
@@ -2401,28 +2493,58 @@ await flow("menus: the admin hides TPAC Club from the menus, then brings it back
   await phone.close();
 });
 
-await flow("Christmas theme: snow, lights, hat and festive bar; customers can stop the snow; the admin turns it all off and on", async (page) => {
+await flow("Christmas Mode: visitors switch it on (snow, lights, hat, ornaments) and off, for this visit only; the admin turns the season off and on", async (page) => {
   const phone = await browser.newContext({ ...devices["iPhone 13"], serviceWorkers: "block" });
   const p = await phone.newPage();
   await p.goto(`${BASE}/ar`);
   const bar = p.locator("[data-season=christmas]");
   await bar.waitFor();
   assert.match(await bar.innerText(), /هدية الأعياد/);
-  for (const sel of ["[data-season-snow]", "[data-season-lights]", "[data-season-hat]", "[data-season-footer]", "[data-season-home]"]) assert.equal(await p.locator(sel).count(), 1, sel);
+  // off until the visitor asks for it: no decorations, no festive styling, no snow running
+  const on = p.getByRole("button", { name: "فعّل وضع الكريسمس 🎄" });
+  await on.waitFor();
+  assert.equal(await p.locator(".xmas").count(), 0, "no Christmas styling before the visitor turns it on");
+  for (const sel of ["[data-season-snow]", "[data-season-lights]", "[data-season-hat]", "[data-season-footer]", "[data-season-edge]"]) assert.equal(await p.locator(sel).count(), 0, `${sel} waits for the visitor`);
+  await p.screenshot({ path: `${SHOTS}/xmas-mode-off.png` });
+  await on.click();
+  for (const sel of ["[data-season-snow]", "[data-season-lights]", "[data-season-hat]", "[data-season-footer]"]) await p.locator(sel).first().waitFor();
+  assert.equal(await p.locator("[data-season-edge]").count(), 2, "ornaments on both edges");
+  assert.equal(await p.locator(".xmas").count(), 1, "festive styling on");
+  assert.equal(await on.count(), 0, "the activate button gives way");
+  const off = p.getByRole("button", { name: "إيقاف وضع الكريسمس" });
+  await off.waitFor();
+  await p.waitForTimeout(600);
+  await p.screenshot({ path: `${SHOTS}/xmas-mode-on.png` });
+  assert.equal(await p.evaluate(() => sessionStorage.getItem("tpac:xmas-mode")), "1", "kept for this visit (sessionStorage)");
   // the phone menu gets its garland and the Christmas palm card
   await p.getByRole("button", { name: "القائمة" }).first().click();
   await p.locator("[data-season-menu]").waitFor();
   assert.equal(await p.locator("[data-xmas-drawer] [data-season-lights]").count(), 1, "menu garland");
   await p.getByRole("button", { name: "إغلاق" }).first().click();
-  // the snow never gets in the way of a tap
+  // the snow and the ornaments never get in the way of a tap
   assert.equal(await p.locator("[data-season-snow]").evaluate((c) => getComputedStyle(c).pointerEvents), "none");
+  assert.equal(await p.locator("[data-season-edge]").first().evaluate((c) => getComputedStyle(c).pointerEvents), "none");
   await p.getByRole("button", { name: "إيقاف الثلج" }).click();
   assert.equal(await p.locator("[data-season-snow]").count(), 0, "snow stopped");
   await p.reload();
   await bar.waitFor();
-  assert.equal(await p.locator("[data-season-snow]").count(), 0, "remembered");
+  await off.waitFor();
+  assert.equal(await p.locator("[data-season-hat]").count(), 1, "the mode survives a reload in the same visit");
+  assert.equal(await p.locator("[data-season-snow]").count(), 0, "snow choice remembered");
   await p.getByRole("button", { name: "تشغيل الثلج" }).click();
   await p.locator("[data-season-snow]").waitFor();
+  // a new visit starts with it off
+  const p2 = await phone.newPage();
+  await p2.goto(`${BASE}/ar`);
+  await p2.getByRole("button", { name: "فعّل وضع الكريسمس 🎄" }).waitFor();
+  assert.equal(await p2.locator("[data-season-hat]").count(), 0, "a new tab starts plain");
+  await p2.close();
+  // and off again
+  await off.click();
+  await on.waitFor();
+  for (const sel of ["[data-season-snow]", "[data-season-lights]", "[data-season-hat]", "[data-season-footer]", "[data-season-edge]"]) assert.equal(await p.locator(sel).count(), 0, `${sel} off`);
+  assert.equal(await p.locator(".xmas").count(), 0, "styling off");
+  assert.equal(await p.evaluate(() => sessionStorage.getItem("tpac:xmas-mode")), null);
 
   await becomeAdmin(page, "season");
   const save = async (on) => {
@@ -2436,7 +2558,7 @@ await flow("Christmas theme: snow, lights, hat and festive bar; customers can st
   await p.goto(`${BASE}/ar`);
   await p.locator("header").first().waitFor();
   assert.equal(await p.locator(".xmas").count(), 0, "no Christmas styles at all");
-  for (const sel of ["[data-season=christmas]", "[data-season-snow]", "[data-season-lights]", "[data-season-hat]", "[data-season-footer]", "[data-season-home]"]) assert.equal(await p.locator(sel).count(), 0, `${sel} gone`);
+  for (const sel of ["[data-season=christmas]", "[data-season-snow]", "[data-season-lights]", "[data-season-hat]", "[data-season-footer]", "[data-season-home]", "[data-xmas-on]", "[data-xmas-off]"]) assert.equal(await p.locator(sel).count(), 0, `${sel} gone`);
   await save(true);
   await p.goto(`${BASE}/ar`);
   await bar.waitFor();

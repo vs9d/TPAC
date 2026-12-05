@@ -21,6 +21,7 @@ const STATUS: Record<string, { ar: string; en: string; lead_ar: string; lead_en:
   preparing: { ar: "طلبك قيد التجهيز", en: "Your order is being prepared", lead_ar: "فريقنا يجهز طلبك هسه.", lead_en: "Our team is preparing your order now." },
   printing: { ar: "طلبك قيد الطباعة", en: "Your order is being printed", lead_ar: "قطعتك بالطباعة حالياً — راح نبلغك بكل جديد.", lead_en: "Your piece is being printed — we'll keep you posted." },
   quality_check: { ar: "طلبك بفحص الجودة", en: "Quality check", lead_ar: "نفحص كل قطعة قبل لا تطلع إلك.", lead_en: "We check every piece before it leaves." },
+  packaging: { ar: "طلبك قيد التغليف", en: "Being packed", lead_ar: "نغلّف قطعتك بعناية حتى توصلك مرتبة.", lead_en: "We're packing your piece with care." },
   ready_to_ship: { ar: "طلبك جاهز", en: "Your order is ready", lead_ar: "طلبك صار جاهز وراح يطلع للتوصيل قريباً.", lead_en: "Your order is ready and will be on its way soon." },
   shipped: { ar: "طلبك بالطريق إلك 🚚", en: "Your order is on its way 🚚", lead_ar: "طلبك طلع للتوصيل. خلي تلفونك قريب حتى يتواصل وياك المندوب.", lead_en: "Your order is out for delivery. Keep your phone close for the courier." },
   delivered: { ar: "تم تسليم طلبك ❤️", en: "Delivered ❤️", lead_ar: "نتمنى تكون تجربتك ويانه حلوة. شكراً لأنك جزء من عائلة TPAC.", lead_en: "We hope you love it. Thank you for being part of the TPAC family." },
@@ -28,7 +29,7 @@ const STATUS: Record<string, { ar: string; en: string; lead_ar: string; lead_en:
 };
 const STEPS = ["received", "confirmed", "printing", "shipped", "delivered"] as const;
 const STEP_LABEL: Record<(typeof STEPS)[number], [string, string]> = { received: ["استلام", "Received"], confirmed: ["تأكيد", "Confirmed"], printing: ["تجهيز", "Preparing"], shipped: ["شحن", "Shipped"], delivered: ["تسليم", "Delivered"] };
-const stepIndex = (s: string) => ({ received: 0, confirmed: 1, preparing: 2, printing: 2, quality_check: 2, ready_to_ship: 2, shipped: 3, delivered: 4 } as Record<string, number>)[s] ?? 0;
+const stepIndex = (s: string) => ({ received: 0, confirmed: 1, preparing: 2, printing: 2, quality_check: 2, packaging: 2, ready_to_ship: 2, shipped: 3, delivered: 4 } as Record<string, number>)[s] ?? 0;
 
 export const statusText = (status: string, l: L) => (STATUS[status] ?? STATUS.received!)[l];
 

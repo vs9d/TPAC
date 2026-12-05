@@ -1,6 +1,6 @@
 /** Express-delivery orders that still need work — shared by the server and the admin's browser. */
 
-export const OPEN_STATUSES = ["received", "confirmed", "preparing", "printing", "quality_check", "ready_to_ship"] as const;
+export const OPEN_STATUSES = ["received", "confirmed", "preparing", "printing", "quality_check", "packaging", "ready_to_ship"] as const;
 
 export interface UrgentSettings {
   /** remind the team about open express orders */

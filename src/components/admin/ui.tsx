@@ -66,6 +66,7 @@ export const STATUS_TONE: Record<string, "neutral" | "good" | "warn" | "bad" | "
   preparing: "neutral",
   printing: "neutral",
   quality_check: "neutral",
+  packaging: "neutral",
   ready_to_ship: "neutral",
   shipped: "dark",
   delivered: "good",

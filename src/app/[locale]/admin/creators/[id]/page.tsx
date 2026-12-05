@@ -11,9 +11,13 @@ import { creatorBalance, CREATOR_ORDER_STATUS, getCreatorSettings, type Creator 
 import { creatorEarnings, creatorListings } from "@/lib/data/creators";
 import { STATUS_LABEL } from "@/lib/creator-labels";
 import { formatDate, formatIQD, cn } from "@/lib/format";
+import { creatorTotals } from "@/lib/data/creators-admin";
+import { liveLinks } from "@/lib/data/order-links";
+import { CreatorDesignsGrid, type GridDesign } from "@/components/admin/creator-designs-grid";
 
-export default async function AdminCreatorDetail({ params }: { params: Promise<{ locale: string; id: string }> }) {
+export default async function AdminCreatorDetail({ params, searchParams }: { params: Promise<{ locale: string; id: string }>; searchParams: Promise<{ design?: string }> }) {
   const { locale, id } = await params;
+  const { design: focus } = await searchParams;
   if (!isLocale(locale) || !/^[0-9a-f-]{36}$/.test(id)) notFound();
   const t = adminT(locale);
   const ar = locale === "ar";
@@ -25,31 +29,69 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
   const MAIL: Record<string, [string, string, string]> = { sent: ["انرسل", "Sent", "text-pine"], pending: ["بالانتظار", "Pending", "text-amber-deep"], sending: ["ينرسل", "Sending", "text-amber-deep"], skipped: ["ما انرسل", "Not sent", "text-mute"], failed: ["فشل", "Failed", "text-danger"] };
   const WHY: Record<string, [string, string]> = { provider_not_configured: ["خدمة الإيميل مو مفعّلة", "Email service not set up"], no_email: ["ماكو إيميل", "No email"], turned_off: ["المبدع موقفها", "Turned off by the creator"], before_email: ["قبل تفعيل الإيميل", "Before email was enabled"] };
   const live = earnings.filter((e) => e.status !== "void");
+  // admin only: the original files of each design and its sales (staff layout + service role; creators never reach this page)
+  const [files, totals, { data: sold }] = await Promise.all([
+    liveLinks(listings.map((l) => l.product_id)),
+    creatorTotals([id]),
+    createAdminClient().from("creator_earnings").select("creator_product_id, order_item_id, quantity, unit_price").eq("creator_id", id).neq("status", "void"),
+  ]);
+  const perDesign = new Map<string, { pieces: number; sales: number }>();
+  const seenLine = new Set<string>();
+  for (const e of (sold ?? []) as { creator_product_id: string | null; order_item_id: string | null; quantity: number; unit_price: number }[]) {
+    if (!e.creator_product_id || (e.order_item_id && seenLine.has(e.order_item_id))) continue;
+    if (e.order_item_id) seenLine.add(e.order_item_id);
+    const x = perDesign.get(e.creator_product_id) ?? { pieces: 0, sales: 0 };
+    x.pieces += e.quantity; x.sales += e.quantity * e.unit_price;
+    perDesign.set(e.creator_product_id, x);
+  }
+  const tot = totals.get(id);
+  const grid: GridDesign[] = listings.map((l) => {
+    const st = STATUS_LABEL[l.status] ?? STATUS_LABEL.draft!;
+    return {
+      id: l.id, title: l.title, slug: l.slug, productId: l.product_id, type: l.type_name, status: l.status,
+      statusLabel: ar ? st[0] : st[1], statusTone: st[2], published: l.is_published && l.status === "approved", mockup: l.image,
+      files: (files.get(l.product_id)?.files ?? []).map((f) => ({ url: f.url, path: f.path, area: ar ? f.area_ar : f.area_en, area_code: f.area_code, width: f.width, height: f.height, cm_w: f.cm_w, cm_h: f.cm_h })),
+      pieces: perDesign.get(l.id)?.pieces ?? 0,
+    };
+  });
+  const top = listings.map((l) => ({ l, ...(perDesign.get(l.id) ?? { pieces: 0, sales: 0 }) })).filter((x) => x.pieces > 0).sort((a, b) => b.pieces - a.pieces || b.sales - a.sales).slice(0, 5);
   const money = (n: number) => formatIQD(n, locale);
   return (
     <div className="space-y-6">
       <PageHeader title={`${c.display_name} (@${c.username})`} subtitle={c.email ?? ""} actions={<Link href={`/${locale}/creator/${c.username}`} target="_blank" className="btn btn-outline btn-sm">{t("صفحته", "Their page")}</Link>} />
       <CreatorsTabs locale={locale} active="list" />
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        {[[t("القطع", "Pieces"), String(live.reduce((n, e) => n + e.quantity, 0))], [t("الطلبات", "Orders"), String(new Set(live.map((e) => e.order_id)).size)], [t("معلّق", "Pending"), money(b.pending + b.cleared_waiting)], [t("متاح", "Available"), money(b.available)], [t("تم دفعه", "Paid"), money(b.withdrawn)]].map(([l, v]) => (
-          <div key={l} className="card-admin p-4"><p className="text-xs text-mute">{l}</p><p className="mt-1 text-xl font-bold tabular-nums">{v}</p></div>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" data-creator-performance>
+        {[
+          [t("الطلبات", "Orders"), String(new Set(live.map((e) => e.order_id)).size), t(`${live.reduce((n, e) => n + e.quantity, 0)} قطعة`, `${live.reduce((n, e) => n + e.quantity, 0)} pieces`)],
+          [t("المبيعات", "Sales"), money(tot?.sales ?? 0), t("اللي دفعه الزبائن على تصاميمه", "What customers paid for their designs")],
+          [t("أرباح مستحقة", "Due earnings"), money(Math.max(0, b.total - b.withdrawn)), t(`معلّق ${money(b.pending + b.cleared_waiting)}`, `pending ${money(b.pending + b.cleared_waiting)}`)],
+          [t("متاح للسحب", "Available"), money(b.available), b.requested ? t(`مطلوب سحب ${money(b.requested)}`, `requested ${money(b.requested)}`) : ""],
+          [t("أرباح مدفوعة", "Paid earnings"), money(b.withdrawn), ""],
+          [t("التصاميم", "Designs"), String(listings.length), t(`${listings.filter((l) => l.status === "approved").length} منشور`, `${listings.filter((l) => l.status === "approved").length} live`)],
+        ].map(([l, v, h]) => (
+          <div key={l} className="card-admin p-4"><p className="text-xs text-mute">{l}</p><p className="mt-1 text-xl font-bold tabular-nums">{v}</p>{h && <p className="mt-0.5 text-[11px] text-mute">{h}</p>}</div>
         ))}
       </div>
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
-          <Card title={t("التصاميم", "Designs")}>
-            {listings.length === 0 ? <p className="text-sm text-mute">—</p> : (
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {listings.map((l) => { const st = STATUS_LABEL[l.status] ?? STATUS_LABEL.draft!; return (
-                  <li key={l.id} className="overflow-hidden rounded-xl border border-line">
-                    <div className="relative aspect-square bg-bone">{l.image && (
+          <Card title={t(`التصاميم (${listings.length})`, `Designs (${listings.length})`)}>
+            <CreatorDesignsGrid designs={grid} username={c.username} highlight={focus && /^[0-9a-f-]{36}$/.test(focus) ? focus : null} locale={locale} />
+          </Card>
+          <Card title={t("أكثر تصاميمه مبيعاً", "Top designs")}>
+            {top.length === 0 ? <p className="text-sm text-mute">{t("ما انباع شي بعد.", "Nothing sold yet.")}</p> : (
+              <ol className="space-y-2" data-top-designs>
+                {top.map((x, i) => (
+                  <li key={x.l.id} className="flex items-center gap-3 text-sm">
+                    <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-bone text-xs font-bold">{i + 1}</span>
+                    {x.l.image
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={l.image} alt="" className="absolute inset-0 size-full object-cover" />
-                    )}</div>
-                    <div className="p-2 text-xs"><p className="truncate font-semibold">{l.title}</p><p className="flex justify-between"><span className={cn("rounded-full px-1.5", st[2])}>{ar ? st[0] : st[1]}</span><span>{money(l.price)}</span></p></div>
+                      ? <img src={x.l.image} alt="" className="size-10 shrink-0 rounded-lg object-cover" />
+                      : <span className="size-10 shrink-0 rounded-lg bg-bone" />}
+                    <Link href={`?design=${x.l.id}#d-${x.l.id}`} className="min-w-0 flex-1 truncate font-semibold hover:underline">{x.l.title}</Link>
+                    <span className="shrink-0 text-end text-xs tabular-nums"><b>{t(`${x.pieces} قطعة`, `${x.pieces} pcs`)}</b><span className="block text-mute">{money(x.sales)}</span></span>
                   </li>
-                ); })}
-              </ul>
+                ))}
+              </ol>
             )}
           </Card>
           <Card title={t("سجل الأرباح", "Earnings ledger")}>

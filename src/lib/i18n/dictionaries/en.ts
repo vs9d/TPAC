@@ -370,6 +370,7 @@ const en: Dict = {
     preparing: "Preparing",
     printing: "Printing",
     quality_check: "Quality inspection",
+    packaging: "Packaging",
     ready_to_ship: "Ready for shipping",
     shipped: "Shipped",
     delivered: "Delivered",

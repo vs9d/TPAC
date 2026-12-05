@@ -3,15 +3,22 @@ import "server-only";
 type SB = { from: (t: string) => any; storage: { from: (b: string) => { getPublicUrl: (p: string) => { data: { publicUrl: string } } } } }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /**
- * Product photos that orders point to stay in storage: an order keeps the picture of what was bought,
+ * Product photos and print files that orders point to stay in storage: an order keeps the picture and the artwork of what was bought,
  * even after the product's photos are regenerated, replaced or deleted. Returns the paths that are
  * safe to remove.
  */
 export async function withoutOrderedImages(supabase: SB, paths: string[], bucket = "product-images"): Promise<string[]> {
   if (!paths.length) return paths;
   const byUrl = new Map(paths.map((p) => [supabase.storage.from(bucket).getPublicUrl(p).data.publicUrl, p]));
-  const { data } = await supabase.from("order_items").select("image_url").in("image_url", [...byUrl.keys()]);
+  const [{ data }, { data: art, error: artErr }] = await Promise.all([
+    supabase.from("order_items").select("image_url").in("image_url", [...byUrl.keys()]),
+    // the original print files an order was made from (see order_items.design_paths)
+    supabase.from("order_items").select("design_paths").overlaps("design_paths", paths),
+  ]);
   const used = new Set(((data ?? []) as { image_url: string }[]).map((r) => byUrl.get(r.image_url)));
+  for (const r of (art ?? []) as { design_paths: string[] | null }[]) for (const p of r.design_paths ?? []) used.add(p);
+  // before add-order-links.sql there's no record of which artwork was sold: keep every print file
+  if (artErr) for (const p of paths) if (p.includes("/art/")) used.add(p);
   return paths.filter((p) => !used.has(p));
 }
 

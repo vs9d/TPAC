@@ -71,7 +71,7 @@ export async function writeProductPrinting(supabase: SB, productId: string, type
     orphanArt.push(...oldPaths);
   }
   // photos an order points to are kept, so the order still shows what was bought
-  const removable = images ? await withoutOrderedImages(supabase as never, orphanArt) : orphanArt;
+  const removable = await withoutOrderedImages(supabase as never, orphanArt);
   if (removable.length) await supabase.storage.from("product-images").remove(removable);
   return { ok: true };
 }

@@ -13,24 +13,26 @@ import { formatDate, formatIQD, cn } from "@/lib/format";
 import { formatIraqiPhone } from "@/lib/phone";
 import type { Creator } from "@/lib/creators";
 
-const STATUSES = ["pending", "approved", "suspended", "rejected"] as const;
+const STATUSES = ["all", "pending", "approved", "suspended", "rejected"] as const;
 
 export default async function AdminCreators({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ status?: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const t = adminT(locale);
   const sp = await searchParams;
-  const status = (STATUSES as readonly string[]).includes(sp.status ?? "") ? sp.status! : "pending";
-  const { data, error } = await createAdminClient().from("creators").select("*").eq("status", status).order("created_at", { ascending: false }).limit(200);
+  const status = (STATUSES as readonly string[]).includes(sp.status ?? "") ? sp.status! : "all";
+  let query = createAdminClient().from("creators").select("*").order("created_at", { ascending: false }).limit(500);
+  if (status !== "all") query = query.eq("status", status);
+  const { data, error } = await query;
   const list = (data ?? []) as Creator[];
   const [totals, counts] = await Promise.all([creatorTotals(list.map((c) => c.user_id)), creatorQueueCounts().catch(() => undefined)]);
-  const label: Record<string, string> = { pending: t("بانتظار الموافقة", "Pending"), approved: t("مفعّل", "Active"), suspended: t("موقوف", "Suspended"), rejected: t("مرفوض", "Rejected") };
+  const label: Record<string, string> = { all: t("الكل", "All"), pending: t("بانتظار الموافقة", "Pending"), approved: t("مفعّل", "Active"), suspended: t("موقوف", "Suspended"), rejected: t("مرفوض", "Rejected") };
   return (
     <div className="space-y-6">
       <PageHeader title="TPAC Creators" subtitle={t("المبدعين ومتاجرهم داخل الموقع: الموافقة، الإيقاف، النسب، المبيعات والأرباح.", "Creators and their stores: approval, suspension, commission, sales and earnings.")} actions={<Link href={`/${locale}/creators`} target="_blank" className="btn btn-outline btn-sm">{t("صفحة المبدعين", "Creators page")}</Link>} />
       <CreatorsTabs locale={locale} active="list" counts={counts} />
       <nav className="flex flex-wrap gap-1 text-sm font-bold">
-        {STATUSES.map((s) => <Link key={s} href={`/${locale}/admin/creators?status=${s}`} className={cn("rounded-full border px-4 py-2", status === s ? "border-ink bg-ink text-paper" : "border-line text-mute")}>{label[s]}</Link>)}
+        {STATUSES.map((s) => <Link key={s} href={`/${locale}/admin/creators?status=${s}`} className={cn("rounded-full border px-4 py-2", status === s ? "border-ink bg-ink text-paper" : "border-line text-mute")}>{label[s]}{s === "pending" && !!counts?.pending && <span className="ms-1.5 rounded-full bg-amber px-1.5 text-[11px] text-ink">{counts.pending}</span>}</Link>)}
       </nav>
       {error ? <Empty>{t("شغّل supabase/add-creators.sql أولاً", "Run supabase/add-creators.sql first")}</Empty> : list.length === 0 ? <Empty>{t("ماكو أحد هنا", "Nobody here")}</Empty> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -48,13 +50,13 @@ export default async function AdminCreators({ params, searchParams }: { params: 
                 </div>
               </div>
               {c.bio && <p className="mt-3 line-clamp-3 text-sm text-mute">{c.bio}</p>}
-              <dl className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="rounded-xl bg-bone p-2"><dt className="text-mute">{t("تصاميم", "Designs")}</dt><dd className="font-bold">{x?.published ?? 0}/{x?.listings ?? 0}</dd></div>
-                <div className="rounded-xl bg-bone p-2"><dt className="text-mute">{t("قطع", "Pieces")}</dt><dd className="font-bold">{x?.pieces ?? 0}</dd></div>
-                <div className="rounded-xl bg-bone p-2"><dt className="text-mute">{t("أرباحه", "Earned")}</dt><dd className="font-bold">{formatIQD(x?.earned ?? 0, locale)}</dd></div>
+              <dl className="mt-3 grid grid-cols-3 gap-2 text-center text-xs" data-creator-stats>
+                <div className="rounded-xl bg-bone p-2"><dt className="text-mute">{t("التصاميم", "Designs")}</dt><dd className="font-bold tabular-nums">{x?.listings ?? 0}<span className="block text-[10px] font-normal text-mute">{t(`${x?.published ?? 0} منشور`, `${x?.published ?? 0} live`)}</span></dd></div>
+                <div className="rounded-xl bg-bone p-2"><dt className="text-mute">{t("الطلبات", "Orders")}</dt><dd className="font-bold tabular-nums">{x?.orders ?? 0}<span className="block text-[10px] font-normal text-mute">{t(`${x?.pieces ?? 0} قطعة`, `${x?.pieces ?? 0} pcs`)}</span></dd></div>
+                <div className="rounded-xl bg-bone p-2"><dt className="text-mute">{t("المبيعات", "Sales")}</dt><dd className="font-bold tabular-nums">{formatIQD(x?.sales ?? 0, locale)}<span className="block text-[10px] font-normal text-mute">{t(`ربحه ${formatIQD(x?.earned ?? 0, locale)}`, `earned ${formatIQD(x?.earned ?? 0, locale)}`)}</span></dd></div>
               </dl>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Link href={`/${locale}/admin/creators/${c.user_id}`} className="btn btn-outline btn-sm">{t("التفاصيل", "Details")}</Link>
+                <Link href={`/${locale}/admin/creators/${c.user_id}`} className="btn btn-outline btn-sm">{t("التصاميم والتفاصيل", "Designs & details")}</Link>
                 {c.status !== "approved" && <AdminForm action={setCreatorStatus}><input type="hidden" name="id" value={c.user_id} /><input type="hidden" name="status" value="approved" /><Submit variant="brand">{c.status === "pending" ? t("موافقة", "Approve") : t("تفعيل", "Activate")}</Submit></AdminForm>}
                 {c.status === "pending" && <AdminForm action={setCreatorStatus}><input type="hidden" name="id" value={c.user_id} /><input type="hidden" name="status" value="rejected" /><Submit variant="outline">{t("رفض", "Reject")}</Submit></AdminForm>}
                 {c.status === "approved" && <AdminForm action={setCreatorStatus}><input type="hidden" name="id" value={c.user_id} /><input type="hidden" name="status" value="suspended" /><Submit variant="danger">{t("إيقاف", "Suspend")}</Submit></AdminForm>}

@@ -21,6 +21,7 @@
     "@supabase/supabase-js": "^2.119.0",
     "clsx": "^2.1.1",
     "fabric": "^7.4.0",
+    "fflate": "^0.8.2",
     "framer-motion": "^12.43.0",
     "jsbarcode": "^3.12.1",
     "lucide-react": "^1.74.0",

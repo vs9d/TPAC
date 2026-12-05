@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Printer, MessageCircle, Download, Zap } from "lucide-react";
+import { Printer, MessageCircle, Download, Zap, ExternalLink, AlertTriangle, Palette, Store, Brush, Lock, Pencil } from "lucide-react";
 import { OPEN_STATUSES, ageText } from "@/lib/urgent";
 import { currentItemImages } from "@/lib/data/ordered-images";
 import { FallbackImage } from "@/components/ui/fallback-image";
@@ -22,7 +22,10 @@ import { formatIraqiPhone } from "@/lib/phone";
 import { governorateName } from "@/lib/iraq";
 import type { Order, OrderItem, StatusHistory } from "@/lib/types";
 import { LineOptions } from "@/components/product/line-options";
-import { DesignPrintDetails, GiftBoxPanel } from "@/components/admin/design-print-details";
+import { DesignPrintDetails, GiftBoxPanel, placementFiles } from "@/components/admin/design-print-details";
+import { orderLineLinks, orderLinksReady, type LinkedItem } from "@/lib/data/order-links";
+import { ZipDownloadButton, type ZipFile } from "@/components/admin/zip-download";
+import { ProductionSteps } from "@/components/admin/order-production";
 import { Amiri } from "next/font/google";
 import { WhatsAppCompose } from "@/components/admin/whatsapp-compose";
 import { publicEnv } from "@/lib/env";
@@ -76,7 +79,29 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
     ...artwork.map((a) => a.storage_path),
   ]);
   const { data: zone } = await supabase.from("delivery_zones").select("estimated_days_min, estimated_days_max").eq("governorate", order.governorate).maybeSingle<{ estimated_days_min: number; estimated_days_max: number }>();
-  const allowed = nextStatuses(order.status);
+  const [links, linksReady] = await Promise.all([orderLineLinks((items ?? []) as unknown as LinkedItem[]), orderLinksReady()]);
+  // "packaging" exists once add-order-links.sql has been run
+  const allowed = nextStatuses(order.status).filter((s) => linksReady || s !== "packaging");
+  const sources = new Set(Object.values(links).map((l) => l.source));
+  const ext = (u: string) => (/\.([a-z0-9]{2,5})(?:\?|$)/i.exec(u)?.[1] ?? "png").toLowerCase();
+  // every print file of this order: the products' original artwork, the customers' uploaded originals, the custom placements
+  const productFiles: ZipFile[] = [];
+  const seenUrl = new Set<string>();
+  for (const it of items ?? []) {
+    const l = links[it.id];
+    for (const f of l?.files ?? []) {
+      if (seenUrl.has(f.url)) continue;
+      seenUrl.add(f.url);
+      productFiles.push({ url: f.url, name: `${order.order_number}-${l?.snap?.slug ?? it.sku ?? "product"}-${f.area_code}.${ext(f.path ?? f.url)}` });
+    }
+  }
+  const uploadFiles: ZipFile[] = artwork.filter((a) => urls[a.storage_path]).map((a) => ({ url: urls[a.storage_path]!, name: `${order.order_number}-customer-${a.original_name ?? a.id}` }));
+  const placements = designGroups.map((grp, i) => ({
+    baseName: `${order.order_number}${designGroups.length > 1 ? `-${i + 1}` : ""}`,
+    files: placementFiles(grp.primary as unknown as DesignRow, urls, artMap as never, (l) => dict.designer.locations[l] ?? l),
+  }));
+  const placementCount = placements.reduce((n, p) => n + p.files.filter((f) => f.objects.length).length, 0);
+  const printTotal = productFiles.length + uploadFiles.length + placementCount;
   const wa = `https://wa.me/${order.phone}?text=${encodeURIComponent(`${locale === "ar" ? "مرحباً" : "Hello"} ${order.customer_name} — TPAC ${order.order_number}`)}`;
 
   return (
@@ -86,6 +111,9 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
         subtitle={formatDate(order.created_at, locale, true)}
         actions={<>
           <Pill tone={STATUS_TONE[order.status]}>{dict.status[order.status]}</Pill>
+          {sources.has("creator") && <Pill tone="dark"><Palette className="-mt-0.5 me-1 inline size-3.5" /> {t("سوق المبدعين", "Creator Marketplace")}</Pill>}
+          {sources.has("custom") && <Pill tone="warn"><Brush className="-mt-0.5 me-1 inline size-3.5" /> {t("تصميم خاص", "Custom Design")}</Pill>}
+          {sources.has("store") && <Pill><Store className="-mt-0.5 me-1 inline size-3.5" /> {t("متجر TPAC", "TPAC Store")}</Pill>}
           <a href={wa} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm"><MessageCircle className="size-4" /> WhatsApp</a>
           <a href="#wa-ready" className="btn btn-outline btn-sm"><MessageCircle className="size-4" /> {t("رسالة جاهزة", "Ready message")}</a>
           <Link href={`/${locale}/admin/orders/${id}/invoice`} target="_blank" className="btn btn-outline btn-sm"><Printer className="size-4" /> {t("الفاتورة", "Invoice")}</Link>
@@ -103,6 +131,9 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
           </div>
         </div>
       )}
+      <Card title={t("مراحل الإنتاج", "Production status")}>
+        <ProductionSteps orderId={order.id} status={order.status} locale={locale} hasPackaging={linksReady} />
+      </Card>
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           <Card title={t("المنتجات", "Items")}>
@@ -110,13 +141,55 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
               <tbody>
                 {(items ?? []).map((it) => {
                   const design = designs.find((d) => d.id === it.custom_design_id);
+                  const link = links[it.id];
                   const img = it.image_url ? (it.image_url.startsWith("/") || it.image_url.startsWith("http") ? it.image_url : urls[it.image_url]) : null;
                   return (
                     <tr key={it.id}>
                       <td className="w-16"><div className="relative h-16 w-14 overflow-hidden rounded-lg bg-bone"><FallbackImage srcs={[img, current[it.id]]} sizes="56px" className="object-cover" /></div></td>
                       <td>
                         <p className="font-semibold">{locale === "ar" ? it.name_ar : it.name_en}</p>
-                        <p className="text-xs text-mute">{[it.sku, it.size_code, locale === "ar" ? it.color_name_ar : it.color_name_en].filter(Boolean).join(" · ")}</p>
+                        <p className="text-xs text-mute">{[
+                          (locale === "ar" ? link?.snap?.type_ar : link?.snap?.type_en),
+                          it.size_code && `${t("القياس", "Size")} ${it.size_code}`,
+                          (locale === "ar" ? it.color_name_ar : it.color_name_en) && `${t("اللون", "Colour")} ${locale === "ar" ? it.color_name_ar : it.color_name_en}`,
+                          it.sku,
+                        ].filter(Boolean).join(" · ")}</p>
+                        {link?.creator && (
+                          <div className="mt-2 flex flex-wrap items-center gap-2" data-creator-line>
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-pine-soft py-0.5 pe-2.5 ps-0.5 text-xs font-bold text-pine-deep">
+                              {link.creator.avatar_url
+                                // eslint-disable-next-line @next/next/no-img-element
+                                ? <img src={link.creator.avatar_url} alt="" className="size-6 rounded-full object-cover" />
+                                : <span className="inline-flex size-6 items-center justify-center rounded-full bg-pine/20">{link.creator.display_name.slice(0, 1)}</span>}
+                              {t("منتج مبدع", "Creator Product")} · {link.creator.display_name}
+                            </span>
+                            <Link href={`/${locale}/admin/creators/${link.creator.id}?design=${link.creator.design_id}#d-${link.creator.design_id}`} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-paper px-3 text-xs font-bold hover:border-ink">
+                              <Palette className="size-3.5" />{t("فتح تصميم المبدع", "Open Creator Design")}
+                            </Link>
+                          </div>
+                        )}
+                        {link?.productId !== undefined && link.productId && (
+                          <div className="mt-2 flex flex-wrap items-center gap-2" data-product-link>
+                            {link.current?.published && (
+                              <a href={`/${locale}/product/${link.current.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-paper px-3 text-xs font-bold hover:border-ink">
+                                <ExternalLink className="size-3.5" />{t("فتح صفحة المنتج", "Open product page")}
+                              </a>
+                            )}
+                            {link.current && (
+                              <Link href={`/${locale}/admin/products/${link.current.id}`} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-paper px-3 text-xs font-bold hover:border-ink">
+                                <Pencil className="size-3.5" />{t("المنتج بالأدمن", "Product in admin")}
+                              </Link>
+                            )}
+                            {link.files.length > 0 && (
+                              <ZipDownloadButton variant="chip" ar={locale === "ar"} zipName={`${order.order_number}-${link.snap?.slug ?? it.sku ?? "design"}`}
+                                label={t("تحميل التصميم", "Download design")} testId="line-design-download"
+                                files={link.files.map((f) => ({ url: f.url, name: `${order.order_number}-${link.snap?.slug ?? it.sku ?? "design"}-${f.area_code}.${ext(f.path ?? f.url)}` }))} />
+                            )}
+                            {!link.current && <span className="inline-flex items-center gap-1 rounded-full bg-amber/15 px-2.5 py-1 text-xs font-semibold text-ink" data-product-gone><AlertTriangle className="size-3.5 text-amber" />{t("المنتج ما عاد متوفر — البيانات محفوظة من وقت الطلب", "This product is no longer available — details kept from the order")}</span>}
+                            {link.current && !link.current.published && <span className="inline-flex items-center gap-1 rounded-full bg-amber/15 px-2.5 py-1 text-xs font-semibold text-ink" data-product-hidden><AlertTriangle className="size-3.5 text-amber" />{t("المنتج مخفي من المتجر هسه", "This product is hidden from the store now")}</span>}
+                            {link.current && link.current.slug !== link.snap?.slug && link.snap?.slug && <span className="text-[11px] text-mute">{t("انغيّر رابطه بعد الطلب — الربط بالمعرّف فيفتح الصح", "Renamed since the order — linked by id, so it opens the right one")}</span>}
+                          </div>
+                        )}
                         <LineOptions options={it.options} locale={locale} className="rounded-lg bg-amber/10 p-2 text-sm" />
                         {(() => {
                           const box = Array.isArray(it.options) ? (it.options as { key?: string; value?: string; label_ar?: string; label_en?: string }[]).find((o) => o.key === "gift_box") : undefined;
@@ -166,6 +239,34 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
               </details>
             </Card>
           ); })}
+
+          {printTotal > 0 && (
+            <Card title={t("لوحة الإنتاج السريعة", "Quick production panel")}>
+              <div className="space-y-4" data-production-panel>
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {(items ?? []).map((it) => (
+                    <li key={it.id} className="flex items-center gap-3 rounded-2xl border border-line p-2">
+                      <div className="relative h-14 w-12 shrink-0 overflow-hidden rounded-lg bg-bone"><FallbackImage srcs={[it.image_url && (it.image_url.startsWith("/") || it.image_url.startsWith("http") ? it.image_url : urls[it.image_url]), current[it.id]]} sizes="48px" className="object-cover" /></div>
+                      <div className="min-w-0 text-sm">
+                        <p className="truncate font-semibold">{locale === "ar" ? it.name_ar : it.name_en}</p>
+                        <p className="text-xs text-mute">{[it.size_code, locale === "ar" ? it.color_name_ar : it.color_name_en].filter(Boolean).join(" · ")} · ×{it.quantity}</p>
+                        <p className="text-[11px] text-mute">{links[it.id]?.files.length ? t(`${links[it.id]!.files.length} ملف أصلي`, `${links[it.id]!.files.length} original file(s)`) : it.custom_design_id ? t("تصميم الزبون", "Customer design") : t("بدون ملف طباعة", "No print file")}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex flex-wrap gap-2 text-xs text-mute">
+                  {productFiles.length > 0 && <span className="rounded-full bg-bone px-2.5 py-1">{t(`تصاميم المنتجات الأصلية: ${productFiles.length}`, `Product originals: ${productFiles.length}`)}</span>}
+                  {uploadFiles.length > 0 && <span className="rounded-full bg-bone px-2.5 py-1">{t(`ملفات رفعها الزبون: ${uploadFiles.length}`, `Customer uploads: ${uploadFiles.length}`)}</span>}
+                  {placementCount > 0 && <span className="rounded-full bg-bone px-2.5 py-1">{t(`أماكن طباعة جاهزة 300 DPI: ${placementCount}`, `Print-ready placements (300 DPI): ${placementCount}`)}</span>}
+                </div>
+                <ZipDownloadButton variant="brand" className="w-full" ar={locale === "ar"} zipName={`${order.order_number}-print-files`} testId="order-print-zip"
+                  label={t(`تحميل كل ملفات الطباعة (${printTotal})${printTotal > 1 ? " — ZIP" : ""}`, `Download all print files (${printTotal})${printTotal > 1 ? " — ZIP" : ""}`)}
+                  files={[...productFiles, ...uploadFiles]} placements={placements} />
+                <p className="text-xs text-mute">{t("الملفات الأصلية بأعلى دقة مثل ما انرفعت — مو الصور المصغرة ولا الموك أب.", "Original files at full resolution, as uploaded — not previews or mockups.")}</p>
+              </div>
+            </Card>
+          )}
 
           <Card title={t("سجل الحالات", "Status history")}>
             <ol className="space-y-3 text-sm">
@@ -249,6 +350,7 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
           </Card>
 
           <Card title={t("ملاحظات داخلية", "Internal notes")}>
+            <p className="-mt-1 mb-3 flex items-center gap-1.5 text-xs text-mute"><Lock className="size-3.5" />{t("للفريق فقط — ما تظهر للزبون أبداً", "Team only — never shown to the customer")}</p>
             <AdminForm action={addOrderNote} className="space-y-2" resetOnSuccess>
               <input type="hidden" name="order_id" value={order.id} />
               <Textarea name="body" label={t("ملاحظة جديدة", "New note")} rows={2} required />

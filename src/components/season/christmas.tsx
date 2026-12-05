@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import { seasonGreeting, type SeasonSettings } from "@/lib/season";
@@ -8,24 +9,31 @@ import { seasonGreeting, type SeasonSettings } from "@/lib/season";
  * "كريسمس بغدادي" — the store's Christmas look with an Iraqi soul:
  * the eight-pointed star of Iraqi geometric art (the khatam) as gold stars, shanasheel lattice on the
  * bar, a palm tree dressed as a Christmas tree, Baghdad's skyline under snow, pine garlands on the menus.
- * Everything here renders nothing unless the admin has the theme on.
+ * Everything here renders nothing unless the admin has the theme on. The decorations themselves (snow,
+ * lights, the hat, the edge ornaments, the festive styling) are the visitor's choice: "Christmas Mode",
+ * switched on with one tap and remembered for this visit only (sessionStorage).
  */
 
-interface Ctx { s: SeasonSettings; snowOn: boolean; setSnowOn: (v: boolean) => void }
+interface Ctx { s: SeasonSettings; mode: boolean; setMode: (v: boolean) => void; snowOn: boolean; setSnowOn: (v: boolean) => void }
 const SeasonCtx = createContext<Ctx | null>(null);
 const SNOW_KEY = "tpac:snow-off";
+export const MODE_KEY = "tpac:xmas-mode";
 
 export function SeasonProvider({ season, children }: { season: SeasonSettings | null; children: React.ReactNode }) {
   const [snowOn, setSnow] = useState(true);
+  const [mode, setModeState] = useState(false);
   useEffect(() => {
     try { if (localStorage.getItem(SNOW_KEY) === "1") setSnow(false); } catch { /* private mode */ }
+    try { if (sessionStorage.getItem(MODE_KEY) === "1") setModeState(true); } catch { /* private mode */ }
   }, []);
   const value = useMemo<Ctx | null>(() => season && {
-    s: season, snowOn: season.snow && snowOn,
+    s: season, mode,
+    setMode: (v: boolean) => { setModeState(v); try { if (v) sessionStorage.setItem(MODE_KEY, "1"); else sessionStorage.removeItem(MODE_KEY); } catch { /* ignore */ } },
+    snowOn: mode && season.snow && snowOn,
     setSnowOn: (v: boolean) => { setSnow(v); try { if (v) localStorage.removeItem(SNOW_KEY); else localStorage.setItem(SNOW_KEY, "1"); } catch { /* ignore */ } },
-  }, [season, snowOn]);
+  }, [season, snowOn, mode]);
   // `contents`: no box of its own, so the sticky header and the layout behave exactly as before
-  return <SeasonCtx.Provider value={value}><div className={season ? "xmas contents" : "contents"}>{children}</div></SeasonCtx.Provider>;
+  return <SeasonCtx.Provider value={value}><div className={season && mode ? "xmas contents" : "contents"}>{children}</div></SeasonCtx.Provider>;
 }
 export const useSeason = () => useContext(SeasonCtx);
 
@@ -173,7 +181,7 @@ export function FestiveBar() {
       <div className="container-x relative flex min-h-10 items-center justify-center gap-3 py-1.5 pe-10 ps-10 text-center text-[0.8rem] font-semibold md:pe-16 md:ps-16">
         {greet && <span className="hidden shrink-0 rounded-full bg-[#e8b84a] px-2.5 py-0.5 text-[0.72rem] font-bold text-[#3a0a10] md:inline">{greet}</span>}
         {text && (href ? <Link href={href} className="underline-offset-4 hover:underline">{text}</Link> : <span>{text}</span>)}
-        {c.s.snow && (
+        {c.mode && c.s.snow && (
           <button type="button" onClick={() => c.setSnowOn(!c.snowOn)} aria-pressed={c.snowOn}
             aria-label={ar ? (c.snowOn ? "إيقاف الثلج" : "تشغيل الثلج") : (c.snowOn ? "Stop the snow" : "Let it snow")}
             className="absolute end-1 grid size-9 place-items-center rounded-full text-base transition-opacity hover:bg-white/15 md:end-4" title={ar ? "الثلج" : "Snow"}>
@@ -228,7 +236,8 @@ export function Snowfall() {
     const resize = () => {
       W = window.innerWidth; H = window.innerHeight;
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-      const n = Math.max(30, Math.min(90, Math.round((W * H) / 15000)));
+      // light snow: a few dozen flakes, never more than 60
+      const n = Math.max(24, Math.min(60, Math.round((W * H) / 22000)));
       ps = Array.from({ length: n }, () => make(false));
     };
     resize();
@@ -327,7 +336,7 @@ function GarlandStrip({ className, sag }: { className: string; sag?: number }) {
 /** The garland hanging under the header. */
 export function HeaderLights() {
   const c = useSeason();
-  if (!c?.s.lights) return null;
+  if (!c?.mode || !c.s.lights) return null;
   return <GarlandStrip className="absolute inset-x-0 top-full -mt-2" />;
 }
 
@@ -335,7 +344,7 @@ export function HeaderLights() {
 /** Garland across the top of the phone menu. */
 export function MenuGarland() {
   const c = useSeason();
-  if (!c?.s.lights) return null;
+  if (!c?.mode || !c.s.lights) return null;
   return <GarlandStrip className="relative -mb-4 -mt-2 h-10" sag={9} />;
 }
 
@@ -360,7 +369,7 @@ export function MenuSeasonCard() {
 /* ------------------------------------------------------------------ santa hat on the logo */
 export function SantaHat() {
   const c = useSeason();
-  if (!c?.s.hat) return null;
+  if (!c?.mode || !c.s.hat) return null;
   return (
     <svg aria-hidden="true" viewBox="0 0 40 34" className="pointer-events-none absolute -right-[9px] -top-[13px] w-[26px] rotate-[18deg] md:-top-[14px] md:w-[29px]" data-season-hat>
       <path d="M5 27 C 9 13, 17 4, 28 5 C 33 6, 36 11, 35 17 C 31 13, 26 12, 23 15 C 20 18, 19 23, 19 27 Z" fill="#d62f3a" />
@@ -375,7 +384,7 @@ export function SantaHat() {
 /** Baghdad's skyline under snow, standing on the footer. */
 export function FooterSnow() {
   const c = useSeason();
-  if (!c) return null;
+  if (!c?.mode) return null;
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-x-10 bottom-full h-[64px] text-night md:inset-x-14 md:h-[104px]" data-season-footer>
       <BaghdadSkyline className="h-full w-full" />
@@ -415,5 +424,66 @@ export function SeasonHomeBanner() {
         <ChristmasPalm className="pointer-events-none absolute -bottom-1 end-3 h-[190px] w-auto md:end-14 md:h-[330px]" />
       </div>
     </section>
+  );
+}
+
+/* ------------------------------------------------------------------ Christmas Mode switch + edge ornaments */
+/** One string of ornaments hanging from a top corner: a gold khatam star, red and pine baubles. */
+function Ornaments({ side }: { side: "left" | "right" }) {
+  const items: { x: number; len: number; kind: "star" | "red" | "pine" | "gold"; r: number }[] = [
+    { x: 14, len: 46, kind: "red", r: 9 }, { x: 40, len: 82, kind: "star", r: 11 }, { x: 64, len: 30, kind: "pine", r: 7 }, { x: 86, len: 58, kind: "gold", r: 8 },
+  ];
+  const fill = { red: "#c0272f", pine: "#2f6b4f", gold: GOLD, star: GOLD } as const;
+  return (
+    <svg aria-hidden="true" viewBox="0 0 100 120" className={`pointer-events-none fixed top-0 z-[44] h-[92px] w-[78px] md:h-[132px] md:w-[110px] ${side === "left" ? "left-0" : "right-0 -scale-x-100"}`} data-season-edge={side}>
+      {items.map((o, i) => (
+        <g key={i} className="season-swing" style={{ transformOrigin: `${o.x}px 0px`, animationDelay: `${i * 0.6}s` }}>
+          <line x1={o.x} y1={0} x2={o.x} y2={o.len} stroke={GOLD} strokeOpacity={0.7} strokeWidth={0.8} />
+          {o.kind === "star"
+            ? <path d={khatamPath(o.x, o.len + o.r, o.r)} fill={GOLD} className="season-twinkle" />
+            : <>
+                <rect x={o.x - 2.2} y={o.len - 1} width={4.4} height={3.4} rx={0.8} fill={GOLD} />
+                <circle cx={o.x} cy={o.len + o.r + 1.5} r={o.r} fill={fill[o.kind]} />
+                <circle cx={o.x - o.r * 0.35} cy={o.len + o.r * 0.6 + 1.5} r={o.r * 0.28} fill="#fff" fillOpacity={0.55} />
+              </>}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * "Activate Christmas Mode 🎄" for visitors: a small pill opposite the WhatsApp button. On → snow, lights,
+ * the hat on the logo and ornaments on the edges; the pill gives way to a small button that turns it off.
+ * Remembered for this visit (sessionStorage); nothing extra runs until it's switched on.
+ */
+export function ChristmasModeToggle() {
+  const c = useSeason();
+  const { locale } = useI18n();
+  const path = usePathname();
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  if (!c || !ready) return null;
+  const ar = locale === "ar";
+  const onDesign = /\/design(\/|$)/.test(path);
+  const onProduct = /\/product\//.test(path);
+  const bottom = onDesign ? "bottom-28" : onProduct ? "bottom-24 md:bottom-6" : "bottom-5 sm:bottom-6";
+  return (
+    <>
+      {c.mode && <><Ornaments side="left" /><Ornaments side="right" /></>}
+      {c.mode ? (
+        <button type="button" onClick={() => c.setMode(false)} data-xmas-off
+          aria-label={ar ? "إيقاف وضع الكريسمس" : "Turn off Christmas Mode"} title={ar ? "إيقاف وضع الكريسمس" : "Turn off Christmas Mode"}
+          className={`fixed right-4 z-30 grid size-11 place-items-center rounded-full border border-[#e8b84a]/70 bg-[#0b1b2e]/90 text-base text-white shadow-[0_10px_24px_-10px_rgba(11,27,46,.8)] backdrop-blur transition hover:scale-105 active:scale-95 sm:right-6 ${bottom}`}>
+          <span aria-hidden className="relative">🎄<span className="absolute -bottom-1 -right-2 grid size-4 place-items-center rounded-full bg-white text-[10px] font-bold leading-none text-[#0b1b2e]">✕</span></span>
+        </button>
+      ) : (
+        <button type="button" onClick={() => c.setMode(true)} data-xmas-on
+          className={`group fixed right-4 z-30 inline-flex h-11 items-center gap-2 rounded-full border border-[#e8b84a]/70 bg-[linear-gradient(135deg,#0b1b2e,#12304b)] ps-3 pe-4 text-[0.8rem] font-bold text-white shadow-[0_12px_28px_-10px_rgba(11,27,46,.8)] transition hover:scale-[1.03] active:scale-95 sm:right-6 ${bottom}`}>
+          <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 transition-transform group-hover:rotate-45"><path d={khatamPath(10, 10, 10)} fill={GOLD} /></svg>
+          {ar ? "فعّل وضع الكريسمس 🎄" : "Activate Christmas Mode 🎄"}
+        </button>
+      )}
+    </>
   );
 }

@@ -1,4 +1,5 @@
 "use server";
+import { withoutOrderedImages } from "@/lib/data/ordered-images";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -263,7 +264,7 @@ export async function discardPrintFile(path: string): Promise<void> {
     supabase.from("product_images").select("id").eq("storage_path", path).limit(1),
     supabase.from("product_type_views").select("id").eq("mockup_path", path).limit(1),
   ]);
-  if (!a?.length && !b?.length && !c?.length) await supabase.storage.from("product-images").remove([path]);
+  if (!a?.length && !b?.length && !c?.length && (await withoutOrderedImages(supabase as never, [path])).length) await supabase.storage.from("product-images").remove([path]);
 }
 
 /**

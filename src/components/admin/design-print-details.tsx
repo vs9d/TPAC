@@ -30,22 +30,12 @@ function placement(o: DesignObjectCfg & { left?: number; top?: number }, area: A
 /** The font a text element uses, matched by name so it renders even after a redeploy renamed the font file. */
 const fontOf = (o: DesignObjectCfg) => FONTS.find((f) => f.label === o.fontLabel || f.labelAr === o.fontLabel)?.family ?? o.fontFamily ?? "inherit";
 
-/**
- * Everything the print shop needs for one design, placement by placement: the photo of that side, each
- * text in its real font with its colour, size and exact position in cm, each image with its file,
- * size and resolution, the shapes, and the gift box with the customer's words.
- */
-export function DesignPrintDetails({ d, urls, art, locale, locationName, garmentColor, boxLabel, boxFont, fileName = "TPAC" }: {
-  d: DesignRow; urls: Record<string, string>; art: Map<string, ArtworkRow>; locale: L;
-  locationName: (l: string) => string; garmentColor?: { name: string; hex: string } | null; boxLabel?: string | null; boxFont?: string; fileName?: string;
-}) {
+/** The saved layout of each placement, ready to be drawn at print size in the admin's browser. */
+export function placementFiles(d: DesignRow, urls: Record<string, string>, art: Map<string, ArtworkRow>, locationName: (l: string) => string): PlacementFile[] {
   const objs = (d.config.objects ?? []) as (DesignObjectCfg & { left?: number; top?: number; flipX?: boolean; flipY?: boolean; textAlign?: string; lineHeight?: number })[];
   const areas = { ...GARMENTS[d.garment_type as GarmentType]?.printAreas, ...(d.config.areas ?? {}) } as Record<string, Area>;
-  const previews = new Map(previewPaths(d).map((p) => [p.key, p.path]));
   const places = [...new Set([...d.print_locations, ...objs.map((o) => o.location)])];
-  const boxText = d.options?.box_text?.trim();
-  // the saved layout of each placement, ready to be drawn at print size in the admin's browser
-  const files: PlacementFile[] = places.filter((loc) => areas[loc]).map((loc) => ({
+  return places.filter((loc) => areas[loc]).map((loc) => ({
     key: loc, label: locationName(loc), area: areas[loc]!,
     objects: objs.filter((o) => o.location === loc && o.left != null && o.top != null).map((o) => {
       const a = o.artwork_id ? art.get(o.artwork_id) : undefined;
@@ -60,6 +50,23 @@ export function DesignPrintDetails({ d, urls, art, locale, locationName, garment
       };
     }).filter((o) => (o.type === "image" ? !!o.url : o.type === "shape" ? !!o.path : !!o.text)),
   }));
+}
+
+/**
+ * Everything the print shop needs for one design, placement by placement: the photo of that side, each
+ * text in its real font with its colour, size and exact position in cm, each image with its file,
+ * size and resolution, the shapes, and the gift box with the customer's words.
+ */
+export function DesignPrintDetails({ d, urls, art, locale, locationName, garmentColor, boxLabel, boxFont, fileName = "TPAC" }: {
+  d: DesignRow; urls: Record<string, string>; art: Map<string, ArtworkRow>; locale: L;
+  locationName: (l: string) => string; garmentColor?: { name: string; hex: string } | null; boxLabel?: string | null; boxFont?: string; fileName?: string;
+}) {
+  const objs = (d.config.objects ?? []) as (DesignObjectCfg & { left?: number; top?: number; flipX?: boolean; flipY?: boolean; textAlign?: string; lineHeight?: number })[];
+  const areas = { ...GARMENTS[d.garment_type as GarmentType]?.printAreas, ...(d.config.areas ?? {}) } as Record<string, Area>;
+  const previews = new Map(previewPaths(d).map((p) => [p.key, p.path]));
+  const places = [...new Set([...d.print_locations, ...objs.map((o) => o.location)])];
+  const boxText = d.options?.box_text?.trim();
+  const files = placementFiles(d, urls, art, locationName);
   const ar = locale === "ar";
   return (
     <div className={`space-y-4 ${FONT_CLASSES}`}>

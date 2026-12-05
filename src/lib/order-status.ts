@@ -5,6 +5,7 @@ export const ORDER_STATUSES = [
   "preparing",
   "printing",
   "quality_check",
+  "packaging",
   "ready_to_ship",
   "shipped",
   "delivered",

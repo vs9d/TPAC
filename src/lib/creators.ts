@@ -111,6 +111,6 @@ export function emailCreatorsSoon() {
 
 /** How a store order's status reads for a creator (no customer data ever leaves with it). */
 export const CREATOR_ORDER_STATUS: Record<string, [string, string]> = {
-  received: ["طلب جديد", "New"], confirmed: ["طلب جديد", "New"], preparing: ["قيد التجهيز", "Preparing"], quality_check: ["قيد التجهيز", "Preparing"],
+  received: ["طلب جديد", "New"], confirmed: ["طلب جديد", "New"], preparing: ["قيد التجهيز", "Preparing"], quality_check: ["قيد التجهيز", "Preparing"], packaging: ["قيد التجهيز", "Preparing"],
   ready_to_ship: ["قيد التجهيز", "Preparing"], printing: ["قيد الطباعة", "Printing"], shipped: ["تم الشحن", "Shipped"], delivered: ["مكتمل", "Completed"], cancelled: ["ملغي", "Cancelled"],
 };

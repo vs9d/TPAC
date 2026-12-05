@@ -34,6 +34,7 @@ const STATUS_TEXT: Record<string, { ar: string; en: string }> = {
   preparing: { ar: "طلبك قيد التجهيز", en: "Your order is being prepared" },
   printing: { ar: "طلبك قيد الطباعة", en: "Your order is being printed" },
   quality_check: { ar: "طلبك في مرحلة فحص الجودة", en: "Your order is in quality inspection" },
+  packaging: { ar: "طلبك قيد التغليف", en: "Your order is being packed" },
   ready_to_ship: { ar: "طلبك جاهز للشحن", en: "Your order is ready to ship" },
   shipped: { ar: "تم شحن طلبك", en: "Your order has shipped" },
   delivered: { ar: "تم تسليم طلبك", en: "Your order was delivered" },

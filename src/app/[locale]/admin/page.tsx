@@ -24,7 +24,7 @@ interface Stats {
 const PERIODS = [7, 30, 90, 365] as const;
 const STAGES = [
   { key: "new", statuses: ["received"], ar: "جديدة تنتظر التأكيد", en: "New, awaiting confirmation" },
-  { key: "making", statuses: ["confirmed", "preparing", "printing", "quality_check"], ar: "قيد التجهيز والطباعة", en: "Being made" },
+  { key: "making", statuses: ["confirmed", "preparing", "printing", "quality_check", "packaging"], ar: "قيد التجهيز والطباعة", en: "Being made" },
   { key: "shipping", statuses: ["ready_to_ship", "shipped"], ar: "بالطريق للزبون", en: "On the way" },
   { key: "delivered", statuses: ["delivered"], ar: "وصلت", en: "Delivered" },
   { key: "cancelled", statuses: ["cancelled"], ar: "ملغية", en: "Cancelled" },
