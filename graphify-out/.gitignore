@@ -1,0 +1,4 @@
+# Local-only graphify state (machine paths, extraction cache)
+cache/
+.graphify_python
+.graphify_root
