@@ -2465,6 +2465,63 @@ await flow("order lines link to their product by id: type, size and colour; prod
   assert.equal(r.status(), 200);
 });
 
+await flow("bulk design upload: many files → backgrounds removed → on the hoodie in every colour → one product per file", async (page) => {
+  const sharp = require("sharp");
+  const type = await one("select id, name_ar, default_color_ids, default_sizes from product_types where is_active and garment_shape = 'hoodie' order by sort_order limit 1");
+  const art = async (name, { bg, shape, w = 900, h = 900 }) => {
+    const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${shape}</svg>`);
+    const base = sharp({ create: { width: w, height: h, channels: 4, background: bg } }).composite([{ input: svg }]);
+    const buffer = name.endsWith(".jpg") ? await base.flatten({ background: "#ffffff" }).jpeg().toBuffer() : await base.png().toBuffer();
+    return { name, mimeType: name.endsWith(".jpg") ? "image/jpeg" : "image/png", buffer };
+  };
+  const files = [
+    await art("baghdad-nights.jpg", { bg: "#ffffff", shape: `<circle cx="450" cy="450" r="260" fill="#E3963C"/><text x="450" y="470" font-size="90" text-anchor="middle" fill="#0c1210">TPAC</text>` }),
+    await art("tiger-cutout.png", { bg: { r: 0, g: 0, b: 0, alpha: 0 }, shape: `<rect x="250" y="250" width="400" height="400" rx="60" fill="#376352"/>` }),
+    await art("IMG_2041.png", { bg: "#ffffff", shape: `<path d="M450 150 L750 750 L150 750 Z" fill="#c0392b"/>` }),
+  ];
+  await becomeAdmin(page, "bulk");
+  await page.goto(`${BASE}/ar/admin/products/batch?type=${type.id}&mode=files`);
+  await page.locator("[data-bulk-designs]").waitFor();
+  await page.getByLabel("السعر", { exact: true }).fill("32000");
+  await page.getByText("انشرها بالمتجر مباشرة").click();
+  await page.getByLabel("ملفات التصاميم").setInputFiles(files);
+  await page.waitForFunction(() => document.querySelectorAll("[data-bulk-item=ready]").length === 3, null, { timeout: 60000 });
+  const cards = page.locator("[data-bulk-item]");
+  await cards.nth(0).getByText("انفرغت ✓").waitFor();
+  await cards.nth(1).getByText("شفاف أصلاً").waitFor();
+  assert.equal(await page.getByLabel("اسم المنتج 1").inputValue(), `${type.name_ar} Baghdad Nights`);
+  assert.equal(await page.getByLabel("الاسم بالإنجليزي 1").inputValue(), "Baghdad Nights");
+  assert.equal(await page.getByLabel("اسم المنتج 3").inputValue(), `${type.name_ar} 3`, "a camera file name gets a number");
+  await page.getByLabel("اسم المنتج 3").fill("هودي المثلث الأحمر");
+  await page.screenshot({ path: `${SHOTS}/admin-bulk-designs.png`, fullPage: true });
+  await page.getByTestId("bulk-publish").click();
+  await page.waitForFunction(() => document.querySelectorAll("[data-bulk-item=done]").length === 3, null, { timeout: 180000 });
+  const made = await db.query(
+    `select p.id, p.name_ar, p.slug, p.is_published, p.base_price, p.product_type_id,
+       (select count(*)::int from product_designs d where d.product_id = p.id) designs,
+       (select min(d.artwork_url) from product_designs d where d.product_id = p.id) art,
+       (select count(*)::int from product_images i where i.product_id = p.id and i.is_generated) photos,
+       (select count(*)::int from product_variants v where v.product_id = p.id) variants
+     from products p where p.name_ar in ($1, $2, $3) order by p.created_at`,
+    [`${type.name_ar} Baghdad Nights`, `${type.name_ar} Tiger Cutout`, "هودي المثلث الأحمر"]);
+  assert.equal(made.rows.length, 3, "one product per file");
+  const colours = Math.min(8, type.default_color_ids.length || 2);
+  for (const r of made.rows) {
+    assert.deepEqual([r.is_published, r.base_price, r.product_type_id, r.designs, r.photos], [true, 32000, type.id, 1, colours], r.name_ar);
+    assert.equal(r.variants, (type.default_sizes.length || 5) * (type.default_color_ids.length || 2), "every size × colour");
+  }
+  assert.equal(made.rows[0].slug.startsWith("baghdad-nights"), true, "an English slug from the file name");
+  // the white background is gone from the print file; the transparent one was kept as it was
+  const cleaned = await sharp(Buffer.from(await (await page.request.get(made.rows[0].art)).body())).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  assert.equal(cleaned.data[3], 0, "the corner of the cleaned design is see-through");
+  const mid = (Math.floor(cleaned.info.height / 2) * cleaned.info.width + Math.floor(cleaned.info.width / 2)) * 4;
+  assert.equal(cleaned.data[mid + 3], 255, "the design itself stays");
+  const store = await browser.newPage();
+  await store.goto(`${BASE}/ar/product/${made.rows[0].slug}`);
+  await store.getByRole("heading", { name: `${type.name_ar} Baghdad Nights` }).first().waitFor();
+  await store.close();
+});
+
 await flow("menus: the admin hides TPAC Club from the menus, then brings it back", async (page) => {
   await becomeAdmin(page, "menus");
   const toggle = async (show) => {

@@ -57,6 +57,7 @@ export default async function AdminProducts({ params, searchParams }: { params: 
           <Link href={`/${locale}/admin/products/import`} className="btn btn-outline btn-sm"><Upload className="size-4" /> {t("استيراد", "Import")}</Link>
           <Link href={sp.collection === "couples" ? `/${locale}/admin/products` : `/${locale}/admin/products?collection=couples`} className={sp.collection === "couples" ? "btn btn-primary btn-sm" : "btn btn-outline btn-sm"}><Heart className="size-4" /> {t("للمرتبطين", "Couples")}</Link>
           <Link href={`/${locale}/admin/products/batch`} className="btn btn-outline btn-sm"><Plus className="size-4" /> {t("عدة منتجات", "Several at once")}</Link>
+          <Link href={`/${locale}/admin/products/batch?mode=files`} className="btn btn-outline btn-sm"><Plus className="size-4" /> {t("رفع تصاميم جماعي", "Bulk design upload")}</Link>
           <Link href={`/${locale}/admin/products/new`} className="btn btn-brand btn-sm"><Plus className="size-4" /> {t("منتج جديد", "New product")}</Link>
         </>}
       />
