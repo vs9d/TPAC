@@ -11,8 +11,8 @@ export interface UrgentSettings {
   quiet_night: boolean;
 }
 
-export const EVERY_CHOICES = [5, 10, 15, 30, 60] as const;
-export const DEFAULT_URGENT: UrgentSettings = { enabled: true, every_minutes: 15, quiet_night: true };
+export const EVERY_CHOICES = [5, 10, 15, 30, 60, 120, 240] as const;
+export const DEFAULT_URGENT: UrgentSettings = { enabled: true, every_minutes: 240, quiet_night: true };
 
 export const normalizeUrgent = (v: Partial<UrgentSettings> | null | undefined): UrgentSettings => ({
   enabled: v?.enabled ?? DEFAULT_URGENT.enabled,

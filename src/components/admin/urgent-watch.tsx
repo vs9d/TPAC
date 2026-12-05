@@ -8,8 +8,9 @@ import { ageText, type UrgentOrder, type UrgentSettings } from "@/lib/urgent";
 import { cn } from "@/lib/format";
 
 const K = { seen: "tpac:urgent-seen", last: "tpac:urgent-last", snooze: "tpac:urgent-snooze", mute: "tpac:urgent-mute" };
-// every 2 minutes, and only while the tab is open in front (each check is a server request)
-const POLL_MS = 120_000;
+// every 10 minutes, and only while the tab is open in front (each check is a server request);
+// a new express order already reaches the phones at once when it is placed
+const POLL_MS = 600_000;
 
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
@@ -115,7 +116,7 @@ export function UrgentWatch({ initial }: { initial: number }) {
   if (count === 0) return null;
   const paused = snoozed > Date.now();
   const nf = new Intl.NumberFormat(ar ? "ar-IQ" : "en-US");
-  const every = settings?.every_minutes ?? 15;
+  const every = settings?.every_minutes ?? 240;
 
   return (
     <div className="no-print fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] end-4 z-30 flex flex-col items-end gap-3 lg:bottom-6 lg:end-6" data-urgent-watch>
@@ -153,7 +154,9 @@ export function UrgentWatch({ initial }: { initial: number }) {
                   ? t("التذكير مطفّي من الإعدادات", "Reminders are off in settings")
                   : paused
                     ? t(`التذكير موقّف لحد ${new Date(snoozed).toLocaleTimeString(ar ? "ar-IQ" : "en-GB", { hour: "2-digit", minute: "2-digit" })}`, `Paused until ${new Date(snoozed).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`)
-                    : t(`يذكّرك كل ${nf.format(every)} دقيقة لحد ما تطلع للتوصيل`, `Reminds you every ${every} min until they ship`)}
+                    : (every >= 60
+                      ? t(`يذكّرك كل ${every === 60 ? "ساعة" : every === 120 ? "ساعتين" : `${nf.format(every / 60)} ساعات`} لحد ما تطلع للتوصيل`, `Reminds you every ${every / 60} h until they ship`)
+                      : t(`يذكّرك كل ${nf.format(every)} دقيقة لحد ما تطلع للتوصيل`, `Reminds you every ${every} min until they ship`))}
               </p>
               <div className="grid grid-cols-[1fr_auto_auto] gap-2">
                 <Link href={`/${locale}/admin/orders?urgent=1`} onClick={() => setOpen(false)} className="btn btn-primary h-11 text-sm">{t("كل المستعجلة", "All express")}</Link>

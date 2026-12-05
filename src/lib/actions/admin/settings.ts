@@ -52,7 +52,7 @@ function build(key: Key, f: FormData): Record<string, unknown> | string {
     }
     case "urgent": {
       const every = Number(f.get("every_minutes"));
-      return { enabled: bool(f.get("enabled")), every_minutes: (EVERY_CHOICES as readonly number[]).includes(every) ? every : 15, quiet_night: bool(f.get("quiet_night")) };
+      return { enabled: bool(f.get("enabled")), every_minutes: (EVERY_CHOICES as readonly number[]).includes(every) ? every : 240, quiet_night: bool(f.get("quiet_night")) };
     }
     case "notifications": {
       const wa = s("admin_whatsapp") ? normalizeIraqiPhone(s("admin_whatsapp")) : "";

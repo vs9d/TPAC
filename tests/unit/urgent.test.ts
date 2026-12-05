@@ -4,7 +4,7 @@ import { normalizeUrgent, isQuietHour, ageText, DEFAULT_URGENT, OPEN_STATUSES } 
 describe("express-order reminders", () => {
   it("falls back to safe settings", () => {
     expect(normalizeUrgent(undefined)).toEqual(DEFAULT_URGENT);
-    expect(normalizeUrgent({ every_minutes: 7 }).every_minutes).toBe(15);
+    expect(normalizeUrgent({ every_minutes: 7 }).every_minutes).toBe(240);
     expect(normalizeUrgent({ enabled: false, every_minutes: 5, quiet_night: false })).toEqual({ enabled: false, every_minutes: 5, quiet_night: false });
   });
   it("is quiet from midnight to 8am Baghdad time only when asked", () => {

@@ -116,7 +116,7 @@ export default async function AdminSettings({ params }: { params: Promise<{ loca
             <input type="hidden" name="key" value="urgent" />
             <div className="sm:col-span-2"><Checkbox name="enabled" label={t("ذكّرني بطلبات التوصيل السريع لحد ما تطلع للتوصيل", "Remind me about express orders until they ship")} defaultChecked={urgent.enabled} /></div>
             <Select name="every_minutes" label={t("كل شكد يذكّرني", "Remind every")} defaultValue={String(urgent.every_minutes)}
-              options={EVERY_CHOICES.map((m) => ({ value: String(m), label: m === 60 ? t("ساعة", "1 hour") : t(`${m} دقايق`, `${m} minutes`) }))} />
+              options={EVERY_CHOICES.map((m) => ({ value: String(m), label: m === 60 ? t("ساعة", "1 hour") : m === 120 ? t("ساعتين", "2 hours") : m > 120 ? t(`${m / 60} ساعات`, `${m / 60} hours`) : t(`${m} دقايق`, `${m} minutes`) }))} />
             <div className="self-end"><Checkbox name="quiet_night" label={t("لا ترسل للموبايل بالليل (١٢ – ٨ الصبح)", "No phone reminders at night (12–8am)")} defaultChecked={urgent.quiet_night} /></div>
             <p className="text-xs text-mute sm:col-span-2">{t("الطلب السريع يطلع بقائمة «الطلبات المستعجلة» وبزر أحمر بكل صفحات الإدارة. وكل فترة يوصلك تنبيه بصوت، وإشعار على الموبايل (إذا مفعّل إشعارات الموبايل)، لحد ما تحوّل الطلب «تم الشحن». كل طلب سريع جديد ينبّهك فوراً.", "Express orders get their own list and a red button on every admin page. A reminder with sound, plus a phone notification (if enabled), repeats until the order is marked shipped. A new express order alerts at once.")}</p>
             <Submit className="w-fit">{t("حفظ", "Save")}</Submit>
