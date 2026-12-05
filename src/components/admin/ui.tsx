@@ -43,7 +43,7 @@ export function Empty({ children }: { children: React.ReactNode }) {
 
 export function Pill({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "neutral" | "good" | "warn" | "bad" | "dark" }) {
   const map = { neutral: "bg-bone text-ink", good: "bg-pine/15 text-pine", warn: "bg-amber/25 text-amber-deep", bad: "bg-danger/10 text-danger", dark: "bg-ink text-paper" };
-  return <span className={cn("inline-block whitespace-nowrap px-2 py-0.5 text-[11px] font-semibold", map[tone])}>{children}</span>;
+  return <span className={cn("inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold", map[tone])}>{children}</span>;
 }
 
 export function Pagination({ page, pageSize, total, href }: { page: number; pageSize: number; total: number; href: (p: number) => string }) {

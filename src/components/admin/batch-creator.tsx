@@ -203,7 +203,7 @@ export function BatchCreator({ type, categories, collections, sizes, colors }: {
         </div>
       )}
 
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:start-[250px]">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:start-[var(--admin-side,276px)]">
         <div className="mx-auto flex max-w-5xl items-center gap-3">
           <p className="min-w-0 flex-1 truncate text-sm text-mute" aria-live="polite">{running ? progress : L(`${pending.length} منتج جاهز للنشر`, `${pending.length} product(s) ready`)}</p>
           {!running && pending.length > 0 && <button type="button" onClick={() => setItems((l) => [...l, newItem()])} className="btn btn-outline btn-sm hidden sm:inline-flex"><CopyPlus className="size-4" /> {L("منتج آخر", "Another")}</button>}
