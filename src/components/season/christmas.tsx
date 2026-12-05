@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import { seasonGreeting, type SeasonSettings } from "@/lib/season";
+import { useInstallOffer, InstallOfferLine } from "@/components/pwa/install";
 
 /*
  * "كريسمس بغدادي" — the store's Christmas look with an Iraqi soul:
@@ -169,10 +170,19 @@ export function BaghdadSkyline({ className }: { className?: string }) {
 export function FestiveBar() {
   const c = useSeason();
   const { locale } = useI18n();
+  const offer = useInstallOffer();
   const [greet, setGreet] = useState("");
   useEffect(() => setGreet(seasonGreeting(new Date(), locale === "ar")), [locale]);
-  if (!c) return null;
   const ar = locale === "ar";
+  // while the app can be installed on this phone, the top bar offers it (festive in season, dark otherwise)
+  if (offer.show) {
+    return (
+      <div className={c ? "season-bar relative overflow-hidden text-white" : "relative bg-night text-white"} data-season={c ? "christmas" : undefined} data-install-bar>
+        <InstallOfferLine ar={ar} onOpen={offer.open} onClose={offer.close} />
+      </div>
+    );
+  }
+  if (!c) return null;
   const text = ar ? c.s.banner_ar : c.s.banner_en;
   const href = c.s.link ? (c.s.link.startsWith("/") ? `/${locale}${c.s.link}` : c.s.link) : null;
   return (

@@ -1,6 +1,5 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
 import { Download, MoreVertical, Share, SquarePlus, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { cn } from "@/lib/format";
@@ -71,24 +70,13 @@ const rememberDismiss = () => {
   try { localStorage.setItem(DISMISS_KEY, String(Date.now())); } catch { /* private mode */ }
 };
 
-/** Banner (mobile, after a few seconds on browsing pages) + the install sheet; mounted once in the store layout. */
+/** The install sheet (and the browser's own install dialog); opened from the top bar, the menu or the footer. Mounted once in the store layout. */
 export function InstallPrompt() {
   const enabled = useInstallEnabled();
   const { locale } = useI18n();
   const ar = locale === "ar";
-  const path = usePathname();
   const { mode } = useInstall();
-  const [banner, setBanner] = useState(false);
   const [sheet, setSheet] = useState(false);
-
-  // a browsing page (not checkout, the studio, account or a product page with its buy bar)
-  const browsing = /^\/(ar|en)(\/(shop|collections|community|creators|creator\/[^/]+|couples|reviews|portfolio|size-finder))?\/?$/.test(path);
-
-  useEffect(() => {
-    if (!enabled || !mode || !browsing || dismissedRecently() || window.innerWidth >= 768) return;
-    const t = window.setTimeout(() => setBanner(true), 6000);
-    return () => window.clearTimeout(t);
-  }, [enabled, mode, browsing]);
 
   const install = useCallback(async () => {
     const e = window.__tpacInstall;
@@ -96,7 +84,7 @@ export function InstallPrompt() {
       await e.prompt();
       const choice = await e.userChoice.catch(() => null);
       window.__tpacInstall = null;
-      setBanner(false);
+      window.dispatchEvent(new Event("tpac:installable"));
       if (choice?.outcome === "dismissed") rememberDismiss();
       return;
     }
@@ -116,30 +104,9 @@ export function InstallPrompt() {
     return () => window.removeEventListener("keydown", onKey);
   }, [sheet]);
 
-  const dismiss = () => {
-    setBanner(false);
-    rememberDismiss();
-  };
-
   if (!enabled) return null;
   return (
     <>
-      {banner && mode && (
-        <div role="region" aria-label={ar ? "تطبيق TPAC" : "TPAC app"} className="fixed inset-x-3 bottom-3 z-40 flex items-center gap-3 rounded-2xl border border-line bg-paper p-3 shadow-[0_18px_40px_-12px_rgba(0,0,0,.35)] md:hidden" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/icon-96.png" alt="" width={44} height={44} className="size-11 shrink-0 rounded-xl" />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold">{ar ? "نزّل تطبيق TPAC" : "Get the TPAC app"}</p>
-            <p className="truncate text-xs text-mute">{ar ? "أسرع، وتوصلك إشعارات طلبك" : "Faster, with order updates"}</p>
-          </div>
-          <button type="button" onClick={() => void install()} className="btn btn-brand h-11 shrink-0 px-4 text-sm">
-            <Download className="size-4" aria-hidden /> {ar ? "نزّله" : "Install"}
-          </button>
-          <button type="button" onClick={dismiss} className="grid size-11 shrink-0 place-items-center rounded-full text-mute" aria-label={ar ? "مو هسه" : "Not now"}>
-            <X className="size-5" />
-          </button>
-        </div>
-      )}
       {sheet && mode && <InstallSheet mode={mode} ar={ar} onClose={() => setSheet(false)} />}
     </>
   );
@@ -201,5 +168,41 @@ export function InstallAppLink({ className, children }: { className?: string; ch
     <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_EVENT))} className={cn("text-start", className)}>
       {children ?? (locale === "ar" ? "نزّل تطبيق TPAC" : "Get the TPAC app")}
     </button>
+  );
+}
+
+/**
+ * "Get the TPAC app" in the bar at the top of the store (it replaces the seasonal line while the app can be
+ * installed on this phone). Can be closed for two weeks.
+ */
+export function useInstallOffer() {
+  const enabled = useInstallEnabled();
+  const { mode } = useInstall();
+  const [closed, setClosed] = useState(true);
+  useEffect(() => setClosed(dismissedRecently()), []);
+  return {
+    show: enabled && !!mode && !closed,
+    open: () => window.dispatchEvent(new Event(OPEN_EVENT)),
+    close: () => { rememberDismiss(); setClosed(true); },
+  };
+}
+
+/** The offer's line, for a dark bar: icon, two short lines, a gold "Install" button and a close button. */
+export function InstallOfferLine({ ar, onOpen, onClose }: { ar: boolean; onOpen: () => void; onClose: () => void }) {
+  return (
+    <div role="region" aria-label={ar ? "تطبيق TPAC" : "TPAC app"} className="container-x relative flex min-h-12 items-center justify-center gap-2.5 py-1.5 pe-10 ps-2 md:pe-14">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/icon-96.png" alt="" width={30} height={30} className="size-[30px] shrink-0 rounded-lg ring-1 ring-white/30" />
+      <p className="min-w-0 text-start leading-tight">
+        <span className="block text-[0.82rem] font-bold">{ar ? "نزّل تطبيق TPAC" : "Get the TPAC app"}</span>
+        <span className="block truncate text-[0.7rem] text-white/75">{ar ? "أسرع، مجاني، وتوصلك إشعارات طلبك" : "Faster, free, with order updates"}</span>
+      </p>
+      <button type="button" onClick={onOpen} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-[#e8b84a] px-3.5 text-[0.78rem] font-bold text-[#3a0a10] transition-transform active:scale-95">
+        <Download className="size-3.5" aria-hidden /> {ar ? "نزّله" : "Install"}
+      </button>
+      <button type="button" onClick={onClose} aria-label={ar ? "مو هسه" : "Not now"} className="absolute end-1 grid size-9 place-items-center rounded-full text-white/80 hover:bg-white/15 md:end-4">
+        <X className="size-4" />
+      </button>
+    </div>
   );
 }

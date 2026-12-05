@@ -2494,6 +2494,7 @@ await flow("menus: the admin hides TPAC Club from the menus, then brings it back
 });
 
 await flow("Christmas Mode: visitors switch it on (snow, lights, hat, ornaments) and off, for this visit only; the admin turns the season off and on", async (page) => {
+  await db.query("delete from website_settings where key = 'app'"); // the app offer would take the bar's place
   const phone = await browser.newContext({ ...devices["iPhone 13"], serviceWorkers: "block" });
   const p = await phone.newPage();
   await p.goto(`${BASE}/ar`);
@@ -2615,14 +2616,23 @@ await flow("app (PWA): manifest, service worker, offline page, install on iPhone
   await sheet.getByText("إضافة إلى الشاشة الرئيسية").waitFor();
   await ip.screenshot({ path: `${SHOTS}/pwa-ios-install.png` });
   await sheet.getByRole("button", { name: "تمام" }).click();
-  // the banner after a few seconds on a browsing page, dismissable for two weeks
+  // the offer sits in the bar at the top (in place of the seasonal line), not in a popup at the bottom
   await ip.goto(`${BASE}/ar/shop`);
   const banner = ip.getByRole("region", { name: "تطبيق TPAC" });
   await banner.waitFor({ timeout: 12000 });
+  assert.ok(await banner.evaluate((el) => !!el.closest("[data-install-bar]") && el.getBoundingClientRect().top < 120), "at the top of the page");
+  assert.match(await banner.innerText(), /نزّل تطبيق TPAC[\s\S]*إشعارات طلبك/);
+  assert.equal(await ip.getByText("هدية الأعياد").count(), 0, "replaces the holiday line");
+  await ip.screenshot({ path: `${SHOTS}/pwa-top-bar.png` });
+  await banner.getByRole("button", { name: "نزّله" }).click();
+  await sheet.getByText("إضافة إلى الشاشة الرئيسية").waitFor();
+  await sheet.getByRole("button", { name: "تمام" }).click();
+  // closed for two weeks: the bar goes back to its usual line
   await banner.getByRole("button", { name: "مو هسه" }).click();
   await ip.reload();
-  await ip.waitForTimeout(7000);
-  assert.equal(await banner.count(), 0, "dismissed banner stays hidden");
+  await ip.locator("header").first().waitFor();
+  await ip.waitForTimeout(1500);
+  assert.equal(await banner.count(), 0, "dismissed offer stays hidden");
   // opened from the home screen (installed): no install offers anywhere
   const installed = await browser.newContext({ ...devices["iPhone 13"], serviceWorkers: "block" });
   await installed.addInitScript(() => Object.defineProperty(navigator, "standalone", { get: () => true }));
