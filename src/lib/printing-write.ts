@@ -1,4 +1,5 @@
 import "server-only";
+import { withoutOrderedImages } from "@/lib/data/ordered-images";
 import { z } from "zod";
 import type { createClient } from "@/lib/supabase/server";
 import { dbError, type ActionState } from "@/lib/actions/admin/common";
@@ -69,7 +70,9 @@ export async function writeProductPrinting(supabase: SB, productId: string, type
     const oldPaths = (oldGen ?? []).map((g) => g.storage_path as string | null).filter((p): p is string => !!p && !valid.some((v) => v.storage_path === p));
     orphanArt.push(...oldPaths);
   }
-  if (orphanArt.length) await supabase.storage.from("product-images").remove(orphanArt);
+  // photos an order points to are kept, so the order still shows what was bought
+  const removable = images ? await withoutOrderedImages(supabase as never, orphanArt) : orphanArt;
+  if (removable.length) await supabase.storage.from("product-images").remove(removable);
   return { ok: true };
 }
 

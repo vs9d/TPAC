@@ -2323,6 +2323,7 @@ await flow("express orders: own list, red button and reminders until shipped; se
     await panel.getByText(a.order_number).waitFor();
     const watch = page.locator("[data-urgent-watch]");
     // an express order this browser hasn't seen yet alerts by itself (the settings page above already did once)
+    await page.waitForFunction((id) => (localStorage.getItem("tpac:urgent-seen") ?? "").includes(id), a.id); // this page's own check is done
     await page.evaluate(() => localStorage.removeItem("tpac:urgent-seen"));
     await page.reload();
     await watch.getByRole("dialog", { name: "الطلبات المستعجلة" }).getByText(a.order_number).waitFor();
@@ -2355,6 +2356,20 @@ await flow("express orders: own list, red button and reminders until shipped; se
     await db.query("update orders set delivery_method = $2 where id = $1", [b.id, b.delivery_method]);
     if (done) await db.query("update orders set delivery_method = $2 where id = $1", [done.id, done.delivery_method]);
     await db.query("delete from website_settings where key = 'urgent'");
+  }
+});
+
+await flow("order photos: a line whose photo was removed shows the product's current photo", async (page) => {
+  const it = await one("select i.id, i.order_id, i.image_url, i.product_id from order_items i where i.product_id is not null and exists (select 1 from product_images p where p.product_id = i.product_id) order by i.id limit 1");
+  try {
+    await db.query("update order_items set image_url = $2 where id = $1", [it.id, "http://localhost:54321/storage/v1/object/public/product-images/products/gone/gone.webp"]);
+    await becomeAdmin(page, "photos");
+    await page.goto(`${BASE}/ar/admin/orders/${it.order_id}`);
+    const img = page.locator("table img").first();
+    await page.waitForFunction(() => { const i = document.querySelector("table img"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 15000 });
+    assert.ok(!(await img.getAttribute("src")).includes("/gone/"), "fell back to the product photo");
+  } finally {
+    await db.query("update order_items set image_url = $2 where id = $1", [it.id, it.image_url]);
   }
 });
 

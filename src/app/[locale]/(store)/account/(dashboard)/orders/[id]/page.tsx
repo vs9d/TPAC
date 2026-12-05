@@ -1,4 +1,6 @@
 import Image from "next/image";
+import { currentItemImages } from "@/lib/data/ordered-images";
+import { FallbackImage } from "@/components/ui/fallback-image";
 import { notFound } from "next/navigation";
 import { isLocale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
@@ -30,7 +32,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ locale
     supabase.from("order_status_history").select("*").eq("order_id", id).order("created_at").returns<StatusHistory[]>(),
   ]);
   const privatePaths = (items ?? []).filter((i) => i.custom_design_id && i.image_url && !i.image_url.startsWith("/")).map((i) => i.image_url!);
-  const urls = await signedUrls(privatePaths);
+  const [urls, current] = await Promise.all([signedUrls(privatePaths), currentItemImages(supabase as never, items ?? [])]);
   return (
     <div className="space-y-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -52,7 +54,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ locale
               const img = it.image_url ? (it.image_url.startsWith("/") || it.image_url.startsWith("http") ? it.image_url : urls[it.image_url]) : null;
               return (
                 <li key={it.id} className="flex gap-4 py-4">
-                  <div className="relative h-24 w-20 shrink-0 bg-bone">{img && <Image src={img} alt="" fill sizes="80px" className="object-cover" unoptimized={img.includes("token=")} />}</div>
+                  <div className="relative h-24 w-20 shrink-0 bg-bone"><FallbackImage srcs={[img, current[it.id]]} sizes="80px" className="object-cover" /></div>
                   <div className="flex-1 text-sm">
                     <p className="font-semibold">{locale === "ar" ? it.name_ar : it.name_en}</p>
                     <p className="text-xs text-mute">{[it.size_code, locale === "ar" ? it.color_name_ar : it.color_name_en].filter(Boolean).join(" · ")} × {it.quantity}</p>

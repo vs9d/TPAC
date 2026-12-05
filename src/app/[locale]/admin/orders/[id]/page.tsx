@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Printer, MessageCircle, Download, Zap } from "lucide-react";
 import { OPEN_STATUSES, ageText } from "@/lib/urgent";
+import { currentItemImages } from "@/lib/data/ordered-images";
+import { FallbackImage } from "@/components/ui/fallback-image";
 import { isLocale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
 import { adminT } from "@/lib/admin-i18n";
@@ -68,6 +70,7 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
   const artMap = new Map(artwork.map((a) => [a.id, a]));
   // one card per saved design (its sizes are separate rows sharing a batch)
   const designGroups = groupDesigns(designs as unknown as DesignRow[]);
+  const current = await currentItemImages(supabase as never, (items ?? []) as OrderItem[]);
   const urls = await signedUrls([
     ...designs.flatMap((d) => previewPaths(d as unknown as DesignRow).map((p) => p.path)),
     ...artwork.map((a) => a.storage_path),
@@ -110,7 +113,7 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
                   const img = it.image_url ? (it.image_url.startsWith("/") || it.image_url.startsWith("http") ? it.image_url : urls[it.image_url]) : null;
                   return (
                     <tr key={it.id}>
-                      <td className="w-16"><div className="relative h-16 w-14 bg-bone">{img && <Image src={img} alt="" fill sizes="56px" className="object-cover" unoptimized={img.includes("token=")} />}</div></td>
+                      <td className="w-16"><div className="relative h-16 w-14 overflow-hidden rounded-lg bg-bone"><FallbackImage srcs={[img, current[it.id]]} sizes="56px" className="object-cover" /></div></td>
                       <td>
                         <p className="font-semibold">{locale === "ar" ? it.name_ar : it.name_en}</p>
                         <p className="text-xs text-mute">{[it.sku, it.size_code, locale === "ar" ? it.color_name_ar : it.color_name_en].filter(Boolean).join(" · ")}</p>

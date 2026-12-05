@@ -1,4 +1,5 @@
 "use server";
+import { withoutOrderedImages } from "@/lib/data/ordered-images";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -186,7 +187,7 @@ async function deleteProductCore(supabase: SB, id: string) {
   const { data: images } = await supabase.from("product_images").select("storage_path").eq("product_id", id);
   const { error } = await supabase.from("products").delete().eq("id", id);
   if (!error) {
-    const paths = (images ?? []).map((i) => i.storage_path).filter(Boolean) as string[];
+    const paths = await withoutOrderedImages(supabase as never, (images ?? []).map((i) => i.storage_path).filter(Boolean) as string[]);
     if (paths.length) await supabase.storage.from("product-images").remove(paths);
     await logActivity("product.deleted", "product", id);
   }
@@ -485,7 +486,8 @@ export async function deleteProductImage(_prev: ActionState, form: FormData): Pr
   const { data } = await supabase.from("product_images").select("storage_path").eq("id", id).single();
   const { error } = await supabase.from("product_images").delete().eq("id", id);
   if (error) return dbError(error);
-  if (data?.storage_path) await supabase.storage.from("product-images").remove([data.storage_path]);
+  const gone = data?.storage_path ? await withoutOrderedImages(supabase as never, [data.storage_path]) : [];
+  if (gone.length) await supabase.storage.from("product-images").remove(gone);
   revalidateCatalog();
   return { ok: true };
 }
