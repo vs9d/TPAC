@@ -8,7 +8,8 @@ import { ageText, type UrgentOrder, type UrgentSettings } from "@/lib/urgent";
 import { cn } from "@/lib/format";
 
 const K = { seen: "tpac:urgent-seen", last: "tpac:urgent-last", snooze: "tpac:urgent-snooze", mute: "tpac:urgent-mute" };
-const POLL_MS = 60_000;
+// every 2 minutes, and only while the tab is open in front (each check is a server request)
+const POLL_MS = 120_000;
 
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
@@ -98,7 +99,7 @@ export function UrgentWatch({ initial }: { initial: number }) {
 
   useEffect(() => {
     void check();
-    const id = setInterval(() => { void check(); tick((n) => n + 1); }, POLL_MS);
+    const id = setInterval(() => { if (!document.hidden) void check(); tick((n) => n + 1); }, POLL_MS);
     const onVis = () => { if (!document.hidden) void check(); };
     document.addEventListener("visibilitychange", onVis);
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", onVis); };
