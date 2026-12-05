@@ -94,7 +94,11 @@ export function CheckoutForm({ zones, addresses, prefill, signedIn, onlinePaymen
         whatsapp_opt_in: f.whatsapp_opt_in,
         locale,
       });
-      if (res.ok) {
+      if (res.ok && res.redirect_url) {
+        // online payment: the bag is kept until Wayl confirms the payment (cleared on the order page)
+        window.location.assign(res.redirect_url);
+        await new Promise(() => undefined); // keep the button busy while the browser leaves
+      } else if (res.ok) {
         clear();
         router.replace(`/${locale}/checkout/success?order=${res.order_number}`);
       } else {
@@ -230,7 +234,10 @@ export function CheckoutForm({ zones, addresses, prefill, signedIn, onlinePaymen
             {onlinePayment && (
               <label className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border p-4", f.payment_method === "online" ? "border-ink" : "border-line")}>
                 <input type="radio" name="payment_method" className="mt-1 size-4 accent-ink" checked={f.payment_method === "online"} onChange={() => set("payment_method", "online")} />
-                <span className="text-sm font-semibold">{dict.checkout.online}</span>
+                <span>
+                  <span className="block text-sm font-semibold">{dict.checkout.online}</span>
+                  <span className="text-xs text-mute">{locale === "ar" ? "ادفع الآن ببطاقتك أو محفظتك الإلكترونية عبر صفحة دفع Wayl الآمنة." : "Pay now with your card or e-wallet on Wayl's secure checkout."}</span>
+                </span>
               </label>
             )}
           </div>

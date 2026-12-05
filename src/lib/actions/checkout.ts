@@ -6,12 +6,12 @@ import { createClient } from "@/lib/supabase/server";
 import { getSession } from "@/lib/auth";
 import { checkoutSchema, fieldErrors } from "@/lib/validation";
 import { rateLimit } from "@/lib/rate-limit";
-import { onlinePaymentAvailable } from "@/lib/payments";
+import { onlinePaymentAvailable, startOnlinePayment, recordOnlinePayment } from "@/lib/payments";
 import { notifyOrder } from "@/lib/notifications";
 import { isSupabaseConfigured } from "@/lib/env";
 
 export type CheckoutResult =
-  | { ok: true; order_number: string; order_id: string }
+  | { ok: true; order_number: string; order_id: string; redirect_url?: string }
   | { ok: false; error: string; fields?: Record<string, string>; details?: unknown };
 
 export async function placeOrder(input: unknown): Promise<CheckoutResult> {
@@ -54,7 +54,8 @@ export async function placeOrder(input: unknown): Promise<CheckoutResult> {
     if (code === "generic") console.error("place_order failed", error);
     return { ok: false, error: code, details: code === "cart_invalid" ? msg.replace(/^cart_invalid:\s*/, "") : undefined };
   }
-  const order = result as { order_id: string; order_number: string };
+  const order = result as { order_id: string; order_number: string; total: number; subtotal: number; discount_total: number; delivery_fee: number };
+  const online = data.payment_method === "online";
   // consent is recorded on the order before any notification is queued
   if (data.whatsapp_opt_in) await createAdminClient().from("orders").update({ whatsapp_opt_in: true }).eq("id", order.order_id);
 
@@ -72,8 +73,8 @@ export async function placeOrder(input: unknown): Promise<CheckoutResult> {
       is_default: (count ?? 0) === 0,
     });
   }
-  if (session) {
-    // the account cart has been converted into an order
+  if (session && !online) {
+    // the account cart has been converted into an order (an online order keeps it until paid)
     const supabase = await createClient();
     const { data: cart } = await supabase.from("carts").select("id").eq("user_id", session.userId).maybeSingle();
     if (cart) await supabase.from("cart_items").delete().eq("cart_id", cart.id);
@@ -82,6 +83,23 @@ export async function placeOrder(input: unknown): Promise<CheckoutResult> {
   // a creator's tracked link brought this visitor (within 30 days): credit the order to it
   const ref = (await cookies()).get("tpac_ref")?.value;
   if (ref && /^[0-9a-f-]{36}$/.test(ref)) await createAdminClient().from("order_attributions").insert({ order_id: order.order_id, link_id: ref }).then(() => undefined, () => undefined);
+
+  if (online) {
+    // the "new order" messages go out once Wayl confirms the payment (recordOnlinePayment)
+    try {
+      const redirect_url = await startOnlinePayment({
+        id: order.order_id, order_number: order.order_number, total: order.total, subtotal: order.subtotal,
+        delivery_fee: order.delivery_fee, discount_total: order.discount_total, locale: data.locale,
+        payment_method: "online", payment_status: "pending", payment_reference: null, status: "received",
+      });
+      return { ok: true, order_number: order.order_number, order_id: order.order_id, redirect_url };
+    } catch (e) {
+      console.error("wayl: could not start payment for", order.order_number, e);
+      // release the stock straight away; the customer can choose cash on delivery instead
+      await recordOnlinePayment(order.order_id, "failed", null, "Could not start online payment").catch((err) => console.error(err));
+      return { ok: false, error: "payment_unavailable" };
+    }
+  }
 
   after(() => notifyOrder(order.order_id, "created"));
   return { ok: true, order_number: order.order_number, order_id: order.order_id };

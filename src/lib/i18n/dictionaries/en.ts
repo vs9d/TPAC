@@ -261,6 +261,7 @@ const en: Dict = {
       rate_limited: "Too many attempts. Please wait a moment and try again.",
       generic: "We couldn't place your order. Please try again.",
       empty_cart: "Your bag is empty.",
+      payment_unavailable: "Online payment couldn't be started right now. Try again or choose cash on delivery.",
     },
   },
   auth: {
