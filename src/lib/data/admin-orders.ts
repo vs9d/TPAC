@@ -2,13 +2,16 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeIraqiPhone } from "@/lib/phone";
 import { isOrderStatus } from "@/lib/order-status";
+import { OPEN_STATUSES } from "@/lib/urgent";
 
-export interface OrderFilters { q?: string; status?: string; from?: string; to?: string; page?: number; pageSize?: number }
+export interface OrderFilters { q?: string; urgent?: boolean; status?: string; from?: string; to?: string; page?: number; pageSize?: number }
 
 /** Shared by the orders table and the CSV export (RLS: staff only). */
-export async function queryOrders(f: OrderFilters, columns = "id, order_number, customer_name, phone, governorate, total, status, payment_status, has_custom_items, created_at") {
+export async function queryOrders(f: OrderFilters, columns = "id, order_number, customer_name, phone, governorate, total, status, payment_status, has_custom_items, delivery_method, created_at") {
   const supabase = await createClient();
-  let q = supabase.from("orders").select(columns, { count: "exact" }).order("created_at", { ascending: false });
+  // express orders still being worked on: the one waiting longest first
+  let q = supabase.from("orders").select(columns, { count: "exact" }).order("created_at", { ascending: !!f.urgent });
+  if (f.urgent) q = q.eq("delivery_method", "express").in("status", OPEN_STATUSES as unknown as string[]);
   if (f.status && isOrderStatus(f.status)) q = q.eq("status", f.status);
   if (f.from && /^\d{4}-\d{2}-\d{2}$/.test(f.from)) q = q.gte("created_at", `${f.from}T00:00:00+03:00`);
   if (f.to && /^\d{4}-\d{2}-\d{2}$/.test(f.to)) q = q.lte("created_at", `${f.to}T23:59:59+03:00`);

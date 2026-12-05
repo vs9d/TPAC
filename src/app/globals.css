@@ -332,3 +332,6 @@
 @media (prefers-reduced-motion: reduce) {
   .season-bulb, .season-twinkle, .season-swing { animation: none; }
 }
+
+/* admin: the express-orders button shakes when it reminds */
+@keyframes urgent-shake { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-6deg) scale(1.05); } 40% { transform: rotate(6deg) scale(1.05); } 60% { transform: rotate(-4deg); } 80% { transform: rotate(4deg); } }

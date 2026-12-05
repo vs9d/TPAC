@@ -12,6 +12,7 @@ import { onlinePaymentAvailable } from "@/lib/payments";
 import { DEFAULT_PAGES, PAGE_SLUGS } from "@/lib/content/pages";
 import { formatIraqiPhone } from "@/lib/phone";
 import type { DeliveryZone } from "@/lib/types";
+import { normalizeUrgent, EVERY_CHOICES } from "@/lib/urgent";
 
 export default async function AdminSettings({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -20,6 +21,7 @@ export default async function AdminSettings({ params }: { params: Promise<{ loca
   if (session?.profile?.role !== "admin") redirect(`/${locale}/admin`);
   const t = adminT(locale);
   const s = await getSettings();
+  const urgent = normalizeUrgent(s.urgent);
   const supabase = await createClient();
   const [{ data: zones }, { data: pagesRow }] = await Promise.all([
     supabase.from("delivery_zones").select("*").order("sort_order"),
@@ -106,6 +108,17 @@ export default async function AdminSettings({ params }: { params: Promise<{ loca
             <input type="hidden" name="key" value="app" />
             <Checkbox name="show_install" label={t("إظهار زر «نزّل تطبيق TPAC» للزبائن", "Show the “Get the TPAC app” button to customers")} defaultChecked={s.app.show_install} />
             <p className="text-xs text-mute">{t("لمن يكون شغّال: يطلع شريط صغير بالموبايل، وزر بالقائمة والفوتر، وزبائن الآيفون ينطلب منهم تنزيل التطبيق حتى توصلهم الإشعارات. لمن يكون مطفّي: كلها تختفي، والموقع يبقى يشتغل عادي، واللي منزّل التطبيق يبقى عنده.", "On: a small banner on phones, a button in the menu and footer, and iPhone customers are asked to install the app for notifications. Off: all hidden; the site works as usual and existing installs keep working.")}</p>
+            <Submit className="w-fit">{t("حفظ", "Save")}</Submit>
+          </AdminForm>
+        </Card>
+        <Card title={t("الطلبات المستعجلة ⚡", "Express orders ⚡")} className="xl:col-span-2">
+          <AdminForm action={saveSettings} className="grid gap-3 sm:grid-cols-2">
+            <input type="hidden" name="key" value="urgent" />
+            <div className="sm:col-span-2"><Checkbox name="enabled" label={t("ذكّرني بطلبات التوصيل السريع لحد ما تطلع للتوصيل", "Remind me about express orders until they ship")} defaultChecked={urgent.enabled} /></div>
+            <Select name="every_minutes" label={t("كل شكد يذكّرني", "Remind every")} defaultValue={String(urgent.every_minutes)}
+              options={EVERY_CHOICES.map((m) => ({ value: String(m), label: m === 60 ? t("ساعة", "1 hour") : t(`${m} دقايق`, `${m} minutes`) }))} />
+            <div className="self-end"><Checkbox name="quiet_night" label={t("لا ترسل للموبايل بالليل (١٢ – ٨ الصبح)", "No phone reminders at night (12–8am)")} defaultChecked={urgent.quiet_night} /></div>
+            <p className="text-xs text-mute sm:col-span-2">{t("الطلب السريع يطلع بقائمة «الطلبات المستعجلة» وبزر أحمر بكل صفحات الإدارة. وكل فترة يوصلك تنبيه بصوت، وإشعار على الموبايل (إذا مفعّل إشعارات الموبايل)، لحد ما تحوّل الطلب «تم الشحن». كل طلب سريع جديد ينبّهك فوراً.", "Express orders get their own list and a red button on every admin page. A reminder with sound, plus a phone notification (if enabled), repeats until the order is marked shipped. A new express order alerts at once.")}</p>
             <Submit className="w-fit">{t("حفظ", "Save")}</Submit>
           </AdminForm>
         </Card>

@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   if (!session || !isStaffRole(session.profile?.role)) return NextResponse.json({ error: "not_authorized" }, { status: 403 });
   const p = req.nextUrl.searchParams;
   const cols = "order_number, created_at, status, payment_method, payment_status, customer_name, phone, email, governorate, city, address_line, delivery_method, subtotal, discount_total, delivery_fee, total, discount_code, source";
-  const { data, error } = await queryOrders({ q: p.get("q") ?? undefined, status: p.get("status") ?? undefined, from: p.get("from") ?? undefined, to: p.get("to") ?? undefined }, cols);
+  const { data, error } = await queryOrders({ q: p.get("q") ?? undefined, urgent: p.get("urgent") === "1", status: p.get("status") ?? undefined, from: p.get("from") ?? undefined, to: p.get("to") ?? undefined }, cols);
   if (error) return NextResponse.json({ error: "failed" }, { status: 500 });
   const header = cols.split(", ");
   const rows = ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => header.map((h) => csv(r[h])).join(","));

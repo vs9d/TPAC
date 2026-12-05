@@ -2,25 +2,27 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   LayoutDashboard, ShoppingCart, Package, Boxes, Users, Building2, Tag, Megaphone, Home, Settings, Bell, History, MessageSquare, Star,
-  Palette, Menu, X, Store, Layers, Shirt, Brush, Frame, Images, MessageCircle, Sparkles, Crown, Search, PanelRightClose, PanelRightOpen, PanelLeftClose, PanelLeftOpen, Grid2x2,
+  Palette, Menu, X, Store, Layers, Shirt, Brush, Frame, Images, MessageCircle, Sparkles, Crown, Search, Zap, PanelRightClose, PanelRightOpen, PanelLeftClose, PanelLeftOpen, Grid2x2,
 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { adminT } from "@/lib/admin-i18n";
 import { cn } from "@/lib/format";
+import { UrgentWatch } from "@/components/admin/urgent-watch";
 
-type Item = { href: string; label: string; icon: typeof Home; badge?: number; adminOnly?: boolean };
+type Item = { href: string; label: string; icon: typeof Home; badge?: number; adminOnly?: boolean; hot?: boolean };
 
 const RAIL_KEY = "tpac:admin-rail";
 
-export function AdminShell({ children, role, name, badges }: { children: React.ReactNode; role: string; name: string; badges: { notifications: number; bulk: number; orders: number } }) {
+export function AdminShell({ children, role, name, badges }: { children: React.ReactNode; role: string; name: string; badges: { notifications: number; bulk: number; orders: number; urgent: number } }) {
   const { locale } = useI18n();
   const t = adminT(locale);
   const ar = locale === "ar";
   const pathname = usePathname();
+  const urgentView = useSearchParams().get("urgent") === "1";
   const reduce = useReducedMotion();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState(false);
@@ -47,6 +49,7 @@ export function AdminShell({ children, role, name, badges }: { children: React.R
       label: t("المبيعات", "Sales"),
       items: [
         { href: `${base}/orders`, label: t("الطلبات", "Orders"), icon: ShoppingCart, badge: badges.orders },
+        { href: `${base}/orders?urgent=1`, label: t("الطلبات المستعجلة", "Express orders"), icon: Zap, badge: badges.urgent, hot: true },
         { href: `${base}/bulk`, label: t("طلبات عروض الأسعار", "Quotation requests"), icon: Building2, badge: badges.bulk },
         { href: `${base}/customers`, label: t("العملاء", "Customers"), icon: Users },
       ],
@@ -88,7 +91,12 @@ export function AdminShell({ children, role, name, badges }: { children: React.R
       ],
     },
   ];
-  const isActive = (href: string) => (href === base ? pathname === base : pathname.startsWith(href));
+  const isActive = (href: string) => {
+    if (href === base) return pathname === base;
+    if (href.endsWith("?urgent=1")) return pathname === `${base}/orders` && urgentView;
+    if (href === `${base}/orders` && pathname === href && urgentView) return false;
+    return pathname.startsWith(href);
+  };
   const initials = (name.trim().charAt(0) || "A").toUpperCase();
   const roleLabel = role === "admin" ? t("مدير", "Admin") : t("موظف", "Staff");
   const onOrders = pathname === `${base}/orders`;
@@ -121,8 +129,8 @@ export function AdminShell({ children, role, name, badges }: { children: React.R
                     <i.icon className="size-[18px] shrink-0" strokeWidth={1.8} />
                     {!compact && <span className="flex-1 truncate">{i.label}</span>}
                     {!!i.badge && (compact
-                      ? <span className="absolute end-1.5 top-1.5 size-2.5 rounded-full bg-amber ring-2 ring-paper" aria-label={String(i.badge)} />
-                      : <span className="min-w-5 rounded-full bg-amber px-1.5 text-center text-[10px] font-bold leading-5 text-ink">{i.badge}</span>)}
+                      ? <span className={cn("absolute end-1.5 top-1.5 size-2.5 rounded-full ring-2 ring-paper", i.hot ? "bg-danger" : "bg-amber")} aria-label={String(i.badge)} />
+                      : <span className={cn("min-w-5 rounded-full px-1.5 text-center text-[10px] font-bold leading-5", i.hot ? "bg-danger text-white" : "bg-amber text-ink")}>{i.badge}</span>)}
                   </Link>
                 </li>
               );
@@ -240,6 +248,8 @@ export function AdminShell({ children, role, name, badges }: { children: React.R
         </header>
         <main className="px-4 pb-28 pt-2 md:px-6 lg:px-8 lg:pb-10 print:p-0">{children}</main>
       </div>
+
+      <UrgentWatch initial={badges.urgent} />
 
       {/* phone: the four places used most + "more" */}
       <nav aria-label={t("تنقل سريع", "Quick navigation")} className="no-print fixed inset-x-3 bottom-3 z-30 lg:hidden" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>

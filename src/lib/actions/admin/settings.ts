@@ -7,8 +7,9 @@ import { normalizeIraqiPhone } from "@/lib/phone";
 import { PAGE_SLUGS } from "@/lib/content/pages";
 import { NAV_ITEMS, type NavPlace } from "@/lib/nav-items";
 import { bool, str, dbError, logActivity, type ActionState } from "./common";
+import { EVERY_CHOICES } from "@/lib/urgent";
 
-const KEYS = ["brand", "contact", "social", "checkout", "languages", "notifications", "app", "season"] as const;
+const KEYS = ["brand", "contact", "social", "checkout", "languages", "notifications", "app", "season", "urgent"] as const;
 type Key = (typeof KEYS)[number];
 
 function build(key: Key, f: FormData): Record<string, unknown> | string {
@@ -48,6 +49,10 @@ function build(key: Key, f: FormData): Record<string, unknown> | string {
         christmas: bool(f.get("christmas")), snow: bool(f.get("snow")), lights: bool(f.get("lights")), hat: bool(f.get("hat")),
         banner_ar: s("banner_ar", 140), banner_en: s("banner_en", 140), link, until,
       };
+    }
+    case "urgent": {
+      const every = Number(f.get("every_minutes"));
+      return { enabled: bool(f.get("enabled")), every_minutes: (EVERY_CHOICES as readonly number[]).includes(every) ? every : 15, quiet_night: bool(f.get("quiet_night")) };
     }
     case "notifications": {
       const wa = s("admin_whatsapp") ? normalizeIraqiPhone(s("admin_whatsapp")) : "";

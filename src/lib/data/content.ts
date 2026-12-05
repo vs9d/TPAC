@@ -3,6 +3,7 @@ import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { DEFAULT_SEASON } from "@/lib/season";
+import { DEFAULT_URGENT } from "@/lib/urgent";
 import type { HomepageSection, PromoBanner, SiteSettings, DeliveryZone } from "@/lib/types";
 
 export const DEFAULT_SETTINGS: SiteSettings = {
@@ -16,6 +17,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   app: { show_install: false },
   nav: { hidden: {} },
   season: DEFAULT_SEASON,
+  urgent: DEFAULT_URGENT,
 };
 
 export const getSettings = cache(async (): Promise<SiteSettings> => {

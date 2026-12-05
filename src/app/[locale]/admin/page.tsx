@@ -1,7 +1,8 @@
 import { PushToggle } from "@/components/pwa/push-toggle";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Wallet, ShoppingBag, Hourglass, BadgeCheck, Receipt, Users, Building2, PackageX, Bell } from "lucide-react";
+import { Wallet, ShoppingBag, Hourglass, BadgeCheck, Receipt, Users, Building2, PackageX, Bell, Zap, Clock } from "lucide-react";
+import { OPEN_STATUSES, ageText } from "@/lib/urgent";
 import { isLocale, type Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
 import { adminT } from "@/lib/admin-i18n";
@@ -73,12 +74,14 @@ export default async function AdminHome({ params, searchParams }: { params: Prom
   const prevFrom = new Date(now - 2 * days * 86400000).toISOString();
   const countStage = (statuses: readonly string[]) =>
     supabase.from("orders").select("id", { count: "exact", head: true }).in("status", statuses as string[]).gte("created_at", from).lte("created_at", to);
-  const [session, { data: statsRaw }, { data: prevRaw }, { data: recent }, { data: activity }, ...stageCounts] = await Promise.all([
+  const [session, { data: statsRaw }, { data: prevRaw }, { data: recent }, { data: activity }, { data: urgent, count: urgentCount }, ...stageCounts] = await Promise.all([
     getSession(),
     supabase.rpc("admin_dashboard_stats", { p_from: from, p_to: to }),
     supabase.rpc("admin_dashboard_stats", { p_from: prevFrom, p_to: from }),
     supabase.from("orders").select("id, order_number, customer_name, total, status, created_at").order("created_at", { ascending: false }).limit(6),
     supabase.from("notifications").select("id, title, body, link, created_at, read_at").eq("audience", "admin").eq("channel", "in_app").order("created_at", { ascending: false }).limit(6),
+    supabase.from("orders").select("id, order_number, customer_name, status, created_at", { count: "exact" }).eq("delivery_method", "express")
+      .in("status", OPEN_STATUSES as unknown as string[]).order("created_at", { ascending: true }).limit(4),
     ...STAGES.map((s) => countStage(s.statuses)),
   ]);
   const s = (statsRaw ?? {}) as Stats;
@@ -132,6 +135,36 @@ export default async function AdminHome({ params, searchParams }: { params: Prom
           ))}
         </nav>
       </Rise>
+
+      {!!urgentCount && (
+        <Rise>
+          <section className="overflow-hidden rounded-[24px] border border-danger/25 bg-paper shadow-[0_14px_34px_-24px_rgba(192,57,43,.6)]" data-urgent-panel>
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-danger px-5 py-3.5 text-white">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex size-10 items-center justify-center rounded-full bg-white/20"><Zap className="size-5 fill-current" /></span>
+                <div>
+                  <h2 className="text-base font-bold">{t(`${formatNumber(urgentCount, locale)} ${urgentCount === 1 ? "طلب مستعجل" : "طلبات مستعجلة"} تنتظر`, `${urgentCount} express ${urgentCount === 1 ? "order" : "orders"} waiting`)}</h2>
+                  <p className="text-xs text-white/80">{t("توصيل سريع — جهّزها قبل غيرها", "Express delivery — do these first")}</p>
+                </div>
+              </div>
+              <Link href={`${base}/orders?urgent=1`} className="inline-flex h-10 items-center rounded-full bg-white px-4 text-sm font-bold text-danger">{t("شوف الكل", "See all")}</Link>
+            </div>
+            <ul className="grid divide-y divide-line/70 md:grid-cols-2 md:divide-y-0">
+              {(urgent ?? []).map((o) => (
+                <li key={o.id} className="md:border-b md:border-line/70 md:odd:border-e">
+                  <Link href={`${base}/orders/${o.id}`} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-bone/70">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{o.customer_name}</p>
+                      <p className="truncate text-xs text-mute"><span dir="ltr">{o.order_number}</span> · {dict.status[o.status as keyof typeof dict.status]}</p>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-danger/10 px-2 py-0.5 text-[11px] font-bold text-danger"><Clock className="size-3" />{ageText(o.created_at, locale)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </Rise>
+      )}
 
       <Rise><PushToggle context="staff" /></Rise>
 

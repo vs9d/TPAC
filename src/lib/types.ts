@@ -373,4 +373,5 @@ export interface SiteSettings {
   nav: { hidden: Record<string, ("header" | "mobile" | "footer")[]> };
   /** Seasonal theme (Christmas): snow, lights, hat on the logo, festive bar. */
   season: import("@/lib/season").SeasonSettings;
+  urgent: import("@/lib/urgent").UrgentSettings;
 }

@@ -160,11 +160,11 @@ export async function notifyOrder(orderId: string, event: "created" | "status_ch
     if (event === "created" && settings.admin_new_order) {
       // the team's phones
       tasks.push(import("./push").then(async (p) => p.pushToUsers(await p.staffUserIds(), {
-        title: `طلب جديد ${order.order_number}${order.has_custom_items ? " (تصميم خاص)" : ""}`,
+        title: `${order.delivery_method === "express" ? "⚡ مستعجل — " : ""}طلب جديد ${order.order_number}${order.has_custom_items ? " (تصميم خاص)" : ""}`,
         body: `${formatIQD(order.total, "ar")} — ${order.governorate}`, url: `/ar/admin/orders/${order.id}`, tag: `admin-order-${order.id}`,
       })).then(() => undefined).catch((e) => console.error("push", e)));
       const admin = adminRecipients(settings);
-      const adminTitle = `طلب جديد ${order.order_number}${order.has_custom_items ? " (تصميم خاص)" : ""}`;
+      const adminTitle = `${order.delivery_method === "express" ? "⚡ مستعجل — " : ""}طلب جديد ${order.order_number}${order.has_custom_items ? " (تصميم خاص)" : ""}`;
       const adminBody = `${order.customer_name} — ${order.phone} — ${formatIQD(order.total, "ar")} — ${order.governorate}`;
       const link = `${publicEnv.siteUrl}/ar/admin/orders/${order.id}`;
       if (admin.email) {

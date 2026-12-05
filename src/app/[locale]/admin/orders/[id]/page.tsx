@@ -1,7 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Printer, MessageCircle, Download } from "lucide-react";
+import { Printer, MessageCircle, Download, Zap } from "lucide-react";
+import { OPEN_STATUSES, ageText } from "@/lib/urgent";
 import { isLocale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n";
 import { adminT } from "@/lib/admin-i18n";
@@ -88,6 +89,17 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
           {designs.length > 0 && <Link href={`/${locale}/admin/orders/${id}/production`} target="_blank" className="btn btn-brand btn-sm"><Printer className="size-4" /> {t("ورقة التصنيع", "Production sheet")}</Link>}
         </>}
       />
+      {order.delivery_method === "express" && (
+        <div className="flex items-center gap-3 rounded-[20px] bg-danger px-4 py-3 text-white" data-urgent-order>
+          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white/20"><Zap className="size-5 fill-current" /></span>
+          <div className="text-sm">
+            <p className="font-bold">{t("طلب مستعجل — توصيل سريع", "Express order — fast delivery")}</p>
+            <p className="text-white/85">{(OPEN_STATUSES as readonly string[]).includes(order.status)
+              ? t(`انطلب ${ageText(order.created_at, "ar")} — جهّزه قبل الطلبات العادية. التذكير يوكف لمن تحوّله «تم الشحن».`, `Placed ${ageText(order.created_at, "en")} — do it before regular orders. Reminders stop once it's shipped.`)
+              : t("طلع للتوصيل ✓", "Shipped ✓")}</p>
+          </div>
+        </div>
+      )}
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           <Card title={t("المنتجات", "Items")}>

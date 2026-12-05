@@ -1,17 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { processWhatsAppQueue } from "@/lib/notifications/whatsapp-queue";
 import { processCreatorEmails } from "@/lib/notifications/creator-email";
+import { processUrgentReminders } from "@/lib/data/urgent-orders";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Retries WhatsApp messages that failed for a temporary reason, and sends pending creator emails. Call it every few minutes from any cron service
+ * Reminds the team about open express orders (every few minutes, see settings), retries WhatsApp messages that failed for a temporary reason, and sends pending creator emails. Call it every few minutes from any cron service
  * (Vercel Cron, cron-job.org …) with the header  Authorization: Bearer <CRON_SECRET>.
  * Retries also run whenever a new message is sent and when the dashboard's WhatsApp page opens.
  */
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return new NextResponse("forbidden", { status: 403 });
-  const [whatsapp, creatorEmails] = await Promise.all([processWhatsAppQueue(50), processCreatorEmails(100)]);
-  return NextResponse.json({ ...whatsapp, creator_emails: creatorEmails });
+  const [whatsapp, creatorEmails, urgent] = await Promise.all([processWhatsAppQueue(50), processCreatorEmails(100), processUrgentReminders()]);
+  return NextResponse.json({ ...whatsapp, creator_emails: creatorEmails, urgent });
 }

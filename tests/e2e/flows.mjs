@@ -2297,6 +2297,67 @@ await flow("admin order page: a ready WhatsApp message for the status, one tap t
   assert.match(await card.locator("textarea").inputValue(), /📍/);
 });
 
+await flow("express orders: own list, red button and reminders until shipped; settings", async (page) => {
+  const rows = (await db.query("select id, order_number, delivery_method, status, created_at from orders where status not in ('delivered', 'cancelled', 'shipped') order by created_at desc limit 2")).rows;
+  const done = await one("select id, delivery_method from orders where status = 'delivered' limit 1");
+  const [a, b] = rows;
+  try {
+    await db.query("update orders set delivery_method = 'express', created_at = now() - interval '3 hours' where id = $1", [a.id]);
+    await db.query("update orders set delivery_method = 'standard' where id = $1", [b.id]);
+    if (done) await db.query("update orders set delivery_method = 'express' where id = $1", [done.id]);
+    await db.query("delete from app_secrets where key = 'urgent_reminder'");
+    const open = (await one("select count(*)::int n from orders where delivery_method = 'express' and status in ('received','confirmed','preparing','printing','quality_check','ready_to_ship')")).n;
+    // customers can't read it
+    assert.equal((await page.request.get(`${BASE}/api/admin/urgent`)).status(), 403);
+    await becomeAdmin(page, "urgent");
+    // settings: every 5 minutes, phone reminders at night too (so this runs at any hour)
+    await page.goto(`${BASE}/ar/admin/settings`);
+    const form = page.locator("form").filter({ has: page.locator('input[name="key"][value="urgent"]') });
+    await form.locator("#every_minutes").selectOption("5");
+    await form.getByLabel(/لا ترسل للموبايل بالليل/).uncheck();
+    await form.getByRole("button", { name: "حفظ" }).click();
+    await waitFor("select value from website_settings where key = 'urgent'", [], (r) => r?.value?.every_minutes === 5 && r.value.quiet_night === false && r.value.enabled === true);
+    await page.goto(`${BASE}/ar/admin`);
+    // the dashboard puts them first, and the red button opens by itself for a new one
+    const panel = page.locator("[data-urgent-panel]");
+    await panel.getByText(a.order_number).waitFor();
+    const watch = page.locator("[data-urgent-watch]");
+    // an express order this browser hasn't seen yet alerts by itself (the settings page above already did once)
+    await page.evaluate(() => localStorage.removeItem("tpac:urgent-seen"));
+    await page.reload();
+    await watch.getByRole("dialog", { name: "الطلبات المستعجلة" }).getByText(a.order_number).waitFor();
+    assert.match(await watch.getByRole("button", { name: /مستعجلة$/ }).innerText(), new RegExp(new Intl.NumberFormat("ar-IQ").format(open)));
+    assert.match(await page.title(), /^⚡/);
+    // the phone reminder was claimed for this slot (no phones subscribed here, so nothing is sent)
+    await waitFor("select value from app_secrets where key = 'urgent_reminder'", [], (r) => !!r?.value?.last_at);
+    // pause for an hour
+    await watch.getByRole("button", { name: "أجّل ساعة" }).click();
+    await watch.getByRole("button", { name: "رجّع التذكير" }).waitFor();
+    // own list: express + still open, oldest first; the delivered express order isn't there
+    await page.goto(`${BASE}/ar/admin/orders?urgent=1`);
+    const table = page.locator("table");
+    await table.getByText(a.order_number).waitFor();
+    assert.equal(await table.getByText(b.order_number).count(), 0);
+    const doneNo = done ? (await one("select order_number from orders where id = $1", [done.id])).order_number : null;
+    if (doneNo) assert.equal(await table.getByText(doneNo).count(), 0);
+    await page.getByRole("link", { name: "كل الطلبات" }).click();
+    await page.waitForURL((u) => !u.search.includes("urgent"));
+    // the order page says so
+    await page.goto(`${BASE}/ar/admin/orders/${a.id}`);
+    await page.locator("[data-urgent-order]").getByText("طلب مستعجل — توصيل سريع").waitFor();
+    // shipped → it leaves the list
+    await db.query("update orders set status = 'shipped' where id = $1", [a.id]);
+    await page.goto(`${BASE}/ar/admin/orders?urgent=1`);
+    await page.getByText("ماكو طلبات مستعجلة هسه").or(page.locator("table")).first().waitFor();
+    assert.equal(await page.locator("table").getByText(a.order_number).count(), 0);
+  } finally {
+    await db.query("update orders set delivery_method = $2, status = $3, created_at = $4 where id = $1", [a.id, a.delivery_method, a.status, a.created_at]);
+    await db.query("update orders set delivery_method = $2 where id = $1", [b.id, b.delivery_method]);
+    if (done) await db.query("update orders set delivery_method = $2 where id = $1", [done.id, done.delivery_method]);
+    await db.query("delete from website_settings where key = 'urgent'");
+  }
+});
+
 await flow("menus: the admin hides TPAC Club from the menus, then brings it back", async (page) => {
   await becomeAdmin(page, "menus");
   const toggle = async (show) => {
