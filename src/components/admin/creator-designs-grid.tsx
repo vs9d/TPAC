@@ -53,7 +53,7 @@ export function CreatorDesignsGrid({ designs, username, highlight, locale }: { d
         <span className="text-xs text-mute">{t(`محدد ${selected.length} من ${designs.length}`, `${selected.length} of ${designs.length} selected`)}</span>
         <div className="ms-auto">
           {selected.length > 0 ? (
-            <ZipDownloadButton key={selected.map((d) => d.id).join()} variant="brand" ar={ar} testId="creator-zip"
+            <ZipDownloadButton key={selected.map((d) => d.id).join()} variant="brand" ar={ar} testId="creator-zip" zip
               zipName={`${username}-designs-${selected.length}`}
               label={t(`تحميل المحدد ZIP (${selected.length})`, `Download selected ZIP (${selected.length})`)}
               files={selected.flatMap(filesOf)} />

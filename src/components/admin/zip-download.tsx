@@ -35,9 +35,11 @@ export function extOf(url: string) {
  * Downloads the original files (one file → that file; several → one ZIP), plus any placements drawn at
  * print size. A file that can't be fetched is skipped and named in "missing.txt" inside the ZIP.
  */
-export function ZipDownloadButton({ files, placements = [], zipName, label, ar, className, variant = "outline", testId }: {
+export function ZipDownloadButton({ files, placements = [], zipName, label, ar, className, variant = "outline", testId, zip: forceZip = false }: {
   files: ZipFile[]; placements?: ZipPlacements[]; zipName: string; label: string; ar: boolean;
   className?: string; variant?: "outline" | "brand" | "chip"; testId?: string;
+  /** always a ZIP, even for one file */
+  zip?: boolean;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const draws = placements.flatMap((p) => p.files.filter((f) => f.objects.length).map((f) => ({ ...f, baseName: p.baseName })));
@@ -81,7 +83,7 @@ export function ZipDownloadButton({ files, placements = [], zipName, label, ar, 
         toast.error(ar ? "الملفات مو موجودة بالتخزين — يمكن انمسحت" : "The files aren't in storage — they may have been deleted");
         return;
       }
-      if (names.length === 1 && !missing.length && !draws.length) {
+      if (names.length === 1 && !missing.length && !draws.length && !forceZip) {
         save(new Blob([out[names[0]!]! as BlobPart]), names[0]!);
       } else {
         if (missing.length) out["missing.txt"] = strToU8(`${ar ? "ملفات ما لكيناها:" : "Files not found:"}\n${missing.join("\n")}\n`);
