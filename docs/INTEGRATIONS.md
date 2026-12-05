@@ -5,7 +5,7 @@
 | Supabase (DB, Auth, Storage) | **Required** | Everything | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` |
 | Email — Resend | Pending configuration | `src/lib/notifications/email.ts` (REST API), dispatch + delivery log | `RESEND_API_KEY`, `EMAIL_FROM` (verified domain), optional `ADMIN_NOTIFICATION_EMAIL` |
 | WhatsApp Business Cloud API (Meta) | Pending configuration | `src/lib/notifications/whatsapp.ts` (template messages via Graph API v21) | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_ORDER_UPDATE`, `WHATSAPP_TEMPLATE_LANGUAGE` |
-| Online payments | **Not implemented** | Provider interface in `src/lib/payments.ts`; checkout hides the option until a provider is available | Implement an adapter + credentials (see below) |
+| Online payments | **Wayl** | `src/lib/wayl.ts` (API client) + `src/lib/payments.ts` (flow); checkout shows the option once configured | Wayl merchant token + run `supabase/add-online-payments.sql` (see below) |
 | Instagram feed | Curated | Homepage grid from `homepage_sections.data.images` (falls back to product images) linking to the profile | Live feed would need the Instagram Graph API (business account + token) |
 
 ## Notifications
@@ -21,15 +21,39 @@ Business-initiated WhatsApp messages require an **approved template**. Create on
 
 The app fills `{{1}}` name, `{{2}}` order number, `{{3}}` status text. Admin alerts reuse the same template with (`TPAC`, title, details) — create a separate template and adjust `src/lib/notifications/index.ts` if preferred.
 
-## Online payments (to do)
+## Online payments (Wayl)
 
-Iraqi gateways (ZainCash, FIB — First Iraqi Bank, Qi Card / NassWallet, AsiaPay) each need merchant onboarding and sandbox credentials, so none is wired up and the storefront never shows a non-working payment option. To add one:
+[Wayl](https://wayl.io/docs) hosts the checkout page (cards and Iraqi e-wallets). TPAC never sees card details.
 
-1. Implement `PaymentProvider` (`createPayment`, `verifyCallback`) in `src/lib/payments.ts` and register it in `providers`.
-2. After `place_order` with `payment_method = 'online'` (orders start as `payment_status = 'pending'`), redirect to `createPayment().redirectUrl`.
-3. Add a callback route that calls `verifyCallback`, then sets `payment_status = 'paid'` (service role) and confirms the order.
-4. Set `PAYMENT_PROVIDER` + `PAYMENT_PROVIDER_SECRET`; the option appears at checkout automatically.
-5. Unpaid online orders hold stock: add a scheduled job to cancel them after N minutes via `update_order_status`.
+**Flow**
+1. The customer picks *Online payment* → `place_order` creates the order (`payment_status = pending`, stock held).
+2. `startOnlinePayment()` calls `POST https://api.thewayl.com/api/v1/links` with `referenceId` = the order number
+   (`TP100123`, then `TP100123-2`… on retries), the total in IQD, a receipt (items / delivery / discount),
+   `webhookUrl`, `webhookSecret` and `redirectionUrl`, and the browser is sent to the returned `data.url`.
+   The customer's bag is kept until the payment is confirmed.
+3. Wayl POSTs to **`/api/payments/wayl/webhook`**. The `x-wayl-signature-256` header (HMAC-SHA256 of the raw body)
+   is verified, then the status is read back from `GET /api/v1/links/{referenceId}` and recorded with
+   `record_online_payment()` (service role only). Only then do the "new order" email/WhatsApp messages go out.
+4. After paying, Wayl sends the customer to **`/api/payments/wayl/return`**, which does the same check and shows the
+   order page ("payment received", or "awaiting payment" with a *Pay now* button that opens a fresh link).
+5. The cron (`/api/cron/notifications`) closes links still unpaid after `WAYL_RELEASE_AFTER_MINUTES` (75) and cancels
+   those orders, returning their stock. An order staff already confirmed is never cancelled automatically;
+   a payment that arrives after the cancellation is recorded and flagged to staff.
+
+Wayl status → `payment_status`: `Complete`/`Delivered` → paid · `Cancelled`/`Rejected` → failed · `Returned` → refunded ·
+`Created`/`Pending`/`Processing` → still pending.
+
+**Setup**
+1. Create a Wayl store, get it verified, and email jisr@wayl.io for the API token.
+2. Run `supabase/add-online-payments.sql` once in the Supabase SQL Editor (= migration `20261205000037`).
+3. Set in Vercel: `PAYMENT_PROVIDER=wayl`, `PAYMENT_PROVIDER_SECRET=<token>`, `WAYL_ENV=test`
+   (and `NEXT_PUBLIC_SITE_URL` must be the public https address — Wayl calls it back).
+4. Make sure a cron calls `/api/cron/notifications` every few minutes (`CRON_SECRET`).
+5. Place a test order, pay on the Wayl test page, check the order shows **paid** in the dashboard.
+6. Switch `WAYL_ENV=live` and redeploy.
+
+**Admin** — online orders show a *Online payment (Wayl)* card with the reference and a *Check payment with Wayl*
+button. Refunds are made in the Wayl merchant dashboard; then set the payment status to *refunded*.
 
 ## Known limitations
 

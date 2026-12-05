@@ -16,7 +16,7 @@ garment designer, a university/bulk order system, and a full admin dashboard.
 - Catalog with category / collection / size / colour / price / availability / new / best-seller filters, four sort orders, search with live suggestions, "load more" pagination.
 - Product pages: colour-aware gallery with zoom lightbox and swipe on mobile, size × colour variants with their own price and stock, live stock messages, size guide, add to bag / buy now, favourites, reviews (moderated), related products, Product + Breadcrumb structured data.
 - Cart drawer + cart page; quantities, discount codes, stock warnings. Prices, discounts, delivery fees and availability are **always calculated by the database** (`quote_cart`), never trusted from the browser. Carts persist in the browser and, for signed-in customers, in their account across devices.
-- Checkout: guest or signed-in, Iraqi phone validation (any format incl. Arabic digits), governorate-based delivery (standard / express / pickup where available), saved addresses, cash on delivery. Orders are placed by one transactional Postgres function that locks stock rows — overselling is impossible, including under concurrent checkouts.
+- Checkout: guest or signed-in, Iraqi phone validation (any format incl. Arabic digits), governorate-based delivery (standard / express / pickup where available), saved addresses, cash on delivery or online payment through Wayl. Orders are placed by one transactional Postgres function that locks stock rows — overselling is impossible, including under concurrent checkouts.
 - Order tracking by order number **and** phone (both must match).
 - Accounts: register, sign in, password reset, profile, addresses, order history with timeline, reorder, favourites, notifications.
 - **Custom designer** (`/design`): T-shirt, oversized tee, hoodie, sweatshirt; garment colour and size; front / back / left chest / sleeve placements with physical print sizes; upload artwork (stored privately in original quality, verified server-side) and add Arabic/English text with fonts, colours and sizes; objects are constrained to the print area; live price; front & back previews rendered and saved with the full placement JSON and attached to the order for production.
@@ -64,7 +64,7 @@ npm run dev                     # http://localhost:3000 → redirects to /ar
 | `NEXT_PUBLIC_SITE_URL` | yes | Canonical URL, e.g. `https://thetpac.com` (sitemap, OG, auth redirects) |
 | `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_NOTIFICATION_EMAIL` | optional | Email notifications (pending configuration) |
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_ORDER_UPDATE`, `WHATSAPP_TEMPLATE_LANGUAGE`, `ADMIN_NOTIFICATION_WHATSAPP` | optional | WhatsApp Business notifications (pending configuration) |
-| `PAYMENT_PROVIDER`, `PAYMENT_PROVIDER_SECRET` | optional | Reserved for an online-payment adapter (not implemented — see integrations doc) |
+| `PAYMENT_PROVIDER=wayl`, `PAYMENT_PROVIDER_SECRET`, `WAYL_ENV` | optional | Online payments through [Wayl](https://wayl.io/docs) (cards and e-wallets). `PAYMENT_PROVIDER_SECRET` is the Wayl merchant token — see the integrations doc |
 
 ### Creating the first admin
 

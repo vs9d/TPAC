@@ -50,3 +50,20 @@ export async function updateOrderDetails(_prev: ActionState, form: FormData): Pr
   await supabase.rpc("log_admin_activity", { p_action: "order.updated", p_entity_type: "order", p_entity_id: orderId, p_details: { payment_status: payment } });
   return { ok: true };
 }
+
+/** Staff: ask Wayl for an online order's payment now (instead of waiting for the webhook). */
+export async function checkOnlinePayment(_prev: ActionState, form: FormData): Promise<ActionState> {
+  await assertStaff();
+  const orderId = str(form.get("order_id"));
+  const { loadPayableOrder, syncOnlinePayment } = await import("@/lib/payments");
+  const order = await loadPayableOrder({ id: orderId });
+  if (!order || order.payment_method !== "online") return { ok: false, error: "validation" };
+  try {
+    const result = await syncOnlinePayment(order);
+    revalidatePath(`/[locale]/admin/orders/${orderId}`, "page");
+    return { ok: true, message: result };
+  } catch (e) {
+    console.error("checkOnlinePayment", e);
+    return { ok: false, error: "generic" };
+  }
+}

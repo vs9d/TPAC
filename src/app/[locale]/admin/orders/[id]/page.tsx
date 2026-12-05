@@ -12,7 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 import { signedUrls } from "@/lib/storage";
 import { PageHeader, Card, Pill, STATUS_TONE } from "@/components/admin/ui";
 import { AdminForm, Select, Textarea, Input, Submit } from "@/components/admin/form";
-import { updateOrderStatus, addOrderNote, updateOrderDetails } from "@/lib/actions/admin/orders";
+import { updateOrderStatus, addOrderNote, updateOrderDetails, checkOnlinePayment } from "@/lib/actions/admin/orders";
 import { setOrderWhatsAppOptIn, sendOrderWhatsApp } from "@/lib/actions/admin/whatsapp";
 import { nextStatuses } from "@/lib/order-status";
 import { groupDesigns, optionNames, optionList, previewPaths, type DesignRow, type DesignReferenceCfg } from "@/lib/design-admin";
@@ -305,6 +305,23 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
               </AdminForm>
             ) : <p className="text-sm text-mute">{t("الطلب في حالة نهائية.", "This order is in a final state.")}</p>}
           </Card>
+
+          {order.payment_method === "online" && (
+            <Card title={t("الدفع الإلكتروني (Wayl)", "Online payment (Wayl)")}>
+              <div className="mb-3 space-y-1 text-sm">
+                <p className="flex items-center justify-between gap-2"><span>{t("الحالة", "Status")}</span><Pill tone={order.payment_status === "paid" ? "good" : "neutral"}>{order.payment_status}</Pill></p>
+                {order.payment_reference && <p className="flex items-center justify-between gap-2"><span>{t("المرجع", "Reference")}</span><span dir="ltr" className="font-mono text-xs">{order.payment_reference}</span></p>}
+                {order.paid_at && <p className="flex items-center justify-between gap-2"><span>{t("وقت الدفع", "Paid at")}</span><span>{formatDate(order.paid_at, locale, true)}</span></p>}
+              </div>
+              {order.payment_reference && (
+                <AdminForm action={checkOnlinePayment}>
+                  <input type="hidden" name="order_id" value={order.id} />
+                  <Submit variant="outline">{t("تحقق من الدفع عند Wayl", "Check payment with Wayl")}</Submit>
+                </AdminForm>
+              )}
+              <p className="mt-3 text-xs text-mute">{t("الاسترجاع يتم من لوحة تاجر Wayl، وبعدها غيّر حالة الدفع إلى refunded.", "Refunds are made from the Wayl merchant dashboard; then set the payment status to refunded.")}</p>
+            </Card>
+          )}
 
           <Card title={t("العميل والتوصيل", "Customer & delivery")}>
             <div className="mb-4 space-y-1 text-sm">
