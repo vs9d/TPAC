@@ -6,6 +6,7 @@ import { useI18n } from "@/components/i18n-provider";
 import { toast } from "@/components/ui/toast";
 import { createCreatorLink } from "@/lib/actions/creators";
 import { formatIQD } from "@/lib/format";
+import { isNativeApp, shareFileInApp } from "@/lib/native-app";
 
 const W = 1080;
 const H = 1920;
@@ -125,6 +126,7 @@ export function StoryMaker({ listingId, image, title, price, creatorName }: { li
   const share = async () => {
     if (!file) return;
     const data = { files: [file], title, text: ar ? `«${title}» من تصميمي على TPAC 🔥` : `“${title}” — my design on TPAC 🔥` };
+    if (await shareFileInApp(file, file.name, title).catch(() => false)) return;
     if (navigator.canShare?.(data)) {
       await navigator.share(data).catch(() => undefined);
     } else {
@@ -133,6 +135,7 @@ export function StoryMaker({ listingId, image, title, price, creatorName }: { li
   };
   const download = () => {
     if (!file || !preview) return;
+    if (isNativeApp()) return void shareFileInApp(file, file.name, title).catch(() => undefined);
     const a = document.createElement("a");
     a.href = preview;
     a.download = file.name;

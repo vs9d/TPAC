@@ -202,7 +202,7 @@ async function notifyLowStockForOrder(orderId: string, settings: SiteSettings["n
 }
 
 /** Admin notification for bulk requests / inquiries (in-app rows are created by DB triggers). */
-export async function notifyAdmin(event: "bulk_request.created" | "inquiry.created", title: string, body: string, link: string): Promise<void> {
+export async function notifyAdmin(event: "bulk_request.created" | "inquiry.created" | "account.deletion_requested", title: string, body: string, link: string): Promise<void> {
   try {
     const settings = await getNotificationSettings();
     if (event === "bulk_request.created" && !settings.admin_bulk_request) return;

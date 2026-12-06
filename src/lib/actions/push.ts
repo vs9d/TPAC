@@ -41,6 +41,33 @@ export async function deletePushSubscription(endpoint: string): Promise<{ ok: bo
   return { ok: true };
 }
 
+const appSchema = z.object({
+  token: z.string().min(20).max(4096).regex(/^[A-Za-z0-9:_\-.]+$/),
+  platform: z.enum(["ios", "android"]),
+  locale: z.enum(["ar", "en"]).default("ar"),
+});
+
+/** The TPAC phone app's notification token, for the signed-in account (the last account on the phone wins). */
+export async function saveAppPushToken(input: unknown): Promise<{ ok: boolean; error?: string }> {
+  const session = await getSession();
+  if (!session) return { ok: false, error: "not_signed_in" };
+  const parsed = appSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "validation" };
+  if (!(await rateLimit("share", "app-push"))) return { ok: false, error: "rate_limited" };
+  const d = parsed.data;
+  const { error } = await createAdminClient().from("native_push_tokens").upsert({
+    user_id: session.userId, token: d.token, platform: d.platform, locale: d.locale, failures: 0,
+  }, { onConflict: "token" });
+  return error ? { ok: false, error: "generic" } : { ok: true };
+}
+
+export async function deleteAppPushToken(token: unknown): Promise<{ ok: boolean }> {
+  const session = await getSession();
+  if (!session || typeof token !== "string") return { ok: false };
+  await createAdminClient().from("native_push_tokens").delete().eq("token", token).eq("user_id", session.userId);
+  return { ok: true };
+}
+
 /** "Send me a test": confirms notifications reach this account's devices. */
 export async function sendTestPush(locale: "ar" | "en" = "ar"): Promise<{ ok: boolean; sent: number }> {
   const session = await getSession();

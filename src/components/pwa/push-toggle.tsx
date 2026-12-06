@@ -6,6 +6,7 @@ import { toast } from "@/components/ui/toast";
 import { deletePushSubscription, pushPublicKey, savePushSubscription, sendTestPush } from "@/lib/actions/push";
 import { InstallAppLink, useInstallEnabled } from "./install";
 import { cn } from "@/lib/format";
+import { appPushPermission, disableAppPush, enableAppPush, isNativeApp } from "@/lib/native-app";
 
 type State = "loading" | "unsupported" | "install-first" | "denied" | "off" | "on";
 
@@ -34,6 +35,8 @@ export function PushToggle({ context = "orders", className }: { context?: "order
 
   useEffect(() => {
     (async () => {
+      // the App Store / Google Play app: the phone's own notifications
+      if (isNativeApp()) return setState(await appPushPermission());
       // iPhone / iPad: web notifications only exist in the app opened from the home screen
       if (isIOS() && !standalone()) return setState("install-first");
       const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -46,6 +49,16 @@ export function PushToggle({ context = "orders", className }: { context?: "order
   }, []);
 
   const turnOn = () => start(async () => {
+    if (isNativeApp()) {
+      try {
+        const st = await enableAppPush(locale, true);
+        setState(st);
+        if (st === "on") toast.success(ar ? "تفعّلت الإشعارات ✓" : "Notifications on ✓");
+      } catch {
+        toast.error(ar ? "ما قدرنا نفعّلها — جرّب مرة ثانية" : "Couldn't turn them on — try again");
+      }
+      return;
+    }
     const permission = await Notification.requestPermission();
     if (permission !== "granted") {
       setState(permission === "denied" ? "denied" : "off");
@@ -67,6 +80,11 @@ export function PushToggle({ context = "orders", className }: { context?: "order
   });
 
   const turnOff = () => start(async () => {
+    if (isNativeApp()) {
+      await disableAppPush();
+      setState("off");
+      return;
+    }
     const reg = await navigator.serviceWorker.getRegistration("/");
     const sub = await reg?.pushManager.getSubscription();
     if (sub) {

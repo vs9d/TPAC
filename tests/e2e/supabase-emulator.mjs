@@ -449,6 +449,11 @@ async function auth(req, res, url, body) {
     if (!r.rowCount) throw authErr(404, "user_not_found", "User not found");
     return send(res, 200, userJson(r.rows[0]));
   }
+  if (adminUser && req.method === "GET") {
+    const r = await pool.query("select * from auth.users where id = $1", [adminUser[1]]);
+    if (!r.rowCount) throw authErr(404, "user_not_found", "User not found");
+    return send(res, 200, userJson(r.rows[0]));
+  }
   if (adminUser && req.method === "DELETE") {
     await pool.query("delete from auth.users where id = $1", [adminUser[1]]);
     return send(res, 200, {});

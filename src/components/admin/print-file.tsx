@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { toast } from "@/components/ui/toast";
+import { isNativeApp, shareFileInApp } from "@/lib/native-app";
 
 /** One saved element, as stored with the order (canvas units, centre origin) + what's needed to draw it. */
 export interface PrintObject {
@@ -111,6 +112,8 @@ export async function renderPlacement(area: PrintArea, objects: PrintObject[]): 
 }
 
 function save(blob: Blob, name: string) {
+  // inside the phone app there are no browser downloads: the share sheet saves it (Files / Photos)
+  if (isNativeApp()) { void shareFileInApp(blob, name, name).catch((e) => console.error(e)); return; }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

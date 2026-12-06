@@ -2,6 +2,7 @@ import "server-only";
 import webpush from "web-push";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { publicEnv } from "@/lib/env";
+import { nativePushConfigured, sendNative } from "./native-push";
 
 /**
  * Push notifications to the phones (and browsers) where a signed-in person allowed them.
@@ -37,7 +38,11 @@ export async function pushToUsers(userIds: (string | null | undefined)[], msg: P
   const out = { sent: 0, removed: 0 };
   if (!ids.length) return out;
   const db = createAdminClient();
-  const { data } = await db.from("push_subscriptions").select("id, endpoint, p256dh, auth, locale, failures").in("user_id", ids).limit(200);
+  const [{ data }] = await Promise.all([
+    db.from("push_subscriptions").select("id, endpoint, p256dh, auth, locale, failures").in("user_id", ids).limit(200),
+    // the App Store / Google Play app: its own notifications, side by side with the web ones
+    pushToApp(ids, msg).then((r) => { out.sent += r.sent; out.removed += r.removed; }).catch((e) => console.error("app push", e)),
+  ]);
   const subs = (data ?? []) as Sub[];
   if (!subs.length) return out;
   const keys = await getVapidKeys();
@@ -61,6 +66,38 @@ export async function pushToUsers(userIds: (string | null | undefined)[], msg: P
       }
     }
   }));
+  return out;
+}
+
+type AppToken = { id: string; token: string; platform: "ios" | "android"; locale: string; failures: number };
+
+/** The phones with the TPAC app (iPhone / Android). Gone apps (uninstalled) are removed. */
+async function pushToApp(ids: string[], msg: PushMessage | ((locale: "ar" | "en") => PushMessage)): Promise<{ sent: number; removed: number }> {
+  const out = { sent: 0, removed: 0 };
+  const on = nativePushConfigured();
+  if (!on.ios && !on.android) return out;
+  const db = createAdminClient();
+  const { data, error } = await db.from("native_push_tokens").select("id, token, platform, locale, failures").in("user_id", ids).limit(200);
+  if (error) return out; // add-native-app.sql not run yet
+  const rows = (data ?? []) as AppToken[];
+  for (const locale of ["ar", "en"] as const) {
+    const group = rows.filter((r) => (r.locale === "en" ? "en" : "ar") === locale);
+    if (!group.length) continue;
+    const m = typeof msg === "function" ? msg(locale) : msg;
+    const res = await sendNative(group, { title: m.title, body: m.body ?? "", url: m.url, tag: m.tag });
+    for (const r of group) {
+      const st = res.get(r.token);
+      if (st === "sent") {
+        out.sent++;
+        await db.from("native_push_tokens").update({ last_used_at: new Date().toISOString(), failures: 0 }).eq("id", r.id);
+      } else if (st === "gone" || (st === "failed" && r.failures >= 9)) {
+        await db.from("native_push_tokens").delete().eq("id", r.id);
+        out.removed++;
+      } else if (st === "failed") {
+        await db.from("native_push_tokens").update({ failures: r.failures + 1 }).eq("id", r.id);
+      }
+    }
+  }
   return out;
 }
 

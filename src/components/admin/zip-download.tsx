@@ -5,6 +5,7 @@ import { zipSync, strToU8 } from "fflate";
 import { toast } from "@/components/ui/toast";
 import { renderPlacement, type PlacementFile } from "@/components/admin/print-file";
 import { cn } from "@/lib/format";
+import { isNativeApp, shareFileInApp } from "@/lib/native-app";
 
 /** A file to put in the download, fetched as-is (original bytes, no re-encoding). */
 export interface ZipFile { url: string; name: string }
@@ -12,6 +13,8 @@ export interface ZipFile { url: string; name: string }
 export interface ZipPlacements { baseName: string; files: PlacementFile[] }
 
 function save(blob: Blob, name: string) {
+  // inside the phone app there are no browser downloads: the share sheet saves it (Files / Photos)
+  if (isNativeApp()) { void shareFileInApp(blob, name, name).catch((e) => console.error(e)); return; }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

@@ -1,0 +1,98 @@
+# TPAC app for Android — builds in the cloud (no computer needed).
+# Run it from GitHub → Actions → "App · Android" → Run workflow (works from the phone browser too).
+#   Always: a test APK you can install on an Android phone (download it from the run's "Artifacts").
+#   With the upload key secrets: the signed .aab for Google Play.
+#   With PLAY_SERVICE_ACCOUNT_JSON too: sent to Google Play's internal testing track automatically.
+# Secrets (Settings → Secrets and variables → Actions), all optional:
+#   GOOGLE_SERVICES_JSON      the text of google-services.json from Firebase (or its base64) — for notifications on Android
+#   ANDROID_KEYSTORE_BASE64   base64 of the upload keystore (.jks); ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#   PLAY_SERVICE_ACCOUNT_JSON the Google Play API service account (JSON text)
+name: App · Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version shown in the store (e.g. 1.0.0)"
+        default: "1.0.0"
+        required: true
+      track:
+        description: "Google Play track (only if the Play secret is set)"
+        type: choice
+        options: [internal, alpha, beta, production]
+        default: internal
+  push:
+    branches: [claude/tpac-ecommerce-platform-qlzn8t]
+    paths: ["android/**", "capacitor.config.ts", "mobile/**", ".github/workflows/app-android.yml"]
+
+concurrency:
+  group: app-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ inputs.version || '1.0.0' }}
+      BUILD: ${{ github.run_number }}
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+      KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci --no-audit --no-fund
+      - run: npx cap sync android
+
+      - name: Firebase config (notifications)
+        if: env.GOOGLE_SERVICES_JSON != ''
+        run: |
+          if printf '%s' "$GOOGLE_SERVICES_JSON" | grep -q '^[[:space:]]*{'; then printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          else echo "$GOOGLE_SERVICES_JSON" | base64 -d > android/app/google-services.json; fi
+
+      - name: Upload key
+        id: key
+        if: env.KS != ''
+        run: |
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "TPAC_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          echo "signed=1" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        working-directory: android
+        env:
+          TPAC_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TPAC_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          TPAC_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          TASKS="assembleDebug"
+          if [ -n "${{ steps.key.outputs.signed }}" ]; then TASKS="$TASKS bundleRelease"; fi
+          ./gradlew $TASKS -PtpacVersionCode=$((100 + BUILD)) -PtpacVersionName="$VERSION" --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TPAC-android-test-apk-${{ env.VERSION }}-${{ env.BUILD }}
+          path: android/app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.signed
+        with:
+          name: TPAC-android-play-aab-${{ env.VERSION }}-${{ env.BUILD }}
+          path: android/app/build/outputs/bundle/release/*.aab
+
+      - name: Send to Google Play
+        if: steps.key.outputs.signed && env.PLAY != '' && github.event_name == 'workflow_dispatch'
+        uses: r0adkll/upload-google-play@v1.1.3
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.thetpac.app
+          releaseFiles: android/app/build/outputs/bundle/release/*.aab
+          track: ${{ inputs.track }}
+          status: ${{ inputs.track == 'production' && 'draft' || 'completed' }}

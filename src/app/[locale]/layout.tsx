@@ -13,6 +13,7 @@ import { FormKeeper } from "@/components/ui/form-keeper";
 import { RegisterServiceWorker } from "@/components/pwa/register-sw";
 import { INSTALL_CAPTURE_SCRIPT } from "@/lib/pwa";
 import { publicEnv } from "@/lib/env";
+import { NativeAppBridge } from "@/components/pwa/native-app";
 
 const cairo = Cairo({ subsets: ["arabic", "latin"], variable: "--font-cairo", display: "swap" });
 const readex = Readex_Pro({ subsets: ["arabic", "latin"], variable: "--font-readex", display: "swap" });
@@ -74,6 +75,7 @@ export default async function LocaleLayout({ children, params }: { children: Rea
           <FormKeeper />
           <Toaster />
           <RegisterServiceWorker />
+          <NativeAppBridge />
         </I18nProvider>
       </body>
     </html>

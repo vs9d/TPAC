@@ -1,5 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -113,6 +115,10 @@ export async function updatePassword(_prev: AuthState, form: FormData): Promise<
 export async function signOut(form: FormData) {
   const locale = localeOf(form);
   const supabase = await createClient();
+  // the TPAC app on this phone stops getting this account's notifications
+  const appToken = (await cookies()).get("tpac_app_push")?.value;
+  const session = appToken ? await getSession() : null;
+  if (appToken && session) await createAdminClient().from("native_push_tokens").delete().eq("token", decodeURIComponent(appToken)).eq("user_id", session.userId);
   await supabase.auth.signOut();
   redirect(`/${locale}`);
 }
@@ -175,4 +181,38 @@ export async function markNotificationsRead() {
   const supabase = await createClient();
   await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", session.userId).is("read_at", null);
   revalidatePath("/[locale]/account", "layout");
+}
+
+export type DeleteAccountResult = { ok: true; mode: "deleted" | "requested" } | { ok: false; error: "not_signed_in" | "confirm" | "rate_limited" | "generic" };
+
+/**
+ * "Delete my account" (required by the App Store and Google Play). A customer's account goes straight away:
+ * profile, addresses, favourites, points and phone notifications are removed; orders already placed keep
+ * their delivery details (for delivery and accounts) and can still be followed by order number.
+ * A creator or a team member sends a request instead: their earnings and records are settled first.
+ */
+export async function deleteAccount(input: { confirm: string; reason?: string }): Promise<DeleteAccountResult> {
+  const session = await getSession();
+  if (!session) return { ok: false, error: "not_signed_in" };
+  const word = String(input?.confirm ?? "").trim().toLowerCase();
+  if (word !== "احذف" && word !== "delete") return { ok: false, error: "confirm" };
+  if (!(await rateLimit("auth", `delete:${session.userId}`))) return { ok: false, error: "rate_limited" };
+  const reason = String(input?.reason ?? "").trim().slice(0, 500) || null;
+  const db = createAdminClient();
+  const { data: creator } = await db.from("creators").select("user_id").eq("user_id", session.userId).maybeSingle();
+  if (creator || session.profile?.role === "admin" || session.profile?.role === "staff") {
+    const { error } = await db.from("account_deletion_requests").upsert({ user_id: session.userId, email: session.email, reason, handled_at: null }, { onConflict: "user_id" });
+    if (error) return { ok: false, error: "generic" };
+    const { notifyAdmin } = await import("@/lib/notifications");
+    after(() => notifyAdmin("account.deletion_requested", "طلب حذف حساب", `${session.email ?? session.userId}${creator ? " (مبدع)" : ""}${reason ? ` — ${reason}` : ""}`, creator ? `/ar/admin/creators/${session.userId}` : "/ar/admin/customers"));
+    return { ok: true, mode: "requested" };
+  }
+  const { error } = await db.auth.admin.deleteUser(session.userId);
+  if (error) {
+    console.error("deleteAccount", error.code ?? error.message);
+    return { ok: false, error: "generic" };
+  }
+  const supabase = await createClient();
+  await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+  return { ok: true, mode: "deleted" };
 }

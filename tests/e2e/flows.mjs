@@ -2522,6 +2522,51 @@ await flow("bulk design upload: many files → backgrounds removed → on the ho
   await store.close();
 });
 
+await flow("phone app: delete my account (customer at once, team member by request) + app link files", async (page) => {
+  await db.query("delete from rate_limits");
+  const email = `leaver${Date.now()}@thetpac.com`;
+  await page.goto(`${BASE}/ar/account/register`);
+  await page.fill("#full_name", "زبون يمشي");
+  await page.fill("#email", email);
+  await page.fill("#phone", `0771${String(Date.now()).slice(-7)}`);
+  await page.fill("#password", "leave-pass-2026");
+  await page.fill("#confirm", "leave-pass-2026");
+  await page.getByRole("button", { name: "إنشاء الحساب" }).click();
+  await page.waitForURL(/account$/);
+  const me = await one("select id from auth.users where email = $1", [email]);
+  await db.query("insert into native_push_tokens (user_id, token, platform) values ($1, $2, 'ios')", [me.id, `a${"0".repeat(63)}${Date.now()}`]);
+  await page.goto(`${BASE}/ar/account/profile`);
+  await page.getByRole("button", { name: "حذف حسابي" }).click();
+  const go = page.getByRole("button", { name: "احذف حسابي نهائياً" });
+  assert.equal(await go.isDisabled(), true, "needs the word first");
+  await page.getByLabel("للتأكيد اكتب «احذف»").fill("احذف");
+  await page.getByLabel("ليش؟ (اختياري — يساعدنا نتحسّن)").fill("تجربة");
+  await page.screenshot({ path: `${SHOTS}/account-delete.png`, fullPage: false });
+  await go.click();
+  await page.waitForURL(/\/ar$/);
+  await waitFor("select count(*)::int n from auth.users where email = $1", [email], (r) => r.n === 0);
+  assert.equal((await one("select count(*)::int n from native_push_tokens where user_id = $1", [me.id])).n, 0, "the phone stops getting notifications");
+  assert.equal((await one("select count(*)::int n from customer_profiles where id = $1", [me.id])).n, 0);
+  await page.goto(`${BASE}/ar/account/profile`);
+  await page.waitForURL(/login/);
+
+  // a team member (or a creator) sends a request: their records are settled first
+  await becomeAdmin(page, "leaving");
+  await page.goto(`${BASE}/ar/account/profile`);
+  await page.getByRole("button", { name: "حذف حسابي" }).click();
+  await page.getByLabel("للتأكيد اكتب «احذف»").fill("احذف");
+  await page.getByRole("button", { name: "احذف حسابي نهائياً" }).click();
+  await page.locator("[data-delete-requested]").waitFor();
+  const req = await one("select r.email, u.id from account_deletion_requests r join auth.users u on u.id = r.user_id where r.email like 'leaving%' order by r.created_at desc limit 1");
+  assert.ok(req?.id, "the account stays until the team settles it");
+
+  const links = await page.request.get(`${BASE}/.well-known/assetlinks.json`);
+  assert.equal(links.status(), 200);
+  assert.ok(Array.isArray(await links.json()));
+  const aasa = await page.request.get(`${BASE}/.well-known/apple-app-site-association`);
+  assert.ok([200, 404].includes(aasa.status()), "served (or 404 until APPLE_TEAM_ID is set), not redirected to a locale");
+});
+
 await flow("menus: the admin hides TPAC Club from the menus, then brings it back", async (page) => {
   await becomeAdmin(page, "menus");
   const toggle = async (show) => {

@@ -27,6 +27,7 @@ import { GroupJoinCard, type GroupJoinValue } from "@/components/group/join-card
 import { joinGroupOrder } from "@/lib/actions/group";
 import { NAME_PRESET, type GroupStudio } from "@/lib/group-template";
 import type { CommunityForStudio } from "@/lib/data/community";
+import { isNativeApp, shareFileInApp } from "@/lib/native-app";
 
 const MAX_HISTORY = 60;
 const NUDGE = 1;
@@ -1220,9 +1221,16 @@ export function Designer({ garments, locations, colors, fonts, options, tiers, s
     setPreparing(true);
     try {
       for (const v of (["front", "back", "right", "left", "hood"] as StudioView[]).filter((x) => x === "front" || x === "back" || tpl(garmentCode)?.views[x])) {
+        const name = `tpac-${garmentCode}-${couple ? `piece${piece + 1}-` : ""}${v}.png`;
+        const href = await exportView(v, "png");
+        // inside the phone app: the share sheet (Save Image / Files) instead of a browser download
+        if (isNativeApp()) {
+          await shareFileInApp(await (await fetch(href)).blob(), name, name).catch(() => undefined);
+          continue;
+        }
         const a = document.createElement("a");
-        a.href = await exportView(v, "png");
-        a.download = `tpac-${garmentCode}-${couple ? `piece${piece + 1}-` : ""}${v}.png`;
+        a.href = href;
+        a.download = name;
         a.click();
       }
     } finally {

@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { Download, MoreVertical, Share, SquarePlus, X } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { cn } from "@/lib/format";
+import { isNativeApp } from "@/lib/native-app";
 
 /**
  * "Get the TPAC app": installs the site as an app on the phone's home screen.
@@ -29,6 +30,8 @@ export const useInstallEnabled = () => useContext(InstallEnabled);
 
 function detect(): { installed: boolean; mode: Mode | null } {
   if (typeof window === "undefined") return { installed: false, mode: null };
+  // already inside the TPAC app from the App Store / Google Play
+  if (isNativeApp()) return { installed: true, mode: null };
   const nav = navigator as Navigator & { standalone?: boolean };
   const installed = window.matchMedia("(display-mode: standalone)").matches || nav.standalone === true;
   if (installed) return { installed, mode: null };
