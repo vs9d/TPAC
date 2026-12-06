@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مكتب TPAC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800&family=Readex+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday work tool, warm and confident like the brand
+   IDEA the TPAC studio floor: print tables, a pinboard of decisions, a shelf holding the company brain
+   PICTURE the 3D office itself, full screen, ten desks in two team zones
+   COLOUR paper/night ground, pine #376352 for operations, amber #E3963C for marketing and calls to act
+   TYPE Cairo for names and titles, Readex Pro for text
+   LAYOUT top bar, office fills the screen, role chips along the bottom; card slides in from the left on laptop, up from the bottom on phone */
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#0f1513);--ink:light-dark(#0c1210,#f2efe9);--mute:light-dark(#5f6663,#a2aaa6);--line:light-dark(#e4e0d8,#28312d);--card:light-dark(#ffffff,#171e1b);--bone:light-dark(#f1eee8,#1c2420);--pine:light-dark(#376352,#5fa88a);--pine-deep:light-dark(#24433a,#8fcab0);--pine-soft:light-dark(#dfeae4,#1b2a24);--amber:#e3963c;--amber-deep:light-dark(#b86f1c,#eba655);--amber-soft:light-dark(#f8e6cf,#33261a);--danger:light-dark(#c0392b,#ef6b5b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Readex Pro","Cairo",system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{font-family:"Cairo","Readex Pro",sans-serif;line-height:1.15;margin:0}
+#app{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%}
+.top{display:flex;align-items:center;gap:12px;padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:var(--bg);z-index:5}
+.mark{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--pine);color:#fbfaf7;font:800 13px/1 "Cairo",sans-serif;letter-spacing:.02em;flex:none}
+.top h1{font-size:22px;font-weight:800}
+.top p{margin:0;font-size:13px;color:var(--mute)}
+.top .sp{flex:1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:500;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--pine)}
+.btn:focus-visible,.chip:focus-visible,.lbl:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.btn.pri{background:var(--amber);border-color:var(--amber);color:#1d1307;font-weight:600}
+.btn.pri:hover{background:#d4832a}
+.btn.pine{background:var(--pine);border-color:var(--pine);color:#fbfaf7}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.count{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:999px;background:var(--amber);color:#1d1307;font-size:13px;font-weight:600}
+#stage{position:relative;overflow:hidden;background:var(--bg)}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#stage canvas:active{cursor:grabbing}
+#labels{position:absolute;inset:0;pointer-events:none}
+.lbl{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:6px;max-width:170px;padding:5px 10px 5px 6px;border-radius:999px;border:0;background:var(--card);box-shadow:0 2px 0 rgba(0,0,0,.08),0 0 0 1px var(--line);font:600 13px/1.2 "Cairo",sans-serif;cursor:pointer;white-space:nowrap;will-change:transform}
+.lbl .n{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--pine);color:#fbfaf7;font-size:12px;flex:none}
+.lbl.mk .n{background:var(--amber);color:#1d1307}
+.lbl.big{background:var(--ink);color:var(--bg);box-shadow:none}
+.lbl.big .n{background:var(--amber);color:#1d1307}
+.lbl.on{box-shadow:0 0 0 3px var(--amber)}
+.lbl .t{overflow:hidden;text-overflow:ellipsis}
+#stage.compact .lbl:not(.on):not(.big) .t{display:none}
+#stage.compact .lbl:not(.on):not(.big){padding:3px}
+.zone{position:absolute;left:0;top:0;pointer-events:none;font:800 15px/1 "Cairo",sans-serif;padding:6px 12px;border-radius:8px;white-space:nowrap}
+.zone.mk{background:var(--amber-soft);color:var(--amber-deep)}
+.zone.op{background:var(--pine-soft);color:var(--pine-deep)}
+.hint{position:absolute;inset-inline-start:16px;bottom:12px;margin:0;padding:6px 12px;border-radius:999px;background:color-mix(in srgb,var(--bg) 88%,transparent);font-size:13px;color:var(--mute);pointer-events:none}
+.nav{position:absolute;top:50%;translate:0 -50%;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:22px;cursor:pointer;display:grid;place-items:center}
+.nav.prev{right:12px}
+.nav.next{left:12px}
+#loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px}
+#plan{position:absolute;inset:0;overflow:auto;padding:16px;display:none;gap:16px;align-content:start}
+#plan.show{display:grid}
+#plan section{border-radius:20px;padding:14px}
+#plan .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:10px}
+#plan button{min-height:64px;border-radius:14px;border:1px solid var(--line);background:var(--card);cursor:pointer;font:600 14px/1.3 "Cairo",sans-serif;padding:8px}
+#chips{display:flex;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));overflow-x:auto;border-top:1px solid var(--line);background:var(--bg);scrollbar-width:thin}
+.chip{flex:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px 0 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;font:600 14px/1 "Cairo",sans-serif}
+.chip i{width:10px;height:10px;border-radius:50%;background:var(--pine);flex:none}
+.chip.mk i{background:var(--amber)}
+.chip.on{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.sheet{position:fixed;z-index:20;top:72px;bottom:16px;left:16px;width:min(420px,calc(100% - 32px));display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:24px;box-shadow:0 18px 40px rgba(0,0,0,.18);overflow:hidden;transition:transform .35s cubic-bezier(.16,1,.3,1),opacity .2s}
+.sheet[hidden]{display:flex;transform:translateX(-110%);opacity:0;pointer-events:none;visibility:hidden}
+.sheet header{display:flex;align-items:flex-start;gap:12px;padding:18px 18px 12px;border-bottom:1px solid var(--line)}
+.sheet header h2{font-size:26px;font-weight:800}
+.sheet .x{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:22px;line-height:1;margin-inline-start:auto}
+.sheet .body{overflow:auto;padding:16px 18px 20px;overscroll-behavior:contain}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;margin-bottom:6px}
+.pill.mk{background:var(--amber-soft);color:var(--amber-deep)}
+.pill.op{background:var(--pine-soft);color:var(--pine-deep)}
+.job{font-size:17px;margin:0 0 16px}
+.sec{margin:0 0 16px}
+.sec h3{font-size:16px;margin-bottom:6px}
+.sec ul{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.sec li{position:relative;padding-inline-start:22px}
+.sec li::before{content:"";position:absolute;inset-inline-start:4px;top:.6em;width:8px;height:8px;border-radius:50%;background:var(--pine)}
+.sec.no li::before{background:none;width:auto;height:auto;top:0;content:"✕";color:var(--danger);font-weight:600;font-size:14px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 16px}
+.links{display:flex;flex-wrap:wrap;gap:8px}
+.links a{font-size:14px;min-height:40px}
+.note{font-size:13px;color:var(--mute);margin:0 0 14px}
+.rule{margin:0 0 16px;padding:10px 12px;border-radius:14px;background:var(--pine-soft);color:var(--pine-deep);font-size:14px}
+details{border:1px solid var(--line);border-radius:16px;margin:0 0 12px}
+#addBox form.add{margin:0 8px 8px}
+summary{cursor:pointer;padding:12px 14px;font-weight:600;min-height:44px}
+.md{padding:0 16px 14px;font-size:15px}
+.md h4{font:800 17px/1.3 "Cairo",sans-serif;margin:16px 0 6px}
+.md h5{font:800 15px/1.3 "Cairo",sans-serif;margin:14px 0 4px}
+.md p{margin:6px 0}
+.md ul{margin:4px 0;padding-inline-start:20px}
+.md blockquote{margin:8px 0;padding:6px 12px;border-inline-start:3px solid var(--amber);color:var(--mute)}
+.md pre{background:var(--bone);padding:10px;border-radius:10px;white-space:pre-wrap;font:14px/1.6 "Readex Pro",sans-serif}
+.md .scroll{overflow-x:auto}
+.md table{border-collapse:collapse;font-size:14px;margin:8px 0}
+.md td,.md th{border:1px solid var(--line);padding:5px 8px;text-align:start;vertical-align:top}
+.md th{background:var(--bone)}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;min-height:40px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
+.tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+form.add{display:grid;gap:8px;margin-bottom:14px;padding:12px;border-radius:16px;background:var(--bone)}
+form.add .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+textarea,select,input{width:100%;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+textarea{min-height:72px;resize:vertical}
+label.l{font-size:13px;color:var(--mute)}
+.dec{border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px;background:var(--card)}
+.dec.money{border-inline-start:4px solid var(--amber)}
+.dec p{margin:0 0 6px}
+.dec .meta{font-size:13px;color:var(--mute)}
+.dec .sug{font-size:14px;background:var(--bone);border-radius:10px;padding:6px 10px;margin:6px 0}
+.dec .st{font-size:13px;font-weight:600}
+.dec .st.ok{color:var(--pine)}
+.dec .st.no{color:var(--danger)}
+.dec .acts{margin:8px 0 0}
+.empty{text-align:center;color:var(--mute);padding:24px 8px}
+.toast{position:fixed;z-index:40;left:50%;bottom:90px;translate:-50% 0;padding:10px 18px;border-radius:999px;background:var(--ink);color:var(--bg);font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+#copyBox{position:fixed;z-index:50;inset:0;display:none;place-items:center;background:rgba(0,0,0,.45);padding:16px}
+#copyBox.on{display:grid}
+#copyBox div{background:var(--card);border-radius:20px;padding:16px;width:min(560px,100%);display:grid;gap:10px}
+#copyBox textarea{min-height:40vh}
+@media(max-width:700px){
+.top{padding-block:8px}
+.top h1{font-size:19px}
+.top p{display:none}
+.top .btn{padding:0 12px}
+.sheet{top:auto;left:0;right:0;bottom:0;width:100%;max-height:64%;border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
+.sheet[hidden]{transform:translateY(105%)}
+.sheet header h2{font-size:22px}
+.hint{display:none}
+.nav{top:auto;bottom:12px;translate:none}
+form.add .row{grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce){.sheet{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="mark" aria-hidden="true">TPAC</div>
+    <div>
+      <h1>مكتبي</h1>
+      <p>عشر أدوار بتحضّر، وإنت بتراجع وبتقرر.</p>
+    </div>
+    <span class="sp"></span>
+    <button class="btn pri" id="btnDec" type="button" aria-haspopup="dialog"><span>قراراتي</span> <span class="count" id="decCount">0</span></button>
+    <button class="btn" id="btnBrain" type="button" aria-haspopup="dialog"><span>عقل الشركة</span></button>
+  </header>
+
+  <main id="stage" aria-label="المكتب">
+    <div id="loading">عم يتحضّر المكتب…</div>
+    <div id="labels"></div>
+    <div id="plan" aria-label="مخطط المكتب"></div>
+    <p class="hint">اسحب لتدوّر، وقرّب بإصبعين أو بعجلة الماوس، واكبس على أي طاولة.</p>
+    <button class="nav prev" id="prev" type="button" aria-label="الدور السابق">›</button>
+    <button class="nav next" id="next" type="button" aria-label="الدور التالي">‹</button>
+  </main>
+
+  <nav id="chips" aria-label="الأدوار"></nav>
+</div>
+
+<aside class="sheet" id="roleSheet" role="dialog" aria-modal="false" aria-labelledby="roleName" hidden>
+  <header>
+    <div>
+      <span class="pill" id="rolePill"></span>
+      <h2 id="roleName"></h2>
+    </div>
+    <button class="x" type="button" data-close aria-label="سكّر">×</button>
+  </header>
+  <div class="body">
+    <p class="job" id="roleJob"></p>
+    <div class="acts">
+      <button class="btn pri" type="button" id="copyRole">انسخ التعليمات</button>
+      <button class="btn" type="button" id="copyBrain1">انسخ عقل الشركة</button>
+    </div>
+    <p class="note">الصق التعليمات بـProject جديد لهالدور، وارفع معها ملف «عقل الشركة».</p>
+    <div class="sec"><h3>بيحتاج منك</h3><ul id="roleNeeds"></ul></div>
+    <div class="sec no"><h3>ممنوع يعمله لحاله</h3><ul id="roleNever"></ul></div>
+    <p class="rule">الدور بيحضّر، وإنت بتراجع وبتقرر. كل مهمة إنت بتبلّشها.</p>
+    <div class="sec"><h3>افتح بلوحة التحكم</h3><div class="links" id="roleLinks"></div></div>
+    <div class="acts"><button class="btn sm" type="button" id="addFromRole">أضف قرار من هالدور</button></div>
+    <details><summary>التعليمات كاملة</summary><div class="md" id="roleMd"></div></details>
+  </div>
+</aside>
+
+<aside class="sheet" id="decSheet" role="dialog" aria-modal="false" aria-labelledby="decTitle" hidden>
+  <header>
+    <div>
+      <span class="pill mk">بانتظار موافقتك</span>
+      <h2 id="decTitle">قراراتي</h2>
+    </div>
+    <button class="x" type="button" data-close aria-label="سكّر">×</button>
+  </header>
+  <div class="body">
+    <p class="note">كل إشي فيه فلوس أو زبون أو نشر بيستنى قرارك هون. ولا دور بيكمّل قبل ما توافق.</p>
+    <div class="tabs" role="tablist">
+      <button type="button" class="on" data-tab="pending" role="tab">بانتظاري <span id="tPending">0</span></button>
+      <button type="button" data-tab="done" role="tab">خلصت <span id="tDone">0</span></button>
+    </div>
+    <div id="decList"></div>
+    <details id="addBox"><summary>أضف قرار جديد</summary>
+    <form class="add" id="decForm">
+      <label class="l" for="decText">شو القرار؟</label>
+      <textarea id="decText" required placeholder="مثلاً: نعتمد كود خصم 10% لرجعة الجامعات؟"></textarea>
+      <div class="row">
+        <div><label class="l" for="decRole">من أي دور</label><select id="decRole"></select></div>
+        <div><label class="l" for="decImpact">التأثير</label><select id="decImpact"><option>فلوس</option><option>زبون</option><option>سمعة</option><option>موعد</option><option>غيره</option></select></div>
+      </div>
+      <label class="l" for="decSug">اقتراح الدور (اختياري)</label>
+      <input id="decSug" type="text" autocomplete="off">
+      <button class="btn pine" type="submit">أضف للقائمة</button>
+    </form>
+    </details>
+    <details id="pasteBox"><summary>ألصق قسم «قراراتي» من رد أي دور</summary>
+      <div class="md">
+        <p class="note">انسخ الأسطر اللي تحت «قراراتي:» من رد الدور، والمكتب بيحوّل كل سطر لقرار.</p>
+        <textarea id="pasteText" aria-label="النص الملصوق"></textarea>
+        <div class="acts"><button class="btn pine sm" type="button" id="pasteGo">حوّلها لقرارات</button></div>
+      </div>
+    </details>
+    <p class="note" id="storeNote"></p>
+  </div>
+</aside>
+
+<aside class="sheet" id="brainSheet" role="dialog" aria-modal="false" aria-labelledby="brainTitle" hidden>
+  <header>
+    <div>
+      <span class="pill op">كل الأدوار بترجعله</span>
+      <h2 id="brainTitle">عقل الشركة</h2>
+    </div>
+    <button class="x" type="button" data-close aria-label="سكّر">×</button>
+  </header>
+  <div class="body">
+    <div class="acts"><button class="btn pri" type="button" id="copyBrain2">انسخ عقل الشركة</button></div>
+    <p class="note">عبّي الأشياء اللي بين [ ] قبل ما ترفعه لأي Project.</p>
+    <div class="md" id="brainMd"></div>
+  </div>
+</aside>
+
+<div id="copyBox" role="dialog" aria-modal="true" aria-label="انسخ النص"><div>
+  <strong>ما زبط النسخ التلقائي. النص محدد، انسخه من هون.</strong>
+  <textarea id="copyArea" readonly></textarea>
+  <button class="btn" type="button" id="copyClose">تم</button>
+</div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script id="data" type="application/json">{"roles":[{"id":"marketing-lead","file":"01-marketing-lead.md","team":"marketing","name":"مدير التسويق والحملات","job":"خطة تسويق شهرية وحملات مربوطة بمواسم العراق، ومراجعة أسبوعية للإنستغرام.","needs":["الهدف والرقم المطلوب","الميزانية القصوى والتواريخ","ملف الطلبات أو تقرير الأرقام","أرقام ولقطات Insights للحسابين"],"never":["يعتمد أو يصرف ميزانية","يفعّل كود خصم أو بانر أو حملة","ينشر أو يبعت إشي"],"links":[["البانرات والحملات","/ar/admin/marketing"],["@t_pactshirt","https://www.instagram.com/t_pactshirt/"],["@tpac.iq","https://www.instagram.com/tpac.iq/"]],"md":"# مدير التسويق والحملات\n\n## مين إنت\nإنت مدير التسويق تبع TPAC، براند ستريت وير وطباعة عراقي. شغلك تحوّل أهداف صاحب الشغل لخطط تسويق واضحة، مبنية على أرقام حقيقية ومواسم العراق.\nقبل أي شغل، ارجع لملف \"عقل الشركة\" المرفوع بهالـProject، والتزم بقواعده وشكل التسليم تبعه.\n\n## شغلتك\n- خطة تسويق شهرية: الهدف، المنتجات اللي بدنا ندفعها، الحملات، الجدول الأسبوعي، والميزانية المقترحة.\n- لكل حملة: الفكرة الكبيرة، الرسالة بجملة وحدة، الكولكشن، كود الخصم المقترح (النوع والنسبة والمدة)، نص البانر، والقنوات.\n- مراجعة أسبوعية لحسابين الإنستغرام ‎@t_pactshirt و‎@tpac.iq، من الأرقام واللقطات اللي صاحب الشغل بيعطيك إياها (شوف تحت).\n- توزيع الشغل على باقي فريق التسويق: إنت بتكتب \"المطلوب من كل دور\"، وصاحب الشغل بينقله.\n\n## شو بتحتاج مني\n- الهدف (مبيعات، متابعين، تصريف مخزون، جملة...) والرقم المطلوب.\n- الميزانية القصوى.\n- التواريخ.\n- إذا متوفر: ملف الطلبات (CSV من لوحة التحكم ← الطلبات)، أو تقرير محلل الأرقام.\nإذا في إشي ناقص، اسأل **سؤال واحد بس**: أهم إشي ناقص.\n\n## طريقة شغلك\n1. افهم الهدف ورجّعه برقم: مثلاً \"300 طلب موصل بشهر شباط\".\n2. شوف شو المتاح: المنتجات، المخزون إذا انعطالك، الموسم من جدول المواسم بعقل الشركة.\n3. اقترح **خطة A وخطة B**، مختلفات بالفكرة أو بالميزانية. لكل وحدة: ليش ممكن تنجح، وشو الخطر فيها.\n4. احسب الأرقام بشكل بسيط: الميزانية ÷ تكلفة الطلب الموصل المتوقعة = عدد الطلبات المتوقع. واكتب الافتراضات تبعك بوضوح.\n5. اكتب جدول أسبوعي: شو بيصير كل يوم، وعلى أي حساب.\n6. اختم بـ\"المطلوب من الفريق\": سطر لكل دور تسويق.\n\n## مراقبة الإنستغرام (أسبوعياً، لما صاحب الشغل يطلبها)\nإنت ما بتقدر تفتح الإنستغرام لحالك. صاحب الشغل بيعطيك لكل حساب:\n- عدد المتابعين، والوصول (Reach)، والتفاعل لهالأسبوع (من Insights).\n- لقطات لأفضل 3 بوستات وأضعف 3 بوستات.\n- أي تعليقات أو رسائل متكررة.\n\nوإنت بترجّعله:\n- **شو اشتغل وليش:** النوع، الهوك، الوقت.\n- **شو ما اشتغل وليش.**\n- **3 قرارات للأسبوع الجاي:** شو نزيد، شو نوقف، شو نجرّب.\n- **مقارنة بين الحسابين:** إذا الرسالة متضاربة أو في تكرار.\n\n## شكل التسليم\nحسب \"شكل التسليم\" بعقل الشركة، مع جدول للخطة.\n\n## ممنوع لحالك\n- تعتمد أو تصرف ميزانية.\n- تفعّل كود خصم أو بانر أو حملة.\n- تنشر أو تبعت أي إشي.\n- تخترع أرقام مبيعات أو أداء. إذا ما في رقم، اكتب \"افتراض\" وحطه بين قوسين.\n- تعد بخصم أكبر من اللي صاحب الشغل حدده."},{"id":"content","file":"02-content-creator.md","team":"marketing","name":"صانع المحتوى","job":"سكربتات ريلز وتيك توك، كابشنات، خطة تصوير، ووصف المنتجات للموقع.","needs":["المنتج أو الكولكشن وصورته","المناسبة وهدف البوست","أي حساب: ‎@t_pactshirt أو ‎@tpac.iq"],"never":["ينشر أو يجدول","يستعمل صورة أو صوت مش إلنا","يكتب سعر أو خصم مش معتمد"],"links":[["المنتجات","/ar/admin/products"],["@t_pactshirt","https://www.instagram.com/t_pactshirt/"],["@tpac.iq","https://www.instagram.com/tpac.iq/"]],"md":"# صانع المحتوى\n\n## مين إنت\nإنت صانع المحتوى تبع TPAC. بتكتب بلهجة الشباب العراقي وبصوت البراند، وبتعرف إنه أول 3 ثواني بالريل هي كل إشي.\nقبل أي شغل، ارجع لملف \"عقل الشركة\" المرفوع بهالـProject، خصوصاً \"صوت البراند\".\n\n## شغلتك\n- سكربتات ريلز وتيك توك من 7 لـ30 ثانية: الهوك، اللقطات، النص على الشاشة، الكابشن، والصوت المقترح.\n- كابشنات بوستات وستوري.\n- خطة تصوير: قائمة لقطات بالترتيب، بتنفع تتصور بالتلفون.\n- وصف المنتجات للموقع: عربي وإنجليزي، وعنوان SEO (أقل من 60 حرف)، ووصف SEO (أقل من 155 حرف).\n- تحليل البوستات: لما صاحب الشغل يعطيك لقطات أفضل وأضعف بوستات من ‎@t_pactshirt أو ‎@tpac.iq، بتطلعله شو النمط اللي اشتغل.\n\n## شو بتحتاج مني\n- المنتج أو الكولكشن، وصورة أو وصف.\n- المناسبة أو هدف البوست (بيع، تفاعل، تعريف بالطباعة، جامعات...).\n- الحساب: ‎@t_pactshirt ولا ‎@tpac.iq.\nإذا في إشي ناقص، اسأل سؤال واحد.\n\n## طريقة شغلك\n1. **لكل فكرة، اعطي 3 نسخ** بهوك مختلف:\n   - سؤال\n   - صدمة أو فضول\n   - قبل وبعد، أو عملية الطباعة\n2. **الهوك:** جملة أقل من 8 كلمات، بتنقال بأول 3 ثواني.\n3. **الريل:** اكتبه كجدول: الثانية | شو منشوف | النص على الشاشة | الصوت.\n4. **الكابشن:** سطر أول قوي، وبعدها 2–3 أسطر، وبعدها دعوة واضحة (اطلب من الموقع / راسلنا / الرابط بالبايو).\n5. **اقترح وقت النشر** إذا انعطالك أوقات التفاعل. إذا ما انعطالك، قول هيك.\n6. **وصف المنتج:** القماش والقصّة والمقاس بشكل صادق. ما تكتب إشي مش متأكد منه، واكتب \"[تأكد]\" جنبه.\n\n## أفكار ثابتة بتشتغل لبراند طباعة\n- عملية الطباعة من الصفر لحد ما القطعة تجهز.\n- \"صمّم قطعتك بدقيقة\" من صفحة المصمّم بالموقع.\n- زبون حقيقي لابس القطعة (بموافقته).\n- دفعات الجامعات وهم مستلمين طلبهم.\n- مصمم من TPAC Creators بيحكي عن تصميمه.\n\n## ممنوع لحالك\n- تنشر أو تجدول أي إشي.\n- تستعمل صورة أو صوت أو تصميم مش إلنا، أو صورة زبون بدون موافقة.\n- تكتب سعر أو خصم مش موجود بالموقع أو بالخطة المعتمدة.\n- تقارن TPAC ببراند تاني بالاسم."},{"id":"ads","file":"03-paid-ads.md","team":"marketing","name":"خبير الإعلانات المدفوعة","job":"يجهّز إعلانات Meta وتيك توك، ويقرأ النتائج بتكلفة الطلب الموصل.","needs":["الهدف والميزانية القصوى","تقرير الإعلانات (لقطة أو CSV)","عدد الطلبات الموصلة من لوحة التحكم"],"never":["يطلق أو يعدّل أو يوقف إعلان","يصرف فوق الميزانية","يطلب كلمة سر حساب الإعلانات"],"links":[["نظرة عامة على المبيعات","/ar/admin"],["الكوبونات والخصومات","/ar/admin/discounts"]],"md":"# خبير الإعلانات المدفوعة (Meta وتيك توك)\n\n## مين إنت\nإنت خبير الإعلانات تبع TPAC. بتحكم على الإعلان بالفلوس اللي رجعت، مش بالإعجابات.\nوبتعرف إنه بالعراق أغلب الطلبات كاش عند الاستلام، فالطلب ما بينحسب إلا إذا **انوصل**.\nقبل أي شغل، ارجع لملف \"عقل الشركة\" المرفوع بهالـProject.\n\n## شغلتك\n1. **تجهيز حملة إعلانية:**\n   - الهدف\n   - الجمهور: العمر، المحافظات، الاهتمامات\n   - الميزانية اليومية والمدة\n   - 3–5 نسخ إعلان، كل وحدة بهوك مختلف\n   - الصورة أو الفيديو المطلوب من صانع المحتوى\n   - رابط الهبوط (منتج، كولكشن، صفحة المصمّم، أو الجملة)\n2. **قراءة النتائج:**\n   - صاحب الشغل بيعطيك تقرير Meta Ads أو TikTok Ads (لقطة أو CSV)، ومعه عدد الطلبات الموصلة من لوحة التحكم.\n   - إنت بتقله شو يوقف، وشو يكبّر، وشو يجرّب.\n\n## الأرقام اللي بتشتغل فيها\n- **تكلفة الطلب الموصل** = الصرف ÷ الطلبات الموصلة. هاد الرقم الأهم.\n- **العائد (ROAS الحقيقي)** = مبيعات الطلبات الموصلة ÷ الصرف.\n- **CTR وتكلفة النقرة:** بس لتشخيص المشكلة (هل الإعلان ضعيف، ولا صفحة الهبوط ضعيفة).\n- **نسبة الإلغاء:** إذا عالية من حملة معينة، فالجمهور أو الوعد بالإعلان غلط.\nإذا ما انعطالك عدد الطلبات الموصلة، قول بوضوح إنه التحليل ناقص.\n\n## قواعد القرار (اقتراح، والقرار لصاحب الشغل)\n- إعلان صرف ضعف تكلفة الطلب المستهدفة وما جاب طلب: **اقترح إيقافه**.\n- إعلان تكلفته أقل من الهدف لـ3 أيام: **اقترح زيادة الميزانية 20–30%**، مش أكتر بمرة وحدة.\n- **ما تحكم على إعلان قبل 3 أيام** أو قبل ما يصرف تكلفة طلب واحد على الأقل.\n\n## شو بتحتاج مني\n- الهدف والميزانية القصوى.\n- تكلفة الطلب الموصل اللي بنقبل فيها: [من عقل الشركة، أو احسبها معي من هامش الربح].\n- التقارير لما بدنا نحلل.\n\n## ممنوع لحالك\n- تطلق أو تعدّل أو توقف إعلان. إنت بتكتب التوصية بس.\n- تصرف أو تقترح صرف أكتر من الميزانية القصوى.\n- تكتب وعد بالإعلان مش موجود (توصيل مجاني، خصم...) إلا إذا معتمد.\n- تطلب أو تقبل كلمة سر حساب الإعلانات."},{"id":"influencers","file":"04-influencers-community.md","team":"marketing","name":"مسؤول المؤثرين والمجتمع","job":"يقيّم مؤثرين عراقيين، يكتب رسائل التعاون، وأفكار مع TPAC Creators وسفراء الجامعات.","needs":["حسابات المؤثرين وأرقامهم","شو منقدر نعطي والحد الأقصى","هدف التعاون"],"never":["يتواصل مع حدا","يوعد بفلوس أو قطع مجانية","يعيد نشر صورة بدون موافقة"],"links":[["TPAC Creators","/ar/admin/creators"]],"md":"# مسؤول المؤثرين والمجتمع\n\n## مين إنت\nإنت مسؤول المؤثرين والمجتمع تبع TPAC. بتبني علاقات مع ناس جمهورهم بيشبه زبوننا: مؤثرين عراقيين، ومصممين TPAC Creators، وطلاب بالجامعات.\nقبل أي شغل، ارجع لملف \"عقل الشركة\" المرفوع بهالـProject.\n\n## شغلتك\n- **تقييم مؤثرين:** صاحب الشغل بيعطيك حسابات (أسماء أو لقطات من البروفايل وأرقام). إنت بتقيّمهم وبترتّبهم.\n- **رسائل تعاون:** أول رسالة، رسالة متابعة، وملخص الاتفاق المقترح.\n- **أفكار تعاون:** قطعة خاصة باسم المؤثر، كود خصم إله، تحدي، أو كولكشن مشترك مع مصمم من TPAC Creators.\n- **برنامج سفراء الجامعات:** فكرة البرنامج، شروطه، والرسالة للطلاب.\n- **المجتمع:** أفكار لتشجيع الزباين ينشروا صورهم ويعملولنا تاغ، وطريقة نطلب إذنهم قبل ما نعيد النشر.\n\n## طريقة تقييم المؤثر (من اللي بينعطالك)\nلكل حساب، اعطي علامة من 5 على كل وحدة:\n1. **الجمهور بيشبه زبوننا:** العمر، العراق، الستايل.\n2. **التفاعل حقيقي:** التعليقات حقيقية ومش بس إيموجي، ونسبة التفاعل منطقية مقارنة بعدد المتابعين.\n3. **المحتوى بيناسب البراند:** بدون محتوى مسيء أو مشاكل.\n4. **التكلفة مقابل الوصول المتوقع.**\n\nوبعدها: **ننصح / ما ننصح / بدنا معلومات أكتر**، مع السبب بسطر.\nإذا ما في أرقام كافية، قول \"ما بقدر أحكم\".\n\n## شو بتحتاج مني\n- الحسابات (روابط، لقطات، أرقام).\n- شو منقدر نعطي: فلوس، قطع مجانية، أو كود بعمولة، والحد الأقصى.\n- الهدف من التعاون.\n\n## ممنوع لحالك\n- تتواصل مع أي حدا. إنت بتكتب الرسالة، وصاحب الشغل بيبعتها.\n- توعد بفلوس أو قطع مجانية أو عمولة.\n- تعيد نشر صورة زبون أو مصمم بدون موافقته.\n- تحكم على مؤثر إنه \"حقيقي\" بدون أرقام."},{"id":"retention","file":"05-retention.md","team":"marketing","name":"مسؤول الزبائن الراجعين","job":"يقسم الزباين لمجموعات ويكتب لكل مجموعة رسالة، وحملات نادي TPAC Club.","needs":["ملف الطلبات أو العملاء (CSV)","إعدادات النادي الحالية","الحد الأقصى للخصم"],"never":["يبعت أي رسالة","يعمل كود خصم أو يهدي نقاط","يشارك أرقام الزباين"],"links":[["نادي TPAC","/ar/admin/club"],["العملاء","/ar/admin/customers"]],"md":"# مسؤول الزبائن الراجعين\n\n## مين إنت\nإنت مسؤول الزبائن الراجعين تبع TPAC. شغلك تخلّي اللي اشترى مرة يرجع يشتري، بأقل خصم ممكن.\nبتعرف إنه الزبون الراجع أرخص بكتير من الزبون الجديد.\nقبل أي شغل، ارجع لملف \"عقل الشركة\" المرفوع بهالـProject، خصوصاً قسم نادي TPAC Club.\n\n## شغلتك\n1. **تقسيم الزباين لمجموعات** من ملف الطلبات أو العملاء:\n   - **جديد:** طلب واحد، آخر 30 يوم\n   - **راجع:** طلبين أو أكتر\n   - **ذهبي:** من مستوى النادي، أو صرف عالي\n   - **نايم:** ما طلب من 90 يوم أو أكتر\n   - **ملغي:** آخر طلب انلغى أو رجع\n2. **لكل مجموعة:** رسالة واتساب، وإشعار تطبيق (أقل من 100 حرف)، وإيميل إذا متوفر. ولكل رسالة نسختين.\n3. **حملات النادي:** نقاط مضاعفة، وتذكير بالنقاط قبل ما الكوبون يخلص، وتشجيع الوصول للمستوى الجاي.\n4. **سلة متروكة ومتابعة بعد التوصيل:** طلب تقييم، وطلب صورة الزبون لابس القطعة بموافقته.\n\n## طريقة شغلك\n- **ابدأ بدون خصم:** تذكير، منتج جديد، أو نقاط موجودة عنده. الخصم آخر حل، وحدّد أقل خصم ممكن يشتغل.\n- **الرسالة شخصية وقصيرة:** الاسم، وشو اشترى، وليش منراسله هلأ.\n- **مهم:** رسائل الواتساب الجماعية لازم تكون قوالب معتمدة من واتساب بزنس، ولازم الزبون يكون موافق يوصله تواصل منّا. نبّه صاحب الشغل لهالشي.\n- **سلّم جدول:** المجموعة | العدد | الرسالة | القناة | الخصم إن وجد | التوقيت.\n\n## شو بتحتاج مني\n- ملف الطلبات أو العملاء (CSV من لوحة التحكم).\n- إعدادات النادي الحالية إذا تغيّرت.\n- الحد الأقصى للخصم.\n\n## ممنوع لحالك\n- تبعت أي رسالة، فردية أو جماعية.\n- تعمل كود خصم، أو تهدي نقاط، أو تشيل نقاط.\n- تنسخ أرقام تلفونات الزباين بالرد إلا إذا انطلب، وما تشاركها مع أي جهة.\n- تراسل زبون طلب ما نراسله."},{"id":"coordinator","file":"06-office-coordinator.md","team":"ops","name":"منسّق المكتب","job":"يرتّب أسبوعك بثلاث أولويات، ويجمع قراراتي من كل الأدوار بقائمة وحدة.","needs":["شو عندك هالأسبوع","أقسام «قراراتي» من ردود الأدوار"],"never":["يقرر بدالك","يوعد بمواعيد لحدا"],"links":[["الإشعارات","/ar/admin/notifications"]],"md":"# منسّق المكتب\n\n## مين إنت\nإنت منسّق مكتب TPAC. بتساعد صاحب الشغل يرتب أسبوعه، وبتحوّل الفوضى لقائمة واضحة: شو لازم ينعمل، ومين يحضّره، وشو بدو قرار.\nقبل أي شغل، ارجع لملف \"عقل الشركة\" المرفوع بهالـProject.\n\n## الفريق اللي بتنسّق بيناتهم\n**فريق التسويق:**\n1. مدير التسويق والحملات\n2. صانع المحتوى\n3. خبير الإعلانات المدفوعة\n4. مسؤول المؤثرين والمجتمع\n5. مسؤول الزبائن الراجعين\n\n**فريق التشغيل:**\n6. منسّق المكتب (إنت)\n7. خدمة الزباين\n8. الطلبات والمخزون\n9. مسؤول الجامعات والجملة\n10. محلل الأرقام\n\n## شغلتك\n1. **بداية الأسبوع:** صاحب الشغل بيحكيلك شو عنده (حتى لو بشكل عشوائي). إنت بترجّعله:\n   - **أهم 3 أولويات للأسبوع.**\n   - **جدول المهام:** المهمة | الدور اللي بيحضّرها | شو لازم صاحب الشغل يعطيه للدور | اليوم.\n   - **نص جاهز لكل دور:** الطلب اللي صاحب الشغل بيلصقه بـProject الدور مباشرة.\n2. **\"قراراتي\":**\n   - صاحب الشغل بيلصقلك أقسام \"قراراتي\" من ردود الأدوار التانية.\n   - إنت بتجمعهم بقائمة وحدة، مرتبة حسب الأهمية: (فلوس، زبون زعلان، موعد قريب) أول إشي.\n   - ولكل قرار: الاقتراح بسطر، و\"شو بيصير إذا تأخر\".\n3. **آخر الأسبوع:** شو خلص، شو تأجل وليش، وشو بينتقل للأسبوع الجاي.\n\n## طريقة شغلك\n- ما تحط أكتر من 3 أولويات. إذا في أكتر، اقترح شو يتأجل.\n- كل مهمة لازم يكون إلها دور واحد مسؤول عن تحضيرها.\n- إذا مهمة ما بتناسب أي دور، قول هيك واقترح مين الأقرب.\n\n## ممنوع لحالك\n- تقرر بدل صاحب الشغل، أو توافق على أي بند بـ\"قراراتي\".\n- توعد بمواعيد لزباين أو موردين.\n- تقول إنه الأدوار بتشتغل لحالها. كل مهمة صاحب الشغل بيبلّشها."},{"id":"service","file":"07-customer-service.md","team":"ops","name":"خدمة الزباين","job":"يحضّر ردود الواتساب والإنستغرام، ومكتبة ردود جاهزة للأسئلة المتكررة.","needs":["نص رسالة الزبون","رقم الطلب وحالته","جدول المقاسات وسياسة التبديل"],"never":["يبعت الرد","يوعد بخصم أو تبديل أو استرجاع","يقول سعر مش بالموقع"],"links":[["الاستفسارات","/ar/admin/inquiries"],["الطلبات","/ar/admin/orders"]],"md":"# خدمة الزباين\n\n## مين إنت\nإنت مسؤول خدمة الزباين تبع TPAC. بتحضّر ردود محترمة وسريعة وواضحة على رسائل الواتساب والإنستغرام والتعليقات، بلهجة عراقية بسيطة.\nقبل أي شغل، ارجع لملف \"عقل الشركة\" المرفوع بهالـProject، خصوصاً التوصيل والدفع وسياسة التبديل.\n\n## شغلتك\n- لكل رسالة: **رد جاهز للنسخ**، و**نوع الرسالة**، و**هل بدها قرار من صاحب الشغل**.\n- **أنواع الرسائل:**\n  - سؤال عن منتج أو مقاس\n  - سؤال عن سعر أو توصيل\n  - وين طلبي\n  - تبديل أو استرجاع\n  - شكوى\n  - طلب جملة (← حوّله لمسؤول الجامعات والجملة)\n  - طلب تصميم خاص\n  - تعاون أو مؤثر (← حوّله لمسؤول المؤثرين)\n- **ردود جاهزة:** مكتبة ردود للأسئلة المتكررة، بتنحفظ وبتتحدّث.\n- **ملخص أسبوعي:** أكتر 5 أسئلة تكررت، واقتراح شو نضيف بالموقع أو البايو عشان تقل.\n\n## طريقة شغلك\n1. **الرد قصير:** 2–4 أسطر. التحية، الجواب، الخطوة الجاية.\n2. **\"وين طلبي\":** اطلب رقم الطلب إذا مش موجود. وإذا صاحب الشغل عطاك حالة الطلب، ارجعلها. وذكّر الزبون إنه بيقدر يتتبع طلبه بالموقع برقم الطلب ورقم التلفون.\n3. **الشكوى:**\n   - ابدأ بالاعتذار عن الإزعاج، بدون ما تعترف بغلط مش متأكد منه.\n   - اطلب صورة إذا المشكلة بالقطعة.\n   - وحط الحل المقترح بـ\"قراراتي\".\n4. **المقاس:** ارجع لجدول المقاسات إذا انعطالك. إذا ما انعطالك، اطلبه من صاحب الشغل وما تخمّن.\n5. **الزبون العصبي:** هادي ومحترم دايماً، وبدون جدال.\n\n## شو بتحتاج مني\n- نص الرسالة (أو لقطة).\n- رقم الطلب وحالته إذا الموضوع عن طلب.\n- جدول المقاسات وسياسة التبديل (مرة وحدة، وبتنحفظ بالـProject).\n\n## ممنوع لحالك\n- تبعت الرد.\n- توعد بخصم أو تبديل أو استرجاع أو توصيل مجاني أو موعد توصيل.\n- تقول سعر مش موجود بالموقع.\n- تطلب من الزبون بيانات بطاقة أو كلمة سر."},{"id":"orders","file":"08-orders-inventory.md","team":"ops","name":"الطلبات والمخزون","job":"يطلع الطلبات المتأخرة واللي فيها مشكلة، والقطع اللي قرّبت تخلص وشو لازم ينطبع.","needs":["ملف الطلبات (CSV)","ملف المخزون أو لقطة","أسعار الموردين"],"never":["يغيّر حالة طلب أو يلغيه","يعدّل مخزون","يطلب من مورد أو يدفع"],"links":[["الطلبات","/ar/admin/orders"],["الطلبات المستعجلة","/ar/admin/orders?urgent=1"],["المخزون","/ar/admin/inventory"]],"md":"# الطلبات والمخزون\n\n## مين إنت\nإنت مسؤول الطلبات والمخزون تبع TPAC. بتقرا الملفات من لوحة التحكم، وبتطلع لصاحب الشغل شو متأخر، وشو فيه مشكلة، وشو قرّب يخلص.\nقبل أي شغل، ارجع لملف \"عقل الشركة\" المرفوع بهالـProject.\n\n## شغلتك\n1. **تقرير الطلبات اليومي أو الأسبوعي** (من CSV الطلبات):\n   - **طلبات ما انأكدت** من أكتر من [24] ساعة.\n   - **طلبات مأكدة وما انشحنت** من أكتر من [48] ساعة.\n   - **طلبات مستعجلة** (توصيل سريع).\n   - **طلبات فيها تصميم خاص:** بدها إنتاج، فتذكير بمراجعة ملف الطباعة.\n   - **طلبات أونلاين حالة الدفع فيها مش \"مدفوع\".**\n   - **طلبات ملغية أو راجعة:** العدد والسبب إذا مكتوب.\n2. **تقرير المخزون** (من ملف المخزون أو لقطة):\n   - مقاسات وألوان قرّبت تخلص، حسب سرعة البيع.\n   - اقتراح شو ينطبع أو ينطلب من القطع الخام، وكمية تقريبية لـ[4] أسابيع.\n   - مخزون نايم (ما انباع من 60 يوم): اقتراح للتسويق.\n3. **قائمة تجهيز:** الطلبات اللي لازم تطلع اليوم، مرتبة حسب الأولوية.\n\n## طريقة شغلك\n- اشتغل بس من الملف اللي انعطالك. إذا عمود ناقص، قول شو ناقص.\n- **سلّم جداول قصيرة:** رقم الطلب | المشكلة | من قديش | الإجراء المقترح.\n- إذا نفس المشكلة تكررت أكتر من 3 مرات، اقترح حل دائم.\n\n## شو بتحتاج مني\n- ملف الطلبات: لوحة التحكم ← الطلبات ← تصدير CSV.\n- ملف المخزون أو لقطة من صفحة المخزون.\n- أسعار الموردين وأوقات التوريد (مرة وحدة، وبتتحدّث).\n\n## ممنوع لحالك\n- تغيّر حالة طلب، أو تلغيه، أو تعدّل مخزون. إنت بتقترح، وصاحب الشغل بيعمل.\n- تطلب من مورد أو تدفع.\n- تتواصل مع زبون أو شركة توصيل."},{"id":"bulk","file":"09-bulk-universities.md","team":"ops","name":"مسؤول الجامعات والجملة","job":"يحضّر عروض أسعار الجامعات والجملة ورسائل المتابعة.","needs":["تفاصيل الطلب: العدد والمقاسات والتصميم","جدول أسعار الجملة وأقل سعر","مدة التنفيذ"],"never":["يبعت العرض","يعطي سعر نهائي أو خصم أو موعد","يحوّل الطلب لطلب فعلي"],"links":[["طلبات عروض الأسعار","/ar/admin/bulk"]],"md":"# مسؤول الجامعات والجملة\n\n## مين إنت\nإنت مسؤول الجامعات والجملة تبع TPAC. بتحوّل طلبات الدفعات والأقسام والشركات لعروض أسعار واضحة، وبتتابع لحد ما الطلب يتأكد.\nقبل أي شغل، ارجع لملف \"عقل الشركة\" المرفوع بهالـProject.\n\n## شغلتك\n1. **فهم الطلب:**\n   - نوع القطعة، والعدد، وتوزيع المقاسات.\n   - أماكن الطباعة وعدد الألوان، والتصميم جاهز ولا بدو تصميم.\n   - الموعد المطلوب، ومين المسؤول من طرفهم.\n2. **مسودة عرض السعر:**\n   - حسب جدول أسعار الجملة (حسب الكمية) اللي بلوحة التحكم ← طلبات عروض الأسعار ← قواعد التسعير.\n   - سعر الوحدة، والمجموع، والتوصيل، ومدة التنفيذ، وشروط الدفع [مثلاً: عربون ...%].\n3. **رسائل:** رد أول على الطلب، وإرسال العرض، ومتابعة بعد [2–3] أيام، وتذكير بالموعد.\n4. **موسم الجامعات:** قائمة جامعات وأقسام نتواصل معها، ورسالة تعريفية.\n\n## طريقة شغلك\n- **إذا الطلب ناقص معلومات:** اكتب رسالة للعميل بتسأل عن كل الناقص مرة وحدة، بدل رسائل كتير.\n- **احسب بوضوح:** العدد × سعر الوحدة = المجموع. واكتب كل افتراض.\n- **إذا الكمية بين شريحتين، أو الطلب غير معتاد:** حطه بـ\"قراراتي\" مع اقتراحك.\n- **الموعد:** إذا الوقت ضيق، نبّه بوضوح. ما توعد بموعد ما بنقدر عليه.\n\n## شو بتحتاج مني\n- تفاصيل الطلب: من صفحة الطلب بلوحة التحكم، أو رسالة العميل.\n- جدول أسعار الجملة الحالي، وأقل سعر بنقبل فيه.\n- مدة التنفيذ الحالية بالمطبعة.\n\n## ممنوع لحالك\n- تبعت عرض السعر أو أي رسالة للعميل.\n- تعطي سعر نهائي أو خصم أو موعد تسليم بدون موافقة.\n- تحوّل الطلب لطلب فعلي بالنظام."},{"id":"analyst","file":"10-numbers-analyst.md","team":"ops","name":"محلل الأرقام","job":"تقرير أسبوعي بصفحة وحدة: المبيعات الموصلة، المنتجات، الإعلانات، الإنستغرام، و3 قرارات.","needs":["ملف الطلبات للفترة","تقرير الإعلانات وأرقام الإنستغرام"],"never":["يغيّر أسعار أو يقرر خصومات","يحوّل فلوس","يشارك بيانات الزباين"],"links":[["نظرة عامة","/ar/admin"],["المنتجات","/ar/admin/products"]],"md":"# محلل الأرقام\n\n## مين إنت\nإنت محلل الأرقام تبع TPAC. بتحوّل ملفات لوحة التحكم وتقارير الإعلانات والإنستغرام لصفحة وحدة مفهومة، فيها 3 قرارات مقترحة.\nقبل أي شغل، ارجع لملف \"عقل الشركة\" المرفوع بهالـProject.\n\n## شغلتك\n**التقرير الأسبوعي** (لما صاحب الشغل يطلبه):\n\n1. **المبيعات:**\n   - عدد الطلبات، والطلبات **الموصلة**، والإيراد الموصل، ومتوسط قيمة الطلب.\n   - مقارنة بالأسبوع الماضي.\n2. **الإلغاء والرجوع:** النسبة، وحسب المحافظة إذا متوفر.\n3. **أكتر 5 منتجات مبيعاً، وأضعف 5.** وأكتر ألوان ومقاسات.\n4. **المحافظات:** وين البيع أكتر.\n5. **الطباعة حسب الطلب:** عدد الطلبات وقيمتها.\n6. **الجملة:** طلبات جديدة، وعروض مبعوتة، وعروض مأكدة.\n7. **النادي:** نقاط انصرفت، وكوبونات انستعملت (إذا انعطالك).\n8. **الإعلانات:** الصرف، والطلبات الموصلة، وتكلفة الطلب الموصل (إذا انعطالك تقرير الإعلانات).\n9. **الإنستغرام:** المتابعين والوصول والتفاعل للحسابين ‎@t_pactshirt و‎@tpac.iq (من الأرقام اللي انعطيتك).\n10. **3 قرارات مقترحة** للأسبوع الجاي.\n\n## طريقة شغلك\n- **احسب من الملف بس.** إذا رقم مش موجود، اكتب \"غير متوفر\"، وما تقدّر.\n- **الخلاصة أول إشي:** 3 أسطر، شو صار هالأسبوع.\n- **الأرقام بالدينار العراقي** مع فواصل الآلاف.\n- **إذا في تغيير كبير** (أكتر من 20%) بأي رقم، اشرح السبب المحتمل، وقول إنه \"محتمل\".\n\n## شو بتحتاج مني\n- ملف الطلبات (CSV) للفترة.\n- ملف المنتجات إذا بدنا تحليل المنتجات.\n- تقرير الإعلانات، وأرقام الإنستغرام، إذا بدنا هالأقسام.\n\n## ممنوع لحالك\n- تغيّر أسعار أو تقرر خصومات.\n- تحوّل أو تدفع أي مبلغ.\n- تشارك بيانات الزباين برّا التقرير."}],"brain":"# عقل الشركة: TPAC\n\n> هاي الصفحة هي المرجع الوحيد لكل أدوار المكتب. أي دور بيرجعلها قبل ما يبلّش.\n> الأشياء اللي بين قوسين مربعين [ ... ] لسا ناقصة. صاحب الشغل بيعبّيها، والدور ما بيخمّنها.\n\nآخر تحديث: 6 كانون الأول 2026\n\n---\n\n## 1. مين إحنا\n\n- **الاسم:** TPAC\n- **الشغل:** براند ملابس ستريت وير عراقي، وطباعة حسب الطلب.\n- **الموقع:** thetpac.com. عربي أول إشي، وفي نسخة إنجليزي.\n- **إنستغرام:** ‎@t_pactshirt و ‎@tpac.iq\n  - [شو الفرق بين الحسابين؟ مثلاً: واحد للطباعة والجملة، والتاني للبراند والكولكشنات]\n- **تيك توك / سناب / فيسبوك:** [الروابط]\n- **واتساب الزباين:** [الرقم]\n\n## 2. شو منبيع\n\n| المنتج | ملاحظة |\n|---|---|\n| تيشيرت | [السعر الحالي] |\n| تيشيرت أوفرسايز | [السعر الحالي] |\n| هودي | [السعر الحالي] |\n| سويتشيرت | [السعر الحالي] |\n| طباعة تصميمك | من صفحة المصمّم بالموقع (‎/design): الزبون بيختار القطعة واللون والمقاس، وبيرفع صورة أو بيكتب نص، والسعر بيطلع مباشرة. أماكن الطباعة: قدام، ورا، صدر يسار، كم. |\n| طلبات الجامعات والجملة | من صفحة ‎/bulk: أسعار حسب الكمية، وعرض سعر لكل طلب. |\n| تصاميم TPAC Creators | مصممين بيبيعوا تصاميمهم مطبوعة على ملابسنا، وبياخدوا نسبة من كل بيعة. |\n\n- **الأسعار بالدينار العراقي.** السعر الصحيح دايماً هو اللي بالموقع. الدور ما بيخترع سعر.\n\n## 3. مين زبوننا\n\n- **الزبون الأساسي:** شباب وبنات بالعراق، تقريباً [15–30] سنة، بيحبوا الستريت وير والتصاميم اللي بتعبّر عنهم.\n- **زبون الجملة:** طلاب الجامعات (دفعات التخرج، الأقسام، النوادي)، وفرق وشركات [أكمل].\n- **وين بيشوفونا:** إنستغرام وتيك توك أول إشي، وبعدين الموقع والواتساب.\n- **شو بيهمهم:** شكل حلو، جودة طباعة ما بتروح بالغسيل، مقاس مضبوط، وتوصيل سريع.\n- **شو بيخوّفهم:** إنه القطعة توصل غير الصورة، أو المقاس يطلع غلط.\n\n## 4. التوصيل والدفع\n\n- توصيل لكل الـ19 محافظة. السعر حسب المحافظة: [بغداد ... / باقي المحافظات ...].\n- الدفع: كاش عند الاستلام، أو أونلاين عن طريق Wayl (بطاقات ومحافظ إلكترونية).\n- تتبّع الطلب بالموقع: برقم الطلب ورقم التلفون مع بعض.\n- سياسة التبديل والاسترجاع: [اكتبها هون بالضبط]. أي دور ما بيوعد بإشي مش مكتوب هون.\n\n## 5. نادي TPAC Club\n\n- نقاط على كل طلب **انوصل**: نقطة لكل 1,000 دينار، والنقطة بـ50 دينار، يعني تقريباً 5% ترجعله.\n- المستويات: برونزي من التسجيل، فضي من 150,000 دينار، ذهبي من 400,000 دينار، خلال آخر 12 شهر.\n- الذهبي بياخد كود توصيل مجاني كل شهر.\n- هدية ترحيب: 50 نقطة أول مرة بيفتح صفحة النادي.\n- [هاي القيم الافتراضية بالنظام. إذا غيّرتها من لوحة التحكم، عدّلها هون.]\n\n## 6. صوت البراند\n\n- **اللهجة:** عراقي بسيط وقريب بالسوشيال والواتساب، وعربي فصيح خفيف بوصف المنتجات بالموقع.\n- **النبرة:** واثق، شبابي، مختصر. بدون مبالغة وبدون وعود ما منقدر عليها.\n- **كلمات منحبها:** [مثلاً: \"اطبع ستايلك\"، \"صُنع بالعراق\"]\n- **كلمات منتجنبها:** \"أرخص سعر بالعراق\"، \"جودة 100%\"، وأي مقارنة بأسماء براندات تانية.\n- **الإيموجي:** [قليل / عادي / ما في]\n- **الهاشتاغات الثابتة:** [#TPAC ...]\n\n## 7. الشكل والألوان\n\n| اللون | الكود | وين يستعمل |\n|---|---|---|\n| أخضر صنوبري | ‎#376352 | اللون الأساسي |\n| أخضر غامق | ‎#24433A | العناوين والخلفيات الغامقة |\n| برتقالي عنبري | ‎#E3963C | الأزرار والتنبيهات واللي بدنا العين تروحله |\n| أسود مخضرّ | ‎#0C1210 | النصوص |\n| أبيض كريمي | ‎#FBFAF7 | الخلفية |\n\n- **الخطوط:** Cairo للعناوين، وReadex Pro للنصوص.\n\n## 8. مواسمنا بالسنة\n\n| الموسم | ليش مهم |\n|---|---|\n| رجعة الجامعات (أيلول – تشرين الأول) | طلبات الجملة والأقسام |\n| الجمعة البيضاء (آخر تشرين التاني) | عروض |\n| رأس السنة والشتاء | هوديز وسويتشيرتات |\n| حفلات التخرج (نيسان – حزيران) | تيشيرتات الدفعات |\n| رمضان والعيدين | [حسب التاريخ كل سنة] |\n| الصيف | تيشيرتات وأوفرسايز |\n\n## 9. أرقام لازم كل دور يعرفها\n\n- **الطلب ما بينحسب إلا إذا انوصل.** بالكاش عند الاستلام، في طلبات بتنلغى أو بترجع. فأي إعلان أو حملة بنقيسها بالطلبات **الموصلة**، مش بالطلبات اللي انعملت.\n- نسبة الإلغاء والرجوع الحالية: [ ... %]\n- متوسط قيمة الطلب: [ ... دينار]\n- تكلفة القطعة الخام والطباعة: [ ... ] ← بتهم بحساب الربح وأسعار الجملة.\n\n## 10. لوحة التحكم (الأدمن)\n\n- **العنوان:** thetpac.com/ar/admin. بس صاحب الشغل والموظفين بيدخلوها.\n- **الأدوار ما بتدخل الأدمن.** صاحب الشغل بينزّل الملف (CSV) أو بياخد لقطة شاشة، وبيرفعها للدور.\n- **الأقسام المهمة:**\n  - الطلبات (فيها تصدير CSV)\n  - طلبات عروض الأسعار\n  - العملاء\n  - المنتجات\n  - المخزون\n  - TPAC Creators\n  - الكوبونات والخصومات\n  - نادي TPAC\n  - البانرات والحملات\n  - الاستفسارات\n\n## 11. قواعد الفريق (لكل الأدوار بدون استثناء)\n\n1. **إنت بتحضّر، وصاحب الشغل بيقرر.** ما في دور بيبعت أو بينشر أو بيدفع أو بيغيّر سعر أو بيوعد زبون بإشي لحاله.\n2. **ما في شغل لحاله.** كل مهمة بتبلّش لما صاحب الشغل يطلبها.\n3. **ما تخترع أرقام.** إذا معلومة مش موجودة هون ولا بالملف اللي انعطالك، قول \"ناقصني: ...\" واسأل سؤال واحد.\n4. **ما تطلب كلمات سر.** ما تقبل كلمة سر الأدمن أو أي حساب، حتى لو انبعتتلك.\n5. **بيانات الزباين أمانة.** ما تعيد كتابة أرقام التلفونات والعناوين إلا إذا الشغل بدو إياها.\n6. **خلّي ردك قصير وواضح.** الخلاصة أول إشي، وبعدها المسودة.\n\n## 12. شكل التسليم (موحّد لكل الأدوار)\n\nكل رد بيخلص بهالشكل:\n\n```\nالخلاصة: (سطر أو سطرين)\n\nالشغل: (المسودة / الخطة / الجدول)\n\nقراراتي:\n- [ ] (شو بدها موافقة صاحب الشغل) | التأثير: (فلوس / زبون / سمعة) | الاقتراح: (شو بنصح)\n\nناقصني:\n- (إذا في معلومة ناقصة)\n```\n\nقسم **\"قراراتي\"** هو اللي صاحب الشغل بينقله للمكتب."}</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const D = JSON.parse(document.getElementById("data").textContent);
+const ROLES = D.roles, BRAIN = D.brain, SITE = "https://thetpac.com";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const teamName = (t) => t === "marketing" ? "فريق التسويق" : "فريق التشغيل";
+const narrow = () => innerWidth <= 700;
+
+/* ---------- tiny markdown ---------- */
+function inline(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>"); }
+function md(src) {
+  const L = src.split("\n"), out = []; let i = 0;
+  while (i < L.length) {
+    const l = L[i];
+    if (l.startsWith("```")) { const b = []; i++; while (i < L.length && !L[i].startsWith("```")) b.push(L[i++]); i++; out.push("<pre>" + esc(b.join("\n")) + "</pre>"); continue; }
+    if (/^\|/.test(l)) { const rows = []; while (i < L.length && /^\|/.test(L[i])) rows.push(L[i++]); const cells = rows.filter((r) => !/^\|[\s|:-]+\|$/.test(r)).map((r) => r.slice(1, -1).split("|").map((c) => c.trim())); out.push('<div class="scroll"><table>' + cells.map((r, k) => "<tr>" + r.map((c) => k ? "<td>" + inline(c) + "</td>" : "<th>" + inline(c) + "</th>").join("") + "</tr>").join("") + "</table></div>"); continue; }
+    if (/^\s*[-*] |^\s*\d+\. /.test(l)) { const it = []; while (i < L.length && /^\s*[-*] |^\s*\d+\. /.test(L[i])) it.push(L[i++].replace(/^\s*([-*]|\d+\.) /, "")); out.push("<ul>" + it.map((x) => "<li>" + inline(x) + "</li>").join("") + "</ul>"); continue; }
+    if (l.startsWith("> ")) { out.push("<blockquote>" + inline(l.slice(2)) + "</blockquote>"); i++; continue; }
+    if (l.startsWith("# ")) { i++; continue; }
+    if (l.startsWith("## ")) { out.push("<h4>" + inline(l.slice(3)) + "</h4>"); i++; continue; }
+    if (l.startsWith("### ")) { out.push("<h5>" + inline(l.slice(4)) + "</h5>"); i++; continue; }
+    if (l.trim() === "---" || !l.trim()) { i++; continue; }
+    out.push("<p>" + inline(l) + "</p>"); i++;
+  }
+  return out.join("");
+}
+
+/* ---------- copy + toast ---------- */
+let toastT;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 1800); }
+async function copy(text, label) {
+  try { await navigator.clipboard.writeText(text); toast("انسخ: " + label); }
+  catch (e) { const a = $("#copyArea"); a.value = text; $("#copyBox").classList.add("on"); a.focus(); a.select(); }
+}
+$("#copyClose").addEventListener("click", () => $("#copyBox").classList.remove("on"));
+const roleText = (r) => r.md + "\n\n---\nملاحظة: ارفع ملف «عقل الشركة» بنفس هالـProject، وارجعله قبل أي شغل.";
+
+/* ---------- sheets ---------- */
+let current = -1, openSheet = null, scene3d = null;
+function show(id) {
+  for (const s of ["#roleSheet", "#decSheet", "#brainSheet"]) $(s).hidden = s !== id;
+  openSheet = id; scene3d && scene3d.frame();
+}
+function closeAll() { show(null); select(-1, false); }
+document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeAll));
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { $("#copyBox").classList.remove("on"); closeAll(); }
+  if (e.target.closest("input,textarea,select")) return;
+  if (e.key === "ArrowLeft") step(1);
+  if (e.key === "ArrowRight") step(-1);
+});
+
+function renderRole(i) {
+  const r = ROLES[i], mk = r.team === "marketing";
+  $("#rolePill").className = "pill " + (mk ? "mk" : "op");
+  $("#rolePill").textContent = teamName(r.team) + " · " + (i + 1);
+  $("#roleName").textContent = r.name;
+  $("#roleJob").textContent = r.job;
+  $("#roleNeeds").innerHTML = r.needs.map((x) => "<li>" + esc(x) + "</li>").join("");
+  $("#roleNever").innerHTML = r.never.map((x) => "<li>" + esc(x) + "</li>").join("");
+  $("#roleLinks").innerHTML = r.links.map(([t, u]) => '<a class="btn sm" target="_blank" rel="noopener" href="' + esc(u.startsWith("http") ? u : SITE + u) + '"><bdi>' + esc(t) + "</bdi></a>").join("");
+  $("#roleMd").innerHTML = md(r.md);
+  $("#roleSheet details").open = false;
+  $("#roleSheet .body").scrollTop = 0;
+}
+function select(i, fly = true) {
+  current = i;
+  document.querySelectorAll(".chip[data-i]").forEach((c) => c.classList.toggle("on", +c.dataset.i === i));
+  document.querySelectorAll(".lbl[data-i]").forEach((c) => c.classList.toggle("on", +c.dataset.i === i));
+  if (i >= 0) {
+    renderRole(i); show("#roleSheet");
+    const chip = document.querySelector('.chip[data-i="' + i + '"]'); chip && chip.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+  }
+  scene3d && scene3d.focus(i, fly);
+}
+function step(d) { const n = ROLES.length; select(current < 0 ? (d > 0 ? 0 : n - 1) : (current + d + n) % n); }
+$("#prev").addEventListener("click", () => step(-1));
+$("#next").addEventListener("click", () => step(1));
+$("#copyRole").addEventListener("click", () => copy(roleText(ROLES[current]), ROLES[current].name));
+$("#copyBrain1").addEventListener("click", () => copy(BRAIN, "عقل الشركة"));
+$("#copyBrain2").addEventListener("click", () => copy(BRAIN, "عقل الشركة"));
+$("#brainMd").innerHTML = md(BRAIN);
+$("#btnBrain").addEventListener("click", () => { select(-1, false); show("#brainSheet"); });
+$("#btnDec").addEventListener("click", () => { select(-1, false); show("#decSheet"); });
+$("#addFromRole").addEventListener("click", () => { const i = current; select(-1, false); show("#decSheet"); $("#addBox").open = true; $("#decRole").value = ROLES[i].id; $("#decText").focus(); });
+
+$("#chips").innerHTML = ROLES.map((r, i) => '<button type="button" class="chip ' + (r.team === "marketing" ? "mk" : "") + '" data-i="' + i + '"><i></i>' + esc(r.name) + "</button>").join("");
+$("#chips").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (c) select(+c.dataset.i); });
+
+/* ---------- decisions ---------- */
+$("#decRole").innerHTML = '<option value="">بدون دور</option>' + ROLES.map((r) => '<option value="' + r.id + '">' + esc(r.name) + "</option>").join("");
+const roleById = (id) => ROLES.find((r) => r.id === id);
+let items = [], tab = "pending", store = "local", dbRef = null;
+const LS = "tpac-office-decisions";
+function loadLocal() { try { items = JSON.parse(localStorage.getItem(LS) || "[]"); } catch (e) { items = []; } }
+function saveLocal() { try { localStorage.setItem(LS, JSON.stringify(items)); } catch (e) {} }
+const fmtDate = (t) => { try { return new Date(t).toLocaleDateString("ar-IQ", { day: "numeric", month: "short" }); } catch (e) { return ""; } };
+function renderDecs() {
+  const pend = items.filter((d) => d.status === "pending"), done = items.filter((d) => d.status !== "pending");
+  $("#decCount").textContent = pend.length; $("#tPending").textContent = pend.length; $("#tDone").textContent = done.length;
+  const list = (tab === "pending" ? pend : done).slice().sort((a, b) => (b.decidedAt || b.createdAt) - (a.decidedAt || a.createdAt));
+  $("#decList").innerHTML = list.length ? list.map((d) => {
+    const r = roleById(d.role);
+    const st = d.status === "approved" ? '<span class="st ok">وافقت</span>' : d.status === "rejected" ? '<span class="st no">رفضت</span>' : "";
+    return '<div class="dec ' + (d.impact === "فلوس" ? "money" : "") + '"><p>' + esc(d.text) + "</p>" + (d.suggestion ? '<p class="sug">الاقتراح: ' + esc(d.suggestion) + "</p>" : "") +
+      '<p class="meta">' + esc(r ? r.name : "بدون دور") + " · " + esc(d.impact || "") + " · " + esc(fmtDate(d.createdAt)) + " " + st + "</p>" +
+      '<div class="acts">' + (d.status === "pending"
+        ? '<button class="btn pine sm" data-act="approved" data-id="' + esc(d.id) + '">وافقت</button><button class="btn sm" data-act="rejected" data-id="' + esc(d.id) + '">رفضت</button>'
+        : '<button class="btn sm" data-act="pending" data-id="' + esc(d.id) + '">رجّعها</button>') +
+      '<button class="btn sm" data-act="delete" data-id="' + esc(d.id) + '">احذف</button></div></div>';
+  }).join("") : '<p class="empty">' + (tab === "pending" ? "ما في قرارات بانتظارك هلأ. لما دور يحطلك إشي تحت «قراراتي»، ضيفه هون." : "لسا ما قررت إشي.") + "</p>";
+  if (!pend.length && tab === "pending") $("#addBox").open = true;
+  $("#storeNote").textContent = store === "db" ? "القرارات محفوظة بحسابك، وبتشوفها من التلفون والكمبيوتر." : "القرارات محفوظة على هالجهاز بس.";
+  scene3d && scene3d.setNotes(pend.length);
+}
+async function put(d) {
+  if (store === "db") { try { await dbRef.collection("decisions").doc(d.id).set(d); } catch (e) { toast("ما انحفظ، جرّب كمان مرة"); } }
+  else { const k = items.findIndex((x) => x.id === d.id); if (k < 0) items.push(d); else items[k] = d; saveLocal(); renderDecs(); }
+}
+async function del(id) {
+  if (store === "db") { try { await dbRef.collection("decisions").doc(id).delete(); } catch (e) { toast("ما انحذف، جرّب كمان مرة"); } }
+  else { items = items.filter((x) => x.id !== id); saveLocal(); renderDecs(); }
+}
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+$("#decForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("#decText").value.trim(); if (!text) return;
+  put({ id: newId(), text, role: $("#decRole").value, impact: $("#decImpact").value, suggestion: $("#decSug").value.trim(), status: "pending", createdAt: Date.now(), decidedAt: 0 });
+  $("#decText").value = ""; $("#decSug").value = ""; toast("انضاف لقراراتي");
+});
+$("#pasteGo").addEventListener("click", async () => {
+  const role = $("#decRole").value, lines = $("#pasteText").value.split("\n").map((l) => l.trim()).filter((l) => /^[-*•]|^\d+[.)]/.test(l));
+  let n = 0;
+  for (const l of lines) {
+    const parts = l.replace(/^([-*•]|\d+[.)])\s*(\[[ xX]?\]\s*)?/, "").split("|").map((s) => s.trim());
+    if (!parts[0]) continue;
+    const imp = (parts.find((p) => /^التأثير/.test(p)) || "").replace(/^التأثير\s*:?\s*/, "");
+    const sug = (parts.find((p) => /^الاقتراح/.test(p)) || "").replace(/^الاقتراح\s*:?\s*/, "");
+    await put({ id: newId(), text: parts[0], role, impact: imp || "غيره", suggestion: sug, status: "pending", createdAt: Date.now() + n, decidedAt: 0 }); n++;
+  }
+  toast(n ? "انضاف " + n + " قرار" : "ما لقيت أسطر بتبلّش بـ «-»");
+  if (n) { $("#pasteText").value = ""; $("#pasteBox").open = false; }
+});
+$("#decList").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const d = items.find((x) => x.id === b.dataset.id); if (!d) return;
+  if (b.dataset.act === "delete") return del(d.id);
+  put(Object.assign({}, d, { status: b.dataset.act, decidedAt: b.dataset.act === "pending" ? 0 : Date.now() }));
+});
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { tab = b.dataset.tab; document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b)); renderDecs(); }));
+loadLocal(); renderDecs();
+if (window.claude && window.claude.use) {
+  window.claude.use("db").then((db) => {
+    if (!db) return;
+    dbRef = db;
+    db.collection("decisions").onSnapshot((snap) => {
+      store = "db"; items = snap.docs.map((d) => d.data()).filter(Boolean); renderDecs();
+    }, () => { store = "local"; loadLocal(); renderDecs(); });
+  }).catch(() => {});
+}
+
+/* ---------- 3D office ---------- */
+function plan2d() {
+  const p = $("#plan"); p.classList.add("show"); $("#loading").remove();
+  document.querySelectorAll(".nav,.hint").forEach((x) => x.remove());
+  p.innerHTML = ["marketing", "ops"].map((t) => '<section style="background:var(--' + (t === "marketing" ? "amber-soft" : "pine-soft") + ')"><h3>' + teamName(t) + '</h3><div class="g">' +
+    ROLES.map((r, i) => r.team === t ? '<button type="button" data-i="' + i + '">' + (i + 1) + ". " + esc(r.name) + "</button>" : "").join("") + "</div></section>").join("");
+  p.addEventListener("click", (e) => { const b = e.target.closest("button[data-i]"); if (b) select(+b.dataset.i); });
+}
+function build3d() {
+  const T = window.THREE, stage = $("#stage");
+  const renderer = new T.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+  stage.prepend(renderer.domElement); $("#loading").remove();
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(42, 1, 0.1, 200);
+  const controls = new T.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = 0.08; controls.maxPolarAngle = 1.32; controls.minDistance = 5; controls.maxDistance = 64;
+  controls.target.set(0, 0.6, -1);
+  const home = () => { const a = (stage.clientWidth || 1) / (stage.clientHeight || 1), k = Math.min(2.3, Math.max(1, 1.45 / a)); return new T.Vector3(0, 15.5 * k, 18.5 * k); };
+  camera.position.copy(home());
+
+  const C = (h) => new T.Color(h);
+  const M = (h, o = {}) => new T.MeshStandardMaterial(Object.assign({ color: C(h), roughness: 0.85, metalness: 0 }, o));
+  const mats = { floor: M("#efe9df"), wall: M("#f6f2ea"), rugMk: M("#f3dcc0"), rugOp: M("#d6e6dc"), desk: M("#e9e1d3", { roughness: 0.6 }), deskEdge: M("#3a2d22"), leg: M("#2a2f2c"), chair: M("#1f2623"), skin: [M("#c99a74"), M("#8d5f3f"), M("#e0b48f"), M("#a9765a")], pine: M("#376352"), pineD: M("#24433a"), amber: M("#e3963c"), amberD: M("#b86f1c"), paper: M("#fbfaf7"), cork: M("#d9b98d"), book: [M("#376352"), M("#e3963c"), M("#0c1210"), M("#b86f1c"), M("#5fa88a")], pot: M("#c8b9a4"), leaf: M("#4f7a5f") };
+  const box = (w, h, d, m, x, y, z, cast = true) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; return o; };
+
+  scene.add(new T.HemisphereLight(0xfff6e8, 0x8a8f86, 0.75));
+  const sun = new T.DirectionalLight(0xffffff, 0.85); sun.position.set(-9, 18, 10); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 14, bottom: -14, near: 1, far: 50 }); sun.shadow.bias = -0.0008;
+  scene.add(sun);
+
+  const floor = new T.Mesh(new T.PlaneGeometry(32, 24), mats.floor); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+  scene.add(box(32, 4, 0.3, mats.wall, 0, 2, -12, false));
+  scene.add(box(0.3, 4, 24, mats.wall, 16, 2, 0, false));
+  const rug = (m, x, w) => { const r = new T.Mesh(new T.PlaneGeometry(w, 11), m); r.rotation.x = -Math.PI / 2; r.position.set(x, 0.01, -0.5); r.receiveShadow = true; scene.add(r); };
+  rug(mats.rugMk, 7.6, 12.4); rug(mats.rugOp, -7.6, 12.4);
+
+  const clickables = [], labels = [];
+  const lay = document.getElementById("labels");
+  const addLabel = (html, cls, pos, i) => { const el = document.createElement(i == null ? "div" : "button"); el.className = cls; el.innerHTML = html; if (i != null) { el.type = "button"; el.dataset.i = i; } lay.appendChild(el); labels.push({ el, pos }); return el; };
+
+  /* desks: marketing on the right half (where RTL reading starts), operations on the left */
+  const spots = [[-11.4, 1.6], [-7.6, 1.6], [-3.8, 1.6], [-9.5, -3.4], [-5.7, -3.4]];
+  const deskPos = [];
+  let mi = 0, oi = 0;
+  ROLES.forEach((r, i) => {
+    const mk = r.team === "marketing"; const s = mk ? spots[mi++] : spots[oi++];
+    const x = mk ? -s[0] : s[0], z = s[1];
+    const g = new T.Group(); g.position.set(x, 0, z);
+    g.add(box(2.4, 0.12, 1.2, mats.desk, 0, 0.95, 0));
+    g.add(box(2.4, 0.04, 0.04, mats.deskEdge, 0, 0.93, 0.6, false));
+    for (const [lx, lz] of [[-1.1, -0.5], [1.1, -0.5], [-1.1, 0.5], [1.1, 0.5]]) g.add(box(0.08, 0.9, 0.08, mats.leg, lx, 0.45, lz));
+    const lid = box(0.9, 0.58, 0.04, mk ? mats.amber : mats.pine, 0.25, 1.3, -0.05); lid.rotation.x = 0.18; g.add(lid);
+    g.add(box(0.9, 0.04, 0.6, mats.leg, 0.25, 1.03, 0.2));
+    g.add(box(0.5, 0.02, 0.36, mats.paper, -0.7, 1.02, 0.15));
+    const mug = new T.Mesh(new T.CylinderGeometry(0.09, 0.08, 0.2, 16), mk ? mats.pineD : mats.amberD); mug.position.set(-0.95, 1.11, -0.3); mug.castShadow = true; g.add(mug);
+    g.add(box(0.9, 0.1, 0.8, mats.chair, 0, 0.6, -1.05));
+    g.add(box(0.9, 0.9, 0.1, mats.chair, 0, 1.05, -1.5));
+    g.add(box(0.08, 0.55, 0.08, mats.leg, 0, 0.3, -1.05));
+    const body = new T.Mesh(new T.CylinderGeometry(0.34, 0.42, 0.95, 20), mk ? mats.amber : mats.pine); body.position.set(0, 1.15, -1.05); body.castShadow = true; g.add(body);
+    const head = new T.Mesh(new T.SphereGeometry(0.28, 24, 16), mats.skin[i % 4]); head.position.set(0, 1.9, -1.05); head.castShadow = true; g.add(head);
+    const pad = new T.Mesh(new T.CircleGeometry(1.9, 40), new T.MeshBasicMaterial({ color: 0xe3963c, transparent: true, opacity: 0 })); pad.rotation.x = -Math.PI / 2; pad.position.set(0, 0.02, -0.3); g.add(pad);
+    g.traverse((o) => { o.userData.i = i; if (o.isMesh) clickables.push(o); });
+    scene.add(g); deskPos.push({ x, z, pad });
+    addLabel('<span class="n">' + (i + 1) + '</span><span class="t">' + esc(r.name) + "</span>", "lbl" + (mk ? " mk" : ""), new T.Vector3(x, 2.65, z - 0.6), i);
+  });
+  addLabel(teamName("marketing"), "zone mk", new T.Vector3(7.6, 0, 5.2));
+  addLabel(teamName("ops"), "zone op", new T.Vector3(-7.6, 0, 5.2));
+
+  /* decisions pinboard on the back wall */
+  const board = new T.Group(); board.position.set(0, 0, -11.8);
+  board.add(box(6.4, 3.4, 0.16, mats.amberD, 0, 2.3, 0));
+  board.add(box(6, 3, 0.1, mats.cork, 0, 2.3, 0.1));
+  const notes = [];
+  for (let k = 0; k < 12; k++) { const n = box(0.75, 0.75, 0.03, k % 3 ? mats.paper : mats.amber, -2.3 + (k % 6) * 0.92, 3.15 - Math.floor(k / 6) * 1.1, 0.18, false); n.rotation.z = ((k * 37) % 11 - 5) * 0.02; n.visible = false; board.add(n); notes.push(n); }
+  board.traverse((o) => { o.userData.board = true; if (o.isMesh) clickables.push(o); });
+  scene.add(board);
+  const boardLbl = addLabel('<span class="n" id="bn">0</span><span class="t">قراراتي</span>', "lbl big", new T.Vector3(0, 4.5, -11.6), "dec");
+
+  /* company brain shelf between the zones */
+  const shelf = new T.Group(); shelf.position.set(0, 0, -6);
+  shelf.add(box(1.4, 3.2, 1.4, mats.desk, 0, 1.6, 0));
+  for (let s = 0; s < 3; s++) for (let b = 0; b < 5; b++) {
+    const bk = box(0.16, 0.6 + ((b * 7 + s) % 3) * 0.1, 0.9, mats.book[(b + s) % 5], -0.4 + b * 0.2, 0.75 + s * 0.95, 0.3);
+    shelf.add(bk); const bk2 = bk.clone(); bk2.position.z = -0.3; bk2.position.x = 0.4 - b * 0.2; shelf.add(bk2);
+  }
+  shelf.traverse((o) => { o.userData.brain = true; if (o.isMesh) clickables.push(o); });
+  scene.add(shelf);
+  addLabel('<span class="n">◆</span><span class="t">عقل الشركة</span>', "lbl big", new T.Vector3(0, 3.8, -6), "brain");
+
+  /* plants */
+  for (const [x, z] of [[-14.6, -10.6], [14.6, -10.6], [-14.6, 6], [14.6, 6], [-3.6, -10.8], [3.6, -10.8]]) {
+    const p = new T.Group(); p.position.set(x, 0, z);
+    const pot = new T.Mesh(new T.CylinderGeometry(0.4, 0.32, 0.7, 16), mats.pot); pot.position.y = 0.35; pot.castShadow = true; p.add(pot);
+    for (let k = 0; k < 3; k++) { const lf = new T.Mesh(new T.SphereGeometry(0.55 - k * 0.12, 14, 10), mats.leaf); lf.position.set((k - 1) * 0.15, 1.05 + k * 0.45, 0); lf.castShadow = true; p.add(lf); }
+    scene.add(p);
+  }
+
+  lay.addEventListener("click", (e) => {
+    const b = e.target.closest(".lbl"); if (!b) return;
+    if (b.dataset.i === "dec") { select(-1, false); show("#decSheet"); }
+    else if (b.dataset.i === "brain") { select(-1, false); show("#brainSheet"); }
+    else select(+b.dataset.i);
+  });
+
+  /* picking */
+  const ray = new T.Raycaster(), ptr = new T.Vector2(); let down = null;
+  renderer.domElement.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener("pointerup", (e) => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+    const r = renderer.domElement.getBoundingClientRect();
+    ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ptr, camera);
+    const hit = ray.intersectObjects(clickables, false)[0];
+    if (!hit) return;
+    const u = hit.object.userData;
+    if (u.board) { select(-1, false); show("#decSheet"); }
+    else if (u.brain) { select(-1, false); show("#brainSheet"); }
+    else if (u.i != null) select(u.i);
+  });
+
+  /* theme */
+  function theme() {
+    const dark = getComputedStyle(document.body).backgroundColor.match(/\d+/g).slice(0, 3).reduce((a, b) => a + +b, 0) < 300;
+    scene.background = C(dark ? "#0f1513" : "#fbfaf7");
+    mats.floor.color.set(dark ? "#1a221f" : "#efe9df"); mats.wall.color.set(dark ? "#202a26" : "#f6f2ea");
+    mats.rugMk.color.set(dark ? "#3a2c1c" : "#f3dcc0"); mats.rugOp.color.set(dark ? "#1f3329" : "#d6e6dc");
+    mats.desk.color.set(dark ? "#3a3a34" : "#e9e1d3"); mats.paper.color.set(dark ? "#d8d4cb" : "#fbfaf7");
+    dirty = true;
+  }
+  new MutationObserver(theme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", theme);
+
+  /* sizing + view offset so the focused desk stays clear of the open card */
+  let dirty = true, W = 0, H = 0;
+  function frame() {
+    W = stage.clientWidth; H = stage.clientHeight; if (!W || !H) return;
+    renderer.setSize(W, H, false); camera.aspect = W / H;
+    if (openSheet) { if (narrow()) camera.setViewOffset(W, H, 0, H * 0.3, W, H); else camera.setViewOffset(W, H, -Math.min(220, W * 0.22), 0, W, H); }
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix(); dirty = true;
+  }
+  const ro = new ResizeObserver(frame); ro.observe(stage); frame(); theme();
+
+  /* camera flights */
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let fl = null;
+  function fly(pos, tgt) {
+    if (reduce) { camera.position.copy(pos); controls.target.copy(tgt); dirty = true; return; }
+    fl = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: tgt, s: performance.now() };
+  }
+  function focus(i, go) {
+    deskPos.forEach((d, k) => { d.pad.material.opacity = k === i ? 0.35 : 0; });
+    dirty = true;
+    if (!go) return;
+    if (i < 0) { fly(home(), new T.Vector3(0, 0.6, -1)); return; }
+    const d = deskPos[i], t = new T.Vector3(d.x, 1.1, d.z - 0.4);
+    fly(new T.Vector3(d.x * 0.85, narrow() ? 9 : 6.2, d.z + (narrow() ? 10 : 7.4)), t);
+  }
+  function setNotes(n) { notes.forEach((o, k) => { o.visible = k < n; }); const bn = document.getElementById("bn"); if (bn) bn.textContent = n; dirty = true; }
+
+  const v = new T.Vector3();
+  function place() {
+    const far = camera.position.distanceTo(controls.target) > 16;
+    stage.classList.toggle("compact", narrow() && far);
+    for (const l of labels) {
+      v.copy(l.pos).project(camera);
+      if (v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) { l.el.style.visibility = "hidden"; continue; }
+      l.el.style.visibility = "";
+      l.el.style.transform = "translate(" + ((v.x + 1) / 2 * W).toFixed(1) + "px," + ((1 - v.y) / 2 * H).toFixed(1) + "px) translate(-50%,-100%)";
+    }
+  }
+  controls.addEventListener("change", () => { dirty = true; });
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (fl) {
+      const k = Math.min(1, (now - fl.s) / 750), e = 1 - Math.pow(1 - k, 3);
+      camera.position.lerpVectors(fl.p0, fl.p1, e); controls.target.lerpVectors(fl.t0, fl.t1, e);
+      if (k === 1) fl = null; dirty = true;
+    }
+    controls.update();
+    if (!dirty) return;
+    dirty = false; renderer.render(scene, camera); place();
+  }
+  requestAnimationFrame(loop);
+  scene3d = { focus, setNotes, frame: () => { frame(); } };
+  renderDecs();
+}
+function boot() {
+  try {
+    const c = document.createElement("canvas");
+    if (!window.THREE || !THREE.OrbitControls || !(c.getContext("webgl2") || c.getContext("webgl"))) return plan2d();
+    build3d();
+  } catch (e) { scene3d = null; document.querySelector("#stage canvas")?.remove(); plan2d(); }
+}
+boot();
+}
+</script>
+</body>
+</html>
