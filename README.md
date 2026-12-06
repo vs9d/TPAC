@@ -29,6 +29,7 @@ garment designer, a university/bulk order system, and a full admin dashboard.
 - Customers: registered and guest buyers merged by phone, repeat-customer flag, purchase history, addresses, role management (admin only).
 - Bulk: request pipeline, quotation builder (pre-filled from pricing rules), approve → **convert to order**, pricing rules editor.
 - Marketing: discount codes (percent / fixed / free shipping, limits, schedules), banners (announcement, hero, promo, scheduled), campaigns linking a collection + code + banner on one schedule, newsletter subscribers + CSV, homepage sections editor.
+- **Office** (admin only, [docs](docs/OFFICE.md)): a 3D office of ten AI roles with live store numbers on each desk, copyable role instructions, and a decisions board.
 - Settings (admin only): brand, contact, social links, minimum order, delivery fees per governorate, language default, notification recipients and toggles, information pages, integration status. Notifications centre and full admin activity log.
 
 ---

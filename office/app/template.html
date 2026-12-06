@@ -459,7 +459,7 @@ function build3d() {
   const addLabel = (html, cls, pos, i) => { const el = document.createElement(i == null ? "div" : "button"); el.className = cls; el.innerHTML = html; if (i != null) { el.type = "button"; el.dataset.i = i; } lay.appendChild(el); labels.push({ el, pos }); return el; };
 
   /* desks: marketing on the right half (where RTL reading starts), operations on the left */
-  const spots = [[-11.4, 1.6], [-7.6, 1.6], [-3.8, 1.6], [-9.5, -3.4], [-5.7, -3.4]];
+  const spots = [[-11.4, 1.6], [-7.6, 1.6], [-3.8, 1.6], [-9.5, -3.4], [-5.7, -3.4], [-13.3, -3.4]];
   const deskPos = [];
   let mi = 0, oi = 0;
   ROLES.forEach((r, i) => {

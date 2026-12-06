@@ -11,3 +11,8 @@ node office/app/build.mjs
 ```
 
 الصفحة منشورة كـartifact خاص: https://claude.ai/artifact/Fd8wNyD51NMxeZ2sU7DFga
+
+## جوّا لوحة التحكم
+
+نفس المكتب موجود على `thetpac.com/ar/admin/office`، للأدمن بس. على كل طاولة أرقام حقيقية من الموقع، و«قراراتي» محفوظة بقاعدة البيانات.
+مرة وحدة بس: شغّل `supabase/add-office.sql` من Supabase ← SQL Editor. التفاصيل بـ `docs/OFFICE.md`.

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  LayoutDashboard, ShoppingCart, Package, Boxes, Users, Building2, Tag, Megaphone, Home, Settings, Bell, History, MessageSquare, Star,
+  LayoutDashboard, Armchair, ShoppingCart, Package, Boxes, Users, Building2, Tag, Megaphone, Home, Settings, Bell, History, MessageSquare, Star,
   Palette, Menu, X, Store, Layers, Shirt, Brush, Frame, Images, MessageCircle, Sparkles, Crown, Search, Zap, PanelRightClose, PanelRightOpen, PanelLeftClose, PanelLeftOpen, Grid2x2,
 } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
@@ -44,7 +44,7 @@ export function AdminShell({ children, role, name, badges }: { children: React.R
 
   const base = `/${locale}/admin`;
   const groups: { label: string; items: Item[] }[] = [
-    { label: "", items: [{ href: base, label: t("نظرة عامة", "Overview"), icon: LayoutDashboard }] },
+    { label: "", items: [{ href: base, label: t("نظرة عامة", "Overview"), icon: LayoutDashboard }, { href: `${base}/office`, label: t("مكتبي", "My office"), icon: Armchair, adminOnly: true }] },
     {
       label: t("المبيعات", "Sales"),
       items: [
