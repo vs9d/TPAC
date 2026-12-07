@@ -5,8 +5,8 @@ import { router } from "expo-router";
 import Constants from "expo-constants";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import {
-  Bell, Building2, ChevronLeft, ChevronRight, Globe, Heart, HelpCircle, LayoutDashboard, LogOut, MapPin, MessageCircle, Moon,
-  Package, Palette, ScrollText, Search, Shield, Sparkles, Star, Truck, User, Users,
+  Bell, Building2, ChevronLeft, ChevronRight, Gift, Globe, Heart, HelpCircle, Images, Info, LayoutDashboard, LogOut, MapPin, MessageCircle, Moon,
+  MessageSquareText, Package, Palette, RotateCcw, ScrollText, Search, Shield, Sparkles, Star, Truck, User, Users,
 } from "lucide-react-native";
 import { useSession } from "@/lib/session";
 import { useSettings, type ThemePref } from "@/lib/settings";
@@ -118,7 +118,10 @@ export default function Profile() {
         <Row icon={Search} label={isAr ? "لگّي قياسي" : "Size finder"} onPress={() => router.push("/size-finder")} />
         <Row icon={Sparkles} label={t.app.creators} onPress={() => router.push("/creators")} />
         <Row icon={Building2} label={t.app.universities} onPress={() => router.push("/bulk")} />
+        <Row icon={Images} label={isAr ? "أعمالنا" : "Our work"} onPress={() => router.push("/portfolio")} />
         <Row icon={Users} label={isAr ? "طلب جماعي" : "Group order"} onPress={() => router.push("/group")} />
+        <Row icon={Heart} label={isAr ? "تصاميم الزبائن" : "Customer designs"} onPress={() => router.push("/community")} />
+        <Row icon={Gift} label="TPAC Club" onPress={() => router.push("/club")} />
         <Row icon={Star} label={t.app.reviewsShort} onPress={() => router.push("/reviews")} />
       </Group>
 
@@ -147,7 +150,11 @@ export default function Profile() {
 
       <Group title={t.app.help}>
         {whatsapp ? <Row icon={MessageCircle} label={t.app.whatsapp} onPress={() => void Linking.openURL(`https://wa.me/${whatsapp}`)} /> : null}
-        <Row icon={HelpCircle} label={t.nav.contact} onPress={() => router.push("/contact" as never)} />
+        <Row icon={HelpCircle} label={t.nav.contact} onPress={() => router.push("/contact")} />
+        <Row icon={MessageSquareText} label={isAr ? "الأسئلة الشائعة" : "FAQ"} onPress={() => router.push("/pages/faq")} />
+        <Row icon={Package} label={isAr ? "الشحن والتوصيل" : "Shipping"} onPress={() => router.push("/pages/shipping")} />
+        <Row icon={RotateCcw} label={isAr ? "الاستبدال والإرجاع" : "Returns"} onPress={() => router.push("/pages/returns")} />
+        <Row icon={Info} label={isAr ? "قصة TPAC" : "About TPAC"} onPress={() => router.push("/pages/about")} />
         <Row icon={Shield} label={isAr ? "سياسة الخصوصية" : "Privacy policy"} onPress={() => router.push("/pages/privacy")} />
         <Row icon={ScrollText} label={isAr ? "الشروط والأحكام" : "Terms"} onPress={() => router.push("/pages/terms")} />
       </Group>

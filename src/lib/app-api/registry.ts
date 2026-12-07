@@ -30,9 +30,12 @@ import { creatorShowcase, topCreators } from "@/lib/data/creators";
 import { getPortfolio, getProject } from "@/lib/data/portfolio";
 import { listCommunityDesigns } from "@/lib/data/community";
 import { getGroupByCode } from "@/lib/data/group";
+import { NextRequest } from "next/server";
+import { POST as signUpload } from "@/app/api/uploads/sign/route";
+import { POST as completeUpload } from "@/app/api/uploads/complete/route";
 import { appResetPassword, appSignIn, appSignUp } from "./auth";
 import { creatorPage, creatorsHub, studioCollabs, studioDesign, studioDesigns, studioLinks, studioNotifications, studioOrders, studioOverview, studioProfile, studioSaveDesign, studioTypes, studioWallet } from "./creators";
-import { appConfig, catalogMeta, clubScreen, home, me, orderDetail, orderPlaced, payOrder, productScreen } from "./screens";
+import { appConfig, catalogMeta, clubInfo, clubScreen, contactInfo, infoPage, home, me, orderDetail, orderPlaced, payOrder, productScreen } from "./screens";
 
 /**
  * Everything the phone app may call, by name.
@@ -73,6 +76,12 @@ export const APP_API: Record<string, Fn> = {
   "app.payOrder": payOrder,
   "app.order": orderDetail,
   "app.club": clubScreen,
+  "app.clubInfo": clubInfo,
+  "app.contact": contactInfo,
+  "app.page": infoPage,
+  // customer files (designs, review photos, quote attachments): the website's own signed-upload steps
+  "uploads.sign": (input: unknown) => viaRoute(signUpload, input),
+  "uploads.complete": (input: unknown) => viaRoute(completeUpload, input),
   "app.creators.hub": creatorsHub,
   "app.creators.page": creatorPage,
   "app.studio.overview": studioOverview,
@@ -140,4 +149,11 @@ export function reviveArgs(args: unknown[]): unknown[] {
     }
     return a;
   });
+}
+
+/** Runs one of the website's JSON upload routes for the app (same checks, same limits). */
+async function viaRoute(handler: (req: NextRequest) => Promise<Response>, input: unknown) {
+  const res = await handler(new NextRequest("http://app.internal/api/uploads", { method: "POST", body: JSON.stringify(input ?? {}), headers: { "content-type": "application/json" } }));
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  return res.ok ? { ok: true, ...body } : { ok: false, error: String(body.error ?? "upload_failed") };
 }

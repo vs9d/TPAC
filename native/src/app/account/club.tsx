@@ -4,9 +4,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown } from "react-native-reanimated";
-import { Check, Copy, Crown, Medal, Star, Truck } from "lucide-react-native";
+import { Check, Copy, Truck } from "lucide-react-native";
 import { rpc } from "@/lib/api";
 import { useRequireUser } from "@/lib/require-user";
 import { useI18n } from "@/lib/i18n";
@@ -18,9 +17,9 @@ import { Pressy } from "@/components/ui/pressy";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/state";
+import { TierBadge, type Tier } from "@/components/club/tier-badge";
 import { toast } from "@/components/ui/toast";
 
-interface Tier { key: string; name_ar: string; name_en: string; min_spend: number; multiplier: number; free_delivery_monthly: boolean }
 interface Club {
   enabled: boolean;
   settings: { points_per_1000: number; point_value: number; redeem_options: number[]; coupon_days: number; tiers: Tier[] };
@@ -37,20 +36,6 @@ const ERR: Record<string, [string, string]> = {
   not_eligible: ["هذي الميزة للمستوى الذهبي", "This perk is for Gold members"],
   rate_limited: ["محاولات كثيرة — جرّب بعد شوي", "Too many tries — try again shortly"],
 };
-const TIER_COLORS: Record<string, [string, string, string]> = { bronze: ["#b87333", "#7a4a1f", "#fff"], silver: ["#d9dde3", "#8e96a3", "#0F1513"], gold: ["#f5d77a", "#c9932b", "#0F1513"] };
-
-function TierBadge({ tier, small }: { tier: Tier; small?: boolean }) {
-  const { locale } = useI18n();
-  const [a, b, fg] = TIER_COLORS[tier.key] ?? ["#EEE", "#DDD", "#0F1513"];
-  const I = tier.key === "gold" ? Crown : tier.key === "silver" ? Medal : Star;
-  return (
-    <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, paddingHorizontal: small ? 10 : 14, paddingVertical: small ? 4 : 7, alignSelf: "flex-start" }}>
-      <I size={small ? 14 : 17} color={fg} />
-      <T v={small ? "caption" : "label"} style={{ color: fg }}>{locale === "ar" ? tier.name_ar : tier.name_en}</T>
-    </LinearGradient>
-  );
-}
-
 function CopyCode({ code }: { code: string }) {
   const { c } = useTheme();
   const { isAr } = useI18n();

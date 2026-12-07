@@ -18,6 +18,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { signedUrls } from "@/lib/storage";
 import { currentItemImages } from "@/lib/data/ordered-images";
 import type { OrderItem } from "@/lib/types";
+import { DEFAULT_PAGES, PAGE_SLUGS, type PageSlug } from "@/lib/content/pages";
 
 /**
  * What the app's screens need in one request, built from the same data functions as the website, so the
@@ -219,4 +220,27 @@ export async function clubScreen() {
   if (s.welcome_bonus > 0) await createAdminClient().rpc("club_welcome", { p_user: session.userId }).then(() => undefined, () => undefined);
   const member = await getClubMember(session.userId, s);
   return { enabled: true as const, settings: s, member };
+}
+
+/* ------------------------------------------------------------------ contact + info pages */
+
+/** Contact details shown on thetpac.com/contact (public settings only). */
+export async function contactInfo() {
+  const s = await getSettings();
+  return { contact: s.contact, social: s.social };
+}
+
+/** An info page (about, shipping, returns, size guide, FAQ, privacy, terms) with the admin's edits. */
+export async function infoPage(slug: unknown) {
+  if (typeof slug !== "string" || !(PAGE_SLUGS as readonly string[]).includes(slug)) return null;
+  const base = DEFAULT_PAGES[slug as PageSlug];
+  const { data } = await createAdminClient().from("website_settings").select("value").eq("key", "pages").maybeSingle();
+  const override = (data?.value as Record<string, Partial<typeof base>> | undefined)?.[slug];
+  return { slug, ...base, ...Object.fromEntries(Object.entries(override ?? {}).filter(([, v]) => typeof v === "string" && v.trim())) } as typeof base & { slug: string };
+}
+
+/** TPAC Club landing (thetpac.com/club): the public rules only — points, value, welcome gift, tiers. */
+export async function clubInfo() {
+  const s = await getClubSettings();
+  return { enabled: s.enabled, points_per_1000: s.points_per_1000, point_value: s.point_value, welcome_bonus: s.welcome_bonus, tiers: s.tiers };
 }
