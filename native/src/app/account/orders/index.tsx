@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -15,6 +16,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Empty } from "@/components/ui/empty";
 import { ErrorState } from "@/components/state";
 import { StatusBadge } from "@/components/order/badge";
+import { Segmented } from "@/components/ui/segmented";
+
+type Tab = "active" | "done" | "cancelled";
+const tabOf = (status: string): Tab => (status === "cancelled" ? "cancelled" : status === "delivered" ? "done" : "active");
 
 export interface OrderRow { id: string; order_number: string; status: string; total: number; created_at: string }
 
@@ -56,8 +61,12 @@ export function OrderCard({ o }: { o: OrderRow }) {
 export default function Orders() {
   const insets = useSafeAreaInsets();
   const { c } = useTheme();
-  const { t } = useI18n();
+  const { t, isAr } = useI18n();
   const q = useMyOrders();
+  const [tab, setTab] = useState<Tab>("active");
+  const all = q.data ?? [];
+  const count = (k: Tab) => all.filter((o) => tabOf(o.status) === k).length;
+  const shown = all.filter((o) => tabOf(o.status) === tab);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Header title={t.account.orders} />
@@ -70,7 +79,15 @@ export default function Orders() {
       ) : (
         <FlatList
           testID="orders"
-          data={q.data}
+          data={shown}
+          ListHeaderComponent={
+            <Segmented testID="orders-tabs" value={tab} onChange={setTab} items={[
+              { key: "active", label: isAr ? "الحالية" : "Active", count: count("active") },
+              { key: "done", label: isAr ? "المكتملة" : "Completed", count: count("done") },
+              { key: "cancelled", label: isAr ? "الملغية" : "Cancelled", count: count("cancelled") },
+            ]} />
+          }
+          ListEmptyComponent={<T v="small" color="mute" center style={{ paddingVertical: 40 }}>{isAr ? "ماكو طلبات هنا" : "No orders here"}</T>}
           keyExtractor={(o) => o.id}
           contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: insets.bottom + 24 }}
           renderItem={({ item }) => <OrderCard o={item} />}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useRecent } from "@/lib/recent";
 import { FlatList, ScrollView, Share, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
@@ -96,6 +97,10 @@ function ProductView({ data }: { data: Screen }) {
   useEffect(() => {
     if (data.favorite && !useWishlist.getState().ids.includes(product.id)) useWishlist.setState((s) => ({ ids: [product.id, ...s.ids] }));
   }, [data.favorite, product.id]);
+  // "recently viewed" on Home (kept on the phone)
+  useEffect(() => {
+    useRecent.getState().seen(product);
+  }, [product]);
   // creators see how many people open their designs (same counter as the website)
   useEffect(() => {
     if (creator) void rpcPublic("creators.trackCreatorView", creator.user_id, product.id).catch(() => undefined);

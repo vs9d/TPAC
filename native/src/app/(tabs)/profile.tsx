@@ -88,6 +88,16 @@ export default function Profile() {
         </Animated.View>
       ) : null}
 
+      {me && (!me.profile?.full_name?.trim() || !me.profile?.phone) ? (
+        <Pressy testID="complete-profile" onPress={() => router.push("/account/profile")} style={[s.nudge, { backgroundColor: c.amberSoft }]}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <T v="label">{isAr ? "كمّل معلوماتك" : "Complete your profile"}</T>
+            <T v="small" color="mute">{isAr ? "اسمك ورقمك يعبّون الطلب بثواني ويوصل المندوب أسرع." : "Your name and number fill checkout in seconds and help the courier reach you."}</T>
+          </View>
+          <T v="label" style={{ color: c.amberDeep }}>{isAr ? "كمّل" : "Finish"}</T>
+        </Pressy>
+      ) : null}
+
       {me ? (
         <View style={s.tiles}>
           {([
@@ -176,6 +186,7 @@ const s = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center" },
   hero: { flexDirection: "row", alignItems: "center", gap: 14, padding: 18, borderRadius: radius.xl },
   avatar: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center" },
+  nudge: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: radius.lg },
   guest: { padding: 18, borderRadius: radius.xl, gap: 6 },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   tile: { flexBasis: "47%", flexGrow: 1, padding: 16, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, gap: 10 },

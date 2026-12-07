@@ -72,6 +72,7 @@ function Shell() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="cart" />
             <Stack.Screen name="search" options={{ animation: "fade" }} />
+            <Stack.Screen name="welcome" options={{ animation: "fade", gestureEnabled: false }} />
             <Stack.Screen name="checkout/success" options={{ gestureEnabled: false, animation: "fade" }} />
           </Stack>
           <CartSync />

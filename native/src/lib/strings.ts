@@ -1,6 +1,6 @@
 /** Texts that only the app needs (the rest come from the website's dictionaries). */
 export const appAr = {
-  tabs: { home: "الرئيسية", shop: "المتجر", design: "صمّم", wishlist: "المفضلة", profile: "حسابي" },
+  tabs: { home: "الرئيسية", shop: "اكتشف", design: "صمّم", wishlist: "المفضلة", profile: "حسابي" },
   offline: "ماكو إنترنت. نعرض آخر نسخة محفوظة.",
   offlineShort: "بدون إنترنت",
   tryAgain: "جرّب مرة ثانية",
@@ -55,11 +55,25 @@ export const appAr = {
   creators: "المبدعين",
   reviewsShort: "آراء الزبائن",
   universities: "الجامعات والشركات",
+  welcome: {
+    skip: "تخطي",
+    start: "ابدأ التسوّق",
+    signIn: "تسجيل الدخول",
+    register: "حساب جديد",
+    guest: "تصفّح كضيف",
+    next: "التالي",
+    sameAccount: "نفس حسابك بموقع thetpac.com",
+    slides: [
+      { title: "ستريت وير عراقي بهوية عربية", body: "تشكيلات TPAC وإصدارات المبدعين بمكان واحد، وتوصيل لكل المحافظات." },
+      { title: "صمّم قطعتك بنفسك", body: "اختار القطعة واللون والمقاس، ارفع تصميمك وشوفه عليها قبل ما تطلب." },
+      { title: "مبدعين، جامعات وشركات", body: "تصاميم من مبدعين عراقيين، وطلبات جماعية بأسماء ومقاسات لكل شخص." },
+    ],
+  },
 };
 export type AppStrings = typeof appAr;
 
 export const appEn: AppStrings = {
-  tabs: { home: "Home", shop: "Shop", design: "Design", wishlist: "Wishlist", profile: "Profile" },
+  tabs: { home: "Home", shop: "Explore", design: "Design", wishlist: "Favorites", profile: "Account" },
   offline: "You're offline. Showing the last saved version.",
   offlineShort: "Offline",
   tryAgain: "Try again",
@@ -114,4 +128,18 @@ export const appEn: AppStrings = {
   creators: "Creators",
   reviewsShort: "Reviews",
   universities: "Universities & companies",
+  welcome: {
+    skip: "Skip",
+    start: "Start shopping",
+    signIn: "Sign in",
+    register: "Create account",
+    guest: "Browse as guest",
+    next: "Next",
+    sameAccount: "Same account as thetpac.com",
+    slides: [
+      { title: "Iraqi streetwear with an Arabic identity", body: "TPAC collections and creator drops in one place, delivered to every governorate." },
+      { title: "Design your own piece", body: "Pick the garment, colour and size, upload your design and see it on the piece before you order." },
+      { title: "Creators, universities & companies", body: "Designs by Iraqi creators, and group orders with a name and size for every person." },
+    ],
+  },
 };

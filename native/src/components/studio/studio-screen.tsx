@@ -36,6 +36,7 @@ import { Artboard } from "@/components/studio/artboard";
 import { ExportStage, type ExportHandle } from "@/components/studio/export-stage";
 import { Inspector } from "@/components/studio/inspector";
 import { OrderSheet, usePrice } from "@/components/studio/order-sheet";
+import { Steps } from "@/components/ui/steps";
 import { CodeSheet, IdeasSheet, LayersSheet, ShapesSheet, TextSheet } from "@/components/studio/tool-sheets";
 import { emptyReference, PublishSheet, ReferenceCard, ShareBanner, ShareSheet, type PublishForm, type ReferenceState } from "@/components/studio/extras";
 import type { PieceState } from "@/lib/studio/store";
@@ -493,6 +494,14 @@ export function StudioScreen({ store = useStudio, group = null }: { store?: Stud
           {group ? null : <CartButton />}
         </View>
         {group ? <GroupHeader group={group} /> : null}
+        {!locked && !group ? (
+          // where they are: garment & colour → design → size & order (the order sheet)
+          <Steps
+            testID="studio-steps"
+            current={sheet === "order" ? 2 : piece.objs.some((o) => !o.hidden) || refOn ? 1 : 0}
+            labels={[tr("القطعة واللون", "Garment"), tr("التصميم", "Design"), tr("المقاس والطلب", "Size & order")]}
+          />
+        ) : null}
 
         {locked ? (
           <Animated.View entering={FadeInDown} style={{ margin: 16, marginBottom: 0, padding: 14, borderRadius: radius.lg, backgroundColor: c.pineSoft, flexDirection: "row", gap: 10, alignItems: "center" }}>
