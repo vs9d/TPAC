@@ -11,6 +11,9 @@ const SITE_HOSTS = /(^|\.)thetpac\.com$/i;
 export function appPath(url: string | undefined | null): string | null {
   if (!url) return null;
   if (url.startsWith("/") && !url.startsWith("//")) return url;
+  // the app's own links: tpac://open/ar/product/x → /ar/product/x
+  const own = /^tpac:\/\/open(\/[^\s]*)?$/i.exec(url);
+  if (own) return own[1] && !own[1].startsWith("//") ? own[1] : "/";
   try {
     const u = new URL(url);
     return SITE_HOSTS.test(u.hostname) ? `${u.pathname}${u.search}${u.hash}` || "/" : null;

@@ -1,0 +1,78 @@
+# Photographs the TPAC app from inside, on an iPhone simulator and an Android emulator, showing the live
+# store. The pictures are saved under the git ref refs/tpac-shots/<ios|android> (not a branch, no deploy).
+# Run it from GitHub → Actions → "App · Screenshots" → Run workflow.
+name: App · Screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/tpac-ecommerce-platform-qlzn8t]
+    paths: [".github/workflows/app-screenshots.yml", "mobile/ci/**"]
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npx cap sync ios
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version
+      - name: Build for the simulator
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build | tail -5
+      - name: Photograph the app
+        run: bash mobile/ci/ios-shots.sh "$RUNNER_TEMP/shots" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+      - name: Save the pictures
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd "$RUNNER_TEMP/shots" && git init -q && git add . && git -c user.name=tpac-ci -c user.email=ci@thetpac.com commit -qm "iPhone app screenshots (run ${{ github.run_number }})"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD:refs/tpac-shots/ios
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci --no-audit --no-fund
+      - run: npx cap sync android
+      - name: Build the app
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Photograph the app
+        uses: reactivecircus/android-emulator-runner@v2.33.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash mobile/ci/android-shots.sh "$RUNNER_TEMP/shots" android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Save the pictures
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd "$RUNNER_TEMP/shots" && git init -q && git add . && git -c user.name=tpac-ci -c user.email=ci@thetpac.com commit -qm "Android app screenshots (run ${{ github.run_number }})"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD:refs/tpac-shots/android

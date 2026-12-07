@@ -1,0 +1,8 @@
+# the pages photographed inside the app (name path); PRODUCT = the first product in the shop
+01-home /ar
+02-shop /ar/shop
+03-product PRODUCT
+04-design /ar/design
+05-creators /ar/creators
+06-cart /ar/cart
+07-account /ar/account/login

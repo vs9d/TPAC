@@ -73,6 +73,10 @@ describe("inside the app", () => {
     expect(appPath("https://thetpac.com.evil.com/x")).toBeNull();
     expect(appPath("//evil.com/x")).toBeNull();
     expect(appPath(undefined)).toBeNull();
+    expect(appPath("tpac://open/ar/shop?c=hoodies")).toBe("/ar/shop?c=hoodies");
+    expect(appPath("tpac://open")).toBe("/");
+    expect(appPath("tpac://open//evil.com")).toBe("/");
+    expect(appPath("tpac://other/x")).toBeNull();
   });
   it("knows the app's user agent", () => {
     expect(isAppUserAgent("Mozilla/5.0 (iPhone) AppleWebKit Mobile/15E148 TPACApp/1")).toBe(true);
