@@ -1,11 +1,11 @@
 "use client";
 import { useState } from "react";
-import { Check, Copy, ClipboardList } from "lucide-react";
-import { BARQ_FIELDS, type BarqKey } from "@/lib/barq";
+import { AlertTriangle, Check, Copy, ClipboardList } from "lucide-react";
+import { BARQ_FIELDS, type BarqAreaMatch, type BarqKey } from "@/lib/barq";
 import { cn } from "@/lib/format";
 
 /** Al-Barq receipt: every field in the order of their "إضافة طلب" form, each with a copy button. */
-export function BarqCard({ row, locale }: { row: Record<BarqKey, string>; locale: "ar" | "en" }) {
+export function BarqCard({ row, area, locale }: { row: Record<BarqKey, string>; area: BarqAreaMatch; locale: "ar" | "en" }) {
   const ar = locale === "ar";
   const [done, setDone] = useState<string | null>(null);
   const copy = async (key: string, text: string) => {
@@ -21,7 +21,7 @@ export function BarqCard({ row, locale }: { row: Record<BarqKey, string>; locale
       {BARQ_FIELDS.map((f) => {
         const v = row[f.key];
         return (
-          <div key={f.key} className="flex items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2">
+          <div key={f.key} className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2">
             <div className="min-w-0 flex-1">
               <p className="text-[11px] text-mute">{ar ? f.ar : f.en}{f.required && <span className="text-danger"> *</span>}</p>
               <p className={cn("select-all break-words text-sm font-semibold", !v && "text-mute")} dir={f.key === "phone" || f.key === "total" || f.key === "quantity" ? "ltr" : "auto"}>{v || "—"}</p>
@@ -31,6 +31,18 @@ export function BarqCard({ row, locale }: { row: Record<BarqKey, string>; locale
                 className={cn("inline-flex size-10 shrink-0 items-center justify-center rounded-full border transition-colors", done === f.key ? "border-pine bg-pine text-white" : "border-line hover:border-ink")}>
                 {done === f.key ? <Check className="size-4" /> : <Copy className="size-4" />}
               </button>
+            )}
+            {f.key === "area" && !area.matched && v && (
+              <div className="basis-full rounded-lg bg-amber-50 p-2 text-[11px] text-amber-900" data-barq-area-warning>
+                <p className="flex items-center gap-1 font-semibold"><AlertTriangle className="size-3.5" /> {ar ? "هالمنطقة مو بقائمة البرق، اختار الأقرب:" : "Not in Al-Barq's list — pick the closest:"}</p>
+                {area.suggestions.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {area.suggestions.map((s) => (
+                      <button key={s} type="button" onClick={() => void copy(`area:${s}`, s)} className={cn("rounded-full border px-2.5 py-1 font-semibold", done === `area:${s}` ? "border-pine bg-pine text-white" : "border-amber-300 bg-white")}>{s}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         );

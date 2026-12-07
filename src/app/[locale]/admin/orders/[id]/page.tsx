@@ -30,7 +30,7 @@ import { Amiri } from "next/font/google";
 import { WhatsAppCompose } from "@/components/admin/whatsapp-compose";
 import { publicEnv } from "@/lib/env";
 import { BarqCard } from "@/components/admin/barq-card";
-import { barqRow } from "@/lib/barq";
+import { barqInfo } from "@/lib/barq";
 
 // the gift box lid lettering, the same font the customer saw
 const amiri = Amiri({ subsets: ["arabic", "latin"], weight: ["700"], display: "swap", preload: false });
@@ -326,7 +326,7 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
           )}
 
           <Card title={t("وصل البرق", "Al-Barq receipt")} actions={<a href={`/api/admin/barq?ids=${order.id}`} className="text-xs font-semibold underline">Excel</a>}>
-            <BarqCard row={barqRow(order, (items ?? []) as OrderItem[])} locale={locale} />
+            <BarqCard {...barqInfo(order, (items ?? []) as OrderItem[])} locale={locale} />
           </Card>
 
           <Card title={t("العميل والتوصيل", "Customer & delivery")}>
