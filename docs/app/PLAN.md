@@ -90,12 +90,12 @@
 
 | الحالة | الشاشة / الخاصية | دوال الموقع |
 |---|---|---|
-| ⬜ | لوحة اليوم: مبيعات، طلبات جديدة، مستعجلة | `queryOrders` `openUrgentOrders` |
-| ⬜ | الطلبات: فلترة بالمصدر والحالة، التفاصيل، رابط المنتج، المبدع، ملفات التصميم، تغيير الحالة، ملاحظات، الدفع، واتساب | `updateOrderStatus` `addOrderNote` `updateOrderDetails` `checkOnlinePayment` `sendOrderWhatsApp` |
+| ✅ | لوحة اليوم: مبيعات، طلبات جديدة، مستعجلة | `queryOrders` `openUrgentOrders` |
+| ✅ | الطلبات: فلترة بالمصدر والحالة، التفاصيل، رابط المنتج، المبدع، ملفات التصميم، تغيير الحالة، ملاحظات، الدفع، واتساب | `updateOrderStatus` `addOrderNote` `updateOrderDetails` `checkOnlinePayment` `sendOrderWhatsApp` |
 | ⬜ | المنتجات: بحث، نشر وإخفاء، سعر، مخزون، صور، رفع تصاميم جماعي | `saveProduct` `bulkProducts` `saveStockGrid` `adjustInventory` |
 | ⬜ | المبدعين: الحالة، العمولة، مراجعة التصاميم، السحوبات، الإعدادات | `setCreatorStatus` `reviewCreatorDesign` `processWithdrawal` … |
 | ⬜ | الكوبونات والبانرات وأقسام الرئيسية | `saveDiscount` `saveBanner` `saveHomepageSection` |
-| ⬜ | **إرسال إشعار** عام أو لزبون محدد، ويفتح صفحة أو منتج | جديد: `sendAdminPush` |
+| ✅ | **إرسال إشعار** عام أو لزبون محدد، ويفتح صفحة أو منتج | جديد: `sendAdminPush` |
 | ⬜ | الجامعات وعروض الأسعار، المجتمع، الزبائن والأدوار، التقييمات، الإعدادات | `updateBulkRequest` `saveQuotation` `moderateCommunityDesign` `updateCustomer` `moderateReview` |
 | ⬜ | أدوات سطح المكتب الثقيلة: محرّر مناطق الطباعة، استيراد CSV، الفاتورة | تبقى بلوحة الموقع، وتنفتح من التطبيق بالمتصفح الخارجي |
 
