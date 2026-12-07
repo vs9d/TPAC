@@ -24,6 +24,7 @@ import * as aPortfolio from "@/lib/actions/admin/portfolio";
 import * as aProducts from "@/lib/actions/admin/products";
 import * as aSettings from "@/lib/actions/admin/settings";
 import * as aWhatsapp from "@/lib/actions/admin/whatsapp";
+import * as aPush from "@/lib/actions/admin/push-broadcast";
 import { getCategories, getCollections, getProductBySlug, getReviews, searchProducts, type CatalogQuery } from "@/lib/data/catalog";
 import { getStoreReviews } from "@/lib/data/reviews";
 import { creatorShowcase, topCreators } from "@/lib/data/creators";
@@ -140,6 +141,7 @@ export const APP_API: Record<string, Fn> = {
   ...pick(aBulk, "admin.bulk", ["updateBulkRequest", "saveQuotation", "convertQuotation", "convertRequestToOrder"]),
   ...pick(aCommunity, "admin.community", ["moderateCommunityDesign", "updateCommunityReward"]),
   ...pick(aClub, "admin.club", ["adjustClubPoints"]),
+  ...pick(aPush, "admin.push", ["sendAdminPush"]),
   ...pick(aPortfolio, "admin.portfolio", ["savePortfolioClient", "deletePortfolioClient", "savePortfolioProject", "deletePortfolioProject"]),
   ...pick(aSettings, "admin.settings", ["markAdminNotificationsRead", "resolveInquiry", "saveDeliveryZone"]),
 };

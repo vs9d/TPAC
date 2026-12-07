@@ -59,7 +59,8 @@ export default function AdminScreen() {
     { icon: LayoutGrid, ar: "تصاميم المجتمع", en: "Community", site: "community" },
     { icon: Star, ar: "التقييمات", en: "Reviews", site: "reviews" },
     { icon: MessageCircle, ar: "واتساب", en: "WhatsApp", site: "whatsapp" },
-    { icon: Megaphone, ar: "التسويق والإشعارات", en: "Marketing & push", site: "marketing" },
+    { icon: Bell, ar: "إرسال إشعار", en: "Send notification", path: "/admin/push" },
+    { icon: Megaphone, ar: "التسويق", en: "Marketing", site: "marketing" },
     { icon: Wallet, ar: "نادي TPAC", en: "TPAC Club", site: "club" },
     { icon: Settings, ar: "الإعدادات", en: "Settings", site: "settings" },
   ];
