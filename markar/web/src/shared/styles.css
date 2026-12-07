@@ -395,3 +395,15 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
 .offline-bar { position: fixed; top: 0; inset-inline: 0; z-index: 3000; background: var(--warning); color: #241800; text-align: center; font-size: var(--fs-sm); padding: calc(4px + var(--safe-t)) 10px 4px; font-weight: 600; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* responsive helpers */
+.mobile-only { display: none; }
+@media (max-width: 960px) { .mobile-only { display: inline-flex; } .desktop-only { display: none !important; } }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.livemap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; height: calc(100vh - 130px); min-height: 520px; }
+.livemap .map { height: 100%; border-radius: var(--r-lg); overflow: hidden; }
+.livemap .panel { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+@media (max-width: 960px) { .livemap { grid-template-columns: 1fr; height: auto; } .livemap .map { height: 60vh; } }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: var(--fs-xs); color: var(--text-2); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline-end: 5px; vertical-align: -1px; }

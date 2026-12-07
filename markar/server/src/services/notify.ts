@@ -1,4 +1,4 @@
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { config } from "../config.js";
 import { one, q } from "../db/pool.js";
 import { emit, rooms } from "../realtime/bus.js";

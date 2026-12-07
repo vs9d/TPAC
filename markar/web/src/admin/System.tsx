@@ -1,0 +1,232 @@
+import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
+import { useLoad } from "../shared/hooks";
+import { dateTime, L, pick } from "../shared/i18n";
+import { Badge, Button, ErrorBox, Field, Sheet, SkeletonCards, Switch, Tabs, useToast } from "../shared/ui";
+import { api, useAdmin } from "./ctx";
+import { PageHead, Table } from "./kit";
+
+// Human labels for every setting the server knows. Unknown keys still render with their raw name.
+const LABELS: Record<string, Record<string, [string, string, string?]>> = {
+  dispatch: { offer_timeout_sec: ["مهلة قبول العرض (ثانية)", "Offer timeout (s)"], max_attempts: ["أقصى عدد محاولات إسناد", "Max dispatch attempts"], search_radius_km: ["نطاق البحث عن كابتن (كم)", "Search radius (km)"],
+    location_fresh_sec: ["صلاحية موقع الكابتن (ثانية)", "Captain location freshness (s)", "الكابتن الذي لم يرسل موقعه خلال هذه المدة لا يستقبل طلبات"], search_timeout_min: ["أقصى مدة بحث (دقيقة)", "Max search time (min)"],
+    use_road_eta: ["استخدام زمن الطريق الفعلي للترتيب", "Rank by road travel time"] },
+  commission: { type: ["نوع العمولة (percent/fixed)", "Commission type (percent/fixed)"], value: ["قيمة العمولة الافتراضية", "Default commission value"] },
+  loyalty: { enabled: ["تفعيل نظام النقاط", "Loyalty enabled"], points_per_1000: ["نقاط لكل 1000 د.ع", "Points per 1,000 IQD"], subscription_bonus: ["نقاط شراء اشتراك", "Subscription bonus points"],
+    referral_referrer: ["نقاط صاحب الدعوة", "Referrer points"], referral_referee: ["نقاط المدعو", "Referee points"], point_value_iqd: ["قيمة النقطة (د.ع)", "Point value (IQD)"],
+    max_redeem_percent: ["أقصى نسبة دفع بالنقاط %", "Max % payable by points"], min_redeem_points: ["أقل نقاط للاستخدام", "Min points to redeem"] },
+  wallet: { min_topup: ["أقل مبلغ شحن", "Min top-up"], max_topup: ["أعلى مبلغ شحن", "Max top-up"], max_balance: ["أقصى رصيد للمحفظة", "Max wallet balance"], refund_destination: ["وجهة الاسترداد", "Refund destination"] },
+  captain_wallet: { pending_hold_hours: ["مدة تعليق الأرباح (ساعة)", "Earnings hold (hours)"], min_withdrawal: ["أقل مبلغ سحب", "Min withdrawal"], max_cash_debt: ["أقصى مديونية نقدية للكابتن", "Max captain cash debt", "يتوقف إسناد الطلبات النقدية للكابتن عند تجاوزها"] },
+  orders: { customer_cancel_until: ["يستطيع الزبون الإلغاء حتى حالة", "Customer can cancel until status"], allow_cash: ["السماح بالدفع النقدي", "Allow cash"], allow_wallet: ["السماح بالدفع بالمحفظة", "Allow wallet"], allow_gateway: ["السماح بالدفع الإلكتروني", "Allow online payment"] },
+  gifts: { expiry_days: ["صلاحية الهدية (يوم)", "Gift expiry (days)"], max_balance_gift: ["أقصى هدية رصيد", "Max balance gift"] },
+  subscriptions: { reminder_days: ["تذكير قبل الانتهاء (يوم)", "Reminder before expiry (days)"], reminder_remaining_washes: ["تذكير عند بقاء غسلات", "Reminder at washes left"] },
+  coverage: { require_zone: ["رفض الطلبات خارج المناطق", "Reject orders outside zones"] },
+  captain: { enforce_schedule: ["إلزام أوقات العمل", "Enforce working hours"], auto_offline_after_min: ["تحويل الكابتن الصامت لغير متاح بعد (دقيقة)", "Auto-offline silent captains after (min)"],
+    location_history_days: ["مدة الاحتفاظ بسجل المواقع (يوم)", "Location history retention (days)", "خصوصية الموقع: تُحذف السجلات الأقدم تلقائياً"] },
+  support: { phone: ["هاتف الدعم", "Support phone"], whatsapp: ["واتساب", "WhatsApp"], email: ["البريد", "Email"], hours_ar: ["ساعات الدعم (عربي)", "Hours (AR)"], hours_en: ["ساعات الدعم (إنجليزي)", "Hours (EN)"] },
+};
+const SECTIONS: [string, string, string][] = [["dispatch", "الإسناد الذكي", "Dispatch"], ["commission", "العمولة", "Commission"], ["orders", "الطلبات والدفع", "Orders & payment"], ["coverage", "التغطية", "Coverage"],
+  ["captain", "الكباتن", "Captains"], ["captain_wallet", "محافظ الكباتن", "Captain wallets"], ["wallet", "محافظ الزبائن", "Customer wallets"], ["loyalty", "الولاء والنقاط", "Loyalty"],
+  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"]];
+
+export function Settings() {
+  const { data, error, reload } = useLoad<any>(api, "/admin/settings");
+  const [sec, setSec] = useState("dispatch");
+  const [draft, setDraft] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  useEffect(() => { if (data) setDraft(structuredClone(data[sec] ?? {})); }, [data, sec]);
+  if (error) return <ErrorBox message={error} onRetry={reload} />;
+  if (!data || !draft) return <SkeletonCards n={3} />;
+  const labels = LABELS[sec] ?? {};
+  const changed = JSON.stringify(draft) !== JSON.stringify(data[sec]);
+  return (
+    <>
+      <PageHead title={L("إعدادات النظام", "System settings")} sub={L("كل تغيير يُطبَّق فوراً ويُسجَّل في سجل التدقيق", "Changes apply immediately and are audited")} />
+      <div className="row wrap" style={{ marginBottom: 14 }}>{SECTIONS.map(([k, ar, en]) => <button key={k} className={`chip ${sec === k ? "on" : ""}`} onClick={() => setSec(k)}>{L(ar, en)}</button>)}</div>
+      <div className="card stack" style={{ maxWidth: 720 }}>
+        {Object.entries(draft).map(([k, v]) => {
+          const lb = labels[k];
+          const label = lb ? L(lb[0], lb[1]) : k;
+          return <div key={k}>
+            {typeof v === "boolean" ? <div className="row between"><div><div className="small bold">{label}</div>{lb?.[2] && <div className="xs muted">{lb[2]}</div>}</div><Switch on={v} onChange={(x) => setDraft({ ...draft, [k]: x })} /></div>
+              : <Field label={label} hint={lb?.[2]}>
+                  {k === "customer_cancel_until" ? <select className="input" value={String(v)} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}>
+                      {["received", "searching", "accepted", "en_route", "arrived"].map((s) => <option key={s} value={s}>{s}</option>)}</select>
+                    : k === "type" && sec === "commission" ? <select className="input" value={String(v)} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}><option value="percent">{L("نسبة مئوية", "Percent")}</option><option value="fixed">{L("مبلغ ثابت", "Fixed")}</option></select>
+                    : <input className={`input ${typeof v === "number" ? "ltr num" : ""}`} type={typeof v === "number" ? "number" : "text"} step="any" value={String(v ?? "")}
+                        onChange={(e) => setDraft({ ...draft, [k]: typeof v === "number" ? (e.target.value === "" ? 0 : Number(e.target.value)) : e.target.value })} />}
+                </Field>}
+          </div>;
+        })}
+        <div className="row">
+          <Button variant="primary" loading={busy} disabled={!changed} onClick={async () => {
+            setBusy(true);
+            try { await api.put(`/admin/settings/${sec}`, draft); toast.success(L("حُفظت الإعدادات", "Settings saved")); void reload(); } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+          }}>{L("حفظ", "Save")}</Button>
+          {changed && <Button variant="secondary" onClick={() => setDraft(structuredClone(data[sec]))}>{L("تراجع", "Revert")}</Button>}
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function ContentPages() {
+  const { data, error, reload } = useLoad<any[]>(api, "/admin/content-pages");
+  const [key, setKey] = useState("terms");
+  const [f, setF] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  useEffect(() => { const p = data?.find((x) => x.key === key); setF(p ? { title_ar: p.title_ar, title_en: p.title_en, body_ar: p.body_ar, body_en: p.body_en } : { title_ar: "", title_en: "", body_ar: "", body_en: "" }); }, [data, key]);
+  if (error) return <ErrorBox message={error} onRetry={reload} />;
+  if (!data || !f) return <SkeletonCards n={2} />;
+  return (
+    <>
+      <PageHead title={L("الصفحات", "Pages")} sub={L("الشروط وسياسة الخصوصية ومن نحن وتواصل معنا", "Terms, privacy, about and contact")} />
+      <Tabs value={key} onChange={setKey} options={data.map((p) => ({ value: p.key, label: pick(p, "title") }))} />
+      <div className="card stack" style={{ marginTop: 14 }}>
+        <div className="grid-2">
+          <Field label={L("العنوان بالعربية", "Title (AR)")}><input className="input" value={f.title_ar} onChange={(e) => setF({ ...f, title_ar: e.target.value })} /></Field>
+          <Field label={L("العنوان بالإنجليزية", "Title (EN)")}><input className="input ltr" value={f.title_en} onChange={(e) => setF({ ...f, title_en: e.target.value })} /></Field>
+        </div>
+        <Field label={L("المحتوى بالعربية", "Body (AR)")}><textarea className="input" style={{ minHeight: 220 }} value={f.body_ar} onChange={(e) => setF({ ...f, body_ar: e.target.value })} /></Field>
+        <Field label={L("المحتوى بالإنجليزية", "Body (EN)")}><textarea className="input ltr" style={{ minHeight: 220 }} value={f.body_en} onChange={(e) => setF({ ...f, body_en: e.target.value })} /></Field>
+        <Button variant="primary" loading={busy} onClick={async () => {
+          setBusy(true);
+          try { await api.put(`/admin/content-pages/${key}`, f); toast.success(L("تم الحفظ", "Saved")); void reload(); } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+        }}>{L("حفظ", "Save")}</Button>
+      </div>
+    </>
+  );
+}
+
+const PERM: Record<string, [string, string]> = {
+  "dashboard.view": ["عرض لوحة المعلومات", "View dashboard"], "map.view": ["الخريطة الحية", "Live map"], "orders.view": ["عرض الطلبات", "View orders"], "orders.manage": ["إدارة الطلبات", "Manage orders"],
+  "orders.refund": ["استرداد المبالغ", "Refunds"], "customers.view": ["عرض الزبائن", "View customers"], "customers.manage": ["إدارة الزبائن", "Manage customers"], "wallets.adjust": ["تعديل المحافظ", "Adjust wallets"],
+  "captains.view": ["عرض الكباتن", "View captains"], "captains.manage": ["إدارة الكباتن", "Manage captains"], "captains.finance": ["مالية الكباتن", "Captain finance"], "rewards.manage": ["مكافآت الكباتن", "Captain bonuses"],
+  "zones.manage": ["المناطق", "Zones"], "catalog.manage": ["الخدمات والأسعار", "Services & prices"], "subscriptions.manage": ["الاشتراكات", "Subscriptions"], "loyalty.manage": ["الولاء", "Loyalty"],
+  "payments.manage": ["بوابات الدفع", "Gateways"], "finance.view": ["التقارير المالية", "Finance"], "notifications.send": ["إرسال الإشعارات", "Send notifications"], "content.manage": ["المحتوى", "Content"],
+  "settings.manage": ["الإعدادات", "Settings"], "staff.manage": ["الموظفون والصلاحيات", "Staff & roles"], "audit.view": ["سجل التدقيق", "Audit log"],
+};
+
+export function Staff() {
+  const staff = useLoad<any[]>(api, "/admin/staff");
+  const roles = useLoad<any[]>(api, "/admin/roles");
+  const perms = useLoad<string[]>(api, "/admin/permissions");
+  const { me } = useAdmin();
+  const [tab, setTab] = useState<"staff" | "roles">("staff");
+  const [editStaff, setEditStaff] = useState<any>(null);
+  const [editRole, setEditRole] = useState<any>(null);
+  const toast = useToast();
+  if (staff.error) return <ErrorBox message={staff.error} onRetry={staff.reload} />;
+  return (
+    <>
+      <PageHead title={L("الموظفون والصلاحيات", "Staff & roles")} actions={<Button variant="primary" icon={<Plus size={16} />} onClick={() => tab === "staff" ? setEditStaff({}) : setEditRole({ permissions: [] })}>{tab === "staff" ? L("موظف جديد", "New staff") : L("دور جديد", "New role")}</Button>} />
+      <Tabs value={tab} onChange={setTab} options={[{ value: "staff", label: L("الموظفون", "Staff") }, { value: "roles", label: L("الأدوار", "Roles") }]} />
+      <div style={{ height: 14 }} />
+      {tab === "staff" ? (!staff.data ? <SkeletonCards n={3} h={44} /> : (
+        <Table head={[L("الاسم", "Name"), L("البريد", "Email"), L("الدور", "Role"), L("الحالة", "Status"), L("آخر دخول", "Last login"), ""]}>
+          {staff.data.map((s) => <tr key={s.id}><td className="bold">{s.name}{s.id === me?.id && <Badge tone="aqua">{L("أنت", "You")}</Badge>}</td><td className="ltr" style={{ textAlign: "start" }}>{s.email}</td><td>{s.role_name_ar}</td>
+            <td><Badge tone={s.is_active ? "success" : ""}>{s.is_active ? L("فعّال", "Active") : L("معطّل", "Disabled")}</Badge></td><td className="xs">{s.last_login_at ? dateTime(s.last_login_at) : "—"}</td>
+            <td><Button size="sm" variant="ghost" onClick={() => setEditStaff(s)}>{L("تعديل", "Edit")}</Button></td></tr>)}
+        </Table>
+      )) : (!roles.data ? <SkeletonCards n={3} h={44} /> : (
+        <Table head={[L("الدور", "Role"), L("الصلاحيات", "Permissions"), ""]}>
+          {roles.data.map((r) => <tr key={r.id}><td className="bold">{pick(r, "name")}<div className="xs faint">{r.key}</div></td>
+            <td><div className="row wrap" style={{ gap: 4 }}>{r.permissions.includes("*") ? <Badge tone="ink">{L("كل الصلاحيات", "Everything")}</Badge> : r.permissions.map((p: string) => <Badge key={p}>{PERM[p] ? L(PERM[p][0], PERM[p][1]) : p}</Badge>)}</div></td>
+            <td>{r.key !== "super_admin" && <Button size="sm" variant="ghost" onClick={() => setEditRole(r)}>{L("تعديل", "Edit")}</Button>}</td></tr>)}
+        </Table>
+      ))}
+
+      <StaffSheet row={editStaff} roles={roles.data ?? []} onClose={() => setEditStaff(null)} onDone={() => { setEditStaff(null); void staff.reload(); toast.success(L("تم الحفظ", "Saved")); }} />
+      <RoleSheet row={editRole} perms={perms.data ?? []} onClose={() => setEditRole(null)} onDone={() => { setEditRole(null); void roles.reload(); toast.success(L("تم الحفظ", "Saved")); }} />
+    </>
+  );
+}
+
+function StaffSheet({ row, roles, onClose, onDone }: { row: any; roles: any[]; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState<any>({});
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (row) { setErr(null); setF({ name: row.name ?? "", email: row.email ?? "", role_id: row.role_id ?? roles.find((r) => r.key !== "super_admin")?.id, is_active: row.is_active ?? true, password: "" }); } }, [row]);
+  const isNew = row && !row.id;
+  return (
+    <Sheet open={!!row} onClose={onClose} title={isNew ? L("موظف جديد", "New staff member") : L("تعديل الموظف", "Edit staff member")}>
+      <div className="stack">
+        <Field label={L("الاسم", "Name")}><input className="input" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        {isNew && <Field label={L("البريد الإلكتروني", "Email")}><input className="input ltr" type="email" value={f.email ?? ""} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>}
+        <Field label={L("الدور", "Role")}><select className="input" value={f.role_id ?? ""} onChange={(e) => setF({ ...f, role_id: Number(e.target.value) })}>{roles.map((r) => <option key={r.id} value={r.id}>{pick(r, "name")}</option>)}</select></Field>
+        <Field label={isNew ? L("كلمة المرور (10 أحرف على الأقل)", "Password (min 10 chars)") : L("كلمة مرور جديدة (اختياري)", "New password (optional)")}><input className="input ltr" type="password" autoComplete="new-password" value={f.password ?? ""} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
+        {!isNew && <div className="row between"><span className="small">{L("الحساب فعّال", "Account active")}</span><Switch on={!!f.is_active} onChange={(v) => setF({ ...f, is_active: v })} /></div>}
+        <div className="xs muted">{L("تعطيل الحساب أو تغيير كلمة المرور يُنهي كل جلساته فوراً.", "Disabling or changing the password ends all their sessions.")}</div>
+        {err && <div className="small" style={{ color: "var(--danger)" }}>{err}</div>}
+        <Button variant="primary" loading={busy} onClick={async () => {
+          setBusy(true); setErr(null);
+          try {
+            if (isNew) await api.post("/admin/staff", { name: f.name, email: f.email, password: f.password, role_id: f.role_id });
+            else await api.put(`/admin/staff/${row.id}`, { name: f.name, role_id: f.role_id !== row.role_id ? f.role_id : undefined, is_active: f.is_active !== row.is_active ? f.is_active : undefined, password: f.password || undefined });
+            onDone();
+          } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+        }}>{L("حفظ", "Save")}</Button>
+      </div>
+    </Sheet>
+  );
+}
+
+function RoleSheet({ row, perms, onClose, onDone }: { row: any; perms: string[]; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState<any>({ permissions: [] });
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { if (row) { setErr(null); setF({ key: row.key ?? "", name_ar: row.name_ar ?? "", name_en: row.name_en ?? "", permissions: row.permissions ?? [] }); } }, [row]);
+  const isNew = row && !row.id;
+  return (
+    <Sheet open={!!row} onClose={onClose} title={isNew ? L("دور جديد", "New role") : L("تعديل الدور", "Edit role")} wide>
+      <div className="stack">
+        <div className="grid-2">
+          {isNew && <Field label={L("المعرّف (إنجليزي)", "Key")}><input className="input ltr" value={f.key} onChange={(e) => setF({ ...f, key: e.target.value })} /></Field>}
+          <Field label={L("الاسم بالعربية", "Arabic name")}><input className="input" value={f.name_ar} onChange={(e) => setF({ ...f, name_ar: e.target.value })} /></Field>
+          <Field label={L("الاسم بالإنجليزية", "English name")}><input className="input ltr" value={f.name_en} onChange={(e) => setF({ ...f, name_en: e.target.value })} /></Field>
+        </div>
+        <div className="grid-2">{perms.map((p) => (
+          <label key={p} className="row small" style={{ cursor: "pointer" }}><input type="checkbox" checked={f.permissions.includes(p)} onChange={(e) => setF({ ...f, permissions: e.target.checked ? [...f.permissions, p] : f.permissions.filter((x: string) => x !== p) })} />
+            {PERM[p] ? L(PERM[p][0], PERM[p][1]) : p}</label>))}</div>
+        {err && <div className="small" style={{ color: "var(--danger)" }}>{err}</div>}
+        <Button variant="primary" onClick={async () => {
+          setErr(null);
+          try { if (isNew) await api.post("/admin/roles", f); else await api.put(`/admin/roles/${row.id}`, { name_ar: f.name_ar, name_en: f.name_en, permissions: f.permissions }); onDone(); } catch (e: any) { setErr(e.message); }
+        }}>{L("حفظ", "Save")}</Button>
+      </div>
+    </Sheet>
+  );
+}
+
+export function Audit() {
+  const [entity, setEntity] = useState("");
+  const [offset, setOffset] = useState(0);
+  const qs = new URLSearchParams({ limit: "100", offset: String(offset), ...(entity ? { entity } : {}) }).toString();
+  const { data, error, reload } = useLoad<any[]>(api, `/admin/audit?${qs}`, [qs]);
+  const [open, setOpen] = useState<any>(null);
+  return (
+    <>
+      <PageHead title={L("سجل التدقيق", "Audit log")} sub={L("كل إجراء حساس بواسطة الموظفين: من، متى، ماذا تغيّر، ولماذا. السجل غير قابل للتعديل.", "Every sensitive staff action: who, when, what changed and why. Append-only.")} />
+      <div className="toolbar"><select className="input" value={entity} onChange={(e) => { setOffset(0); setEntity(e.target.value); }}>
+        <option value="">{L("كل العناصر", "All entities")}</option>{["order", "customer", "captain", "captain_document", "withdrawal", "zone", "settings", "service_prices", "subscription_plans", "promo_codes", "payment_gateways", "admins", "admin_roles", "notification_campaigns", "content_pages"].map((e) => <option key={e} value={e}>{e}</option>)}
+      </select></div>
+      {error ? <ErrorBox message={error} onRetry={reload} /> : !data ? <SkeletonCards n={6} h={40} /> : <>
+        <Table head={[L("الوقت", "Time"), L("الموظف", "Staff"), L("الإجراء", "Action"), L("العنصر", "Entity"), L("السبب", "Reason"), "IP", ""]} empty={!data.length}>
+          {data.map((a) => <tr key={a.id}><td className="xs">{dateTime(a.created_at)}</td><td>{a.admin_name ?? "—"}</td><td><code>{a.action}</code></td><td className="xs">{a.entity}{a.entity_id ? ` • ${String(a.entity_id).slice(0, 8)}` : ""}</td>
+            <td className="small">{a.reason}</td><td className="xs ltr">{a.ip}</td><td>{(a.before || a.after) && <Button size="sm" variant="ghost" onClick={() => setOpen(a)}>{L("التفاصيل", "Details")}</Button>}</td></tr>)}
+        </Table>
+        <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
+          <Button size="sm" variant="secondary" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 100))}>{L("الأحدث", "Newer")}</Button>
+          <Button size="sm" variant="secondary" disabled={data.length < 100} onClick={() => setOffset(offset + 100)}>{L("الأقدم", "Older")}</Button>
+        </div>
+      </>}
+      <Sheet open={!!open} onClose={() => setOpen(null)} title={open?.action} wide>
+        {open && <div className="grid-2" style={{ alignItems: "start" }}>
+          <div><div className="small bold">{L("قبل", "Before")}</div><pre className="xs ltr" style={{ whiteSpace: "pre-wrap", background: "var(--surface-2)", padding: 10, borderRadius: 10, maxHeight: 420, overflow: "auto" }}>{JSON.stringify(open.before, null, 2)}</pre></div>
+          <div><div className="small bold">{L("بعد", "After")}</div><pre className="xs ltr" style={{ whiteSpace: "pre-wrap", background: "var(--surface-2)", padding: 10, borderRadius: 10, maxHeight: 420, overflow: "auto" }}>{JSON.stringify(open.after, null, 2)}</pre></div>
+        </div>}
+      </Sheet>
+    </>
+  );
+}

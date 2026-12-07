@@ -9,9 +9,10 @@ export function Logo({ size = 34, light = false, word = true }: { size?: number;
       <svg width={size} height={size} viewBox="0 0 512 512" aria-hidden>
         <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3CCFE0" /><stop offset="1" stopColor="#0E97AA" /></linearGradient></defs>
         <rect width="512" height="512" rx="128" fill={light ? "rgba(255,255,255,.08)" : "#0B1220"} />
-        <path d="M256 92c58 70 112 140 112 206a112 112 0 0 1-224 0c0-66 54-136 112-206z" fill="url(#lg)" />
-        <path d="M178 318c18-30 44-44 78-44s60 14 78 44" fill="none" stroke="#0B1220" strokeWidth="22" strokeLinecap="round" />
-        <circle cx="206" cy="334" r="14" fill="#0B1220" /><circle cx="306" cy="334" r="14" fill="#0B1220" />
+        <path d="M256 72c64 76 124 152 124 224a124 124 0 0 1-248 0c0-72 60-148 124-224z" fill="url(#lg)" />
+        <path d="M176 338h160a14 14 0 0 0 14-14v-20a18 18 0 0 0-12-17l-26-9-24-34a20 20 0 0 0-16-8h-58a20 20 0 0 0-16 8l-24 34-26 9a18 18 0 0 0-12 17v20a14 14 0 0 0 14 14z" fill="#0B1220" />
+        <path d="M222 252h68l18 26H204z" fill="#3CCFE0" opacity=".55" />
+        <circle cx="206" cy="340" r="19" fill="#0B1220" stroke="#1BB3C6" strokeWidth="7" /><circle cx="306" cy="340" r="19" fill="#0B1220" stroke="#1BB3C6" strokeWidth="7" />
       </svg>
       {word && <span className="word">{L("مركار", "Markar")}</span>}
     </span>

@@ -181,7 +181,7 @@ export function Home() {
         )}
       </main>
       <NotificationsSheet api={api} base="/customer" open={notif} onClose={() => { setNotif(false); void reload(); }}
-        onOpenItem={(n) => { setNotif(false); if (n.data?.order_id) nav(`/orders/${n.data.order_id}`); else if (n.data?.gift_id) nav("/gifts"); }} />
+        onOpenItem={(n) => { setNotif(false); if (n.data?.order_id) nav(`/orders/${n.data.order_id}`); else if (n.data?.gift_id) nav("/gifts"); else if (typeof n.data?.link === "string" && n.data.link.startsWith("/")) nav(n.data.link); }} />
     </>
   );
 }
