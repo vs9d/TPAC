@@ -84,7 +84,7 @@ export function CustomerDetail() {
           <td>{paymentLabel(o.payment_method)}</td><td className="num">{money(o.total)}</td><td>{o.rating ? <Stars value={o.rating} size={12} /> : "—"}</td><td className="xs">{dateTime(o.created_at)}</td></tr>)}
       </Table>}
       {tab === "wallet" && <Table head={[L("النوع", "Type"), L("الوصف", "Description"), L("المبلغ", "Amount"), L("الرصيد بعد", "Balance after"), L("التاريخ", "Date")]} empty={!data.wallet.length}>
-        {data.wallet.map((e: any) => <tr key={e.id}><td>{ledgerKind(e.kind)}</td><td className="small">{e.description}{e.reason ? <div className="xs faint">{e.reason}</div> : null}{e.order_no ? <span className="xs faint num"> • {e.order_no}</span> : null}</td>
+        {data.wallet.map((e: any) => <tr key={e.id}><td>{ledgerKind(e.kind)}</td><td className="small">{e.description}{e.reason ? <div className="xs faint">{e.reason}</div> : null}{e.order_no ? <span className="xs faint num">{" • "}<bdi>{e.order_no}</bdi></span> : null}</td>
           <td className="num" style={{ color: e.amount > 0 ? "var(--success)" : "var(--danger)" }}>{e.amount > 0 ? "+" : ""}{num(e.amount)}</td><td className="num">{num(e.balance_after)}</td><td className="xs">{dateTime(e.created_at)}</td></tr>)}
       </Table>}
       {tab === "subs" && <Table head={[L("الباقة", "Plan"), L("الحالة", "Status"), L("المتبقي", "Left"), L("ينتهي", "Expires"), L("المصدر", "Source"), L("تجديد تلقائي", "Auto-renew")]} empty={!data.subscriptions.length && !data.credits.length}>

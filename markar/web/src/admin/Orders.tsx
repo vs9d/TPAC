@@ -5,7 +5,7 @@ import { useLoad, useNow } from "../shared/hooks";
 import { ago, dateTime, km, L, mins, money, num, pick, time } from "../shared/i18n";
 import { MapView, type MapMarker } from "../shared/map";
 import { useConnected, useSocketEvent } from "../shared/socket";
-import { ledgerKind, paymentLabel, STATUS, statusLabel, StatusBadge } from "../shared/status";
+import { ledgerKind, paymentLabel, payStatusLabel, STATUS, statusLabel, StatusBadge } from "../shared/status";
 import { Badge, Button, ErrorBox, Field, Sheet, Skeleton, SkeletonCards, Stars, useConfirm, useToast } from "../shared/ui";
 import { api, sock, useAdmin } from "./ctx";
 import { PageHead, Pager, Table } from "./kit";
@@ -59,7 +59,7 @@ export function Orders() {
                 <td>{o.customer_name || "—"}<div className="xs faint ltr" style={{ textAlign: "start" }}>{o.customer_phone}</div></td>
                 <td>{o.captain_name || "—"}</td>
                 <td>{o.service_name_ar}<div className="xs faint">{o.vehicle_snapshot?.make} {o.vehicle_snapshot?.model}</div></td>
-                <td>{paymentLabel(o.payment_method)}<div className="xs faint">{o.payment_status}</div></td>
+                <td>{paymentLabel(o.payment_method)}<div className="xs faint">{payStatusLabel(o.payment_status)}</div></td>
                 <td className="num">{money(o.total)}</td>
                 <td className="xs">{dateTime(o.created_at)}</td>
               </tr>
@@ -153,7 +153,7 @@ export function OrderDetail() {
               <dt>{L("السيارة", "Car")}</dt><dd>{o.vehicle_snapshot.make} {o.vehicle_snapshot.model} {o.vehicle_snapshot.year ?? ""} • {o.vehicle_type_ar}{o.vehicle_snapshot.plate ? ` • ${o.vehicle_snapshot.plate}` : ""}</dd>
               <dt>{L("العنوان", "Address")}</dt><dd>{o.address_text || "—"}{o.zone_name_ar ? ` • ${o.zone_name_ar}` : ""}</dd>
               <dt>{L("ملاحظات", "Notes")}</dt><dd>{o.notes || "—"}</dd>
-              <dt>{L("الدفع", "Payment")}</dt><dd>{paymentLabel(o.payment_method)} • {o.payment_status}{o.gateway ? ` • ${o.gateway}` : ""}</dd>
+              <dt>{L("الدفع", "Payment")}</dt><dd>{paymentLabel(o.payment_method)} • {payStatusLabel(o.payment_status)}{o.gateway ? ` • ${o.gateway}` : ""}</dd>
               <dt>{L("محاولات الإسناد", "Dispatch")}</dt><dd className="num">{o.dispatch_attempts} ({L("جولة", "round")} {o.dispatch_round})</dd>
               {o.rating && <><dt>{L("التقييم", "Rating")}</dt><dd><Stars value={o.rating} /> {o.rating_comment}</dd></>}
               {o.cancel_reason && <><dt>{L("سبب الإلغاء", "Cancel reason")}</dt><dd>{o.cancel_reason}</dd></>}

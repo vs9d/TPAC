@@ -25,7 +25,7 @@ export async function loadOrder(db: Db, id: string) {
             vt.name_ar AS vehicle_type_ar, vt.name_en AS vehicle_type_en,
             u.name AS customer_name, u.phone AS customer_phone,
             c.name AS captain_name, c.phone AS captain_phone, c.photo_url AS captain_photo,
-            c.rating_avg AS captain_rating, c.vehicle AS captain_vehicle,
+            c.rating_avg AS captain_rating, c.rating_count AS captain_rating_count, c.vehicle AS captain_vehicle,
             c.lat AS captain_lat, c.lng AS captain_lng, c.heading AS captain_heading, c.location_at AS captain_location_at,
             z.name_ar AS zone_name_ar
        FROM orders o

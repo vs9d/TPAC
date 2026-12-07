@@ -55,7 +55,7 @@ export function CaptainWallet() {
             <div className="card" style={{ padding: "4px 16px" }}><div className="list">{data.entries.map((e: any) => (
               <div key={`${e.bucket}-${e.id}`} className="list-row">
                 <div className={`icon-tile ${e.amount > 0 ? "success" : ""}`}>{e.amount > 0 ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}</div>
-                <div className="grow"><div className="small bold">{ledgerKind(e.kind)}{e.order_no ? <span className="faint num"> • {e.order_no}</span> : null}</div>
+                <div className="grow"><div className="small bold">{ledgerKind(e.kind)}{e.order_no ? <span className="faint num">{" • "}<bdi>{e.order_no}</bdi></span> : null}</div>
                   <div className="xs muted">{L(BUCKET[e.bucket][0], BUCKET[e.bucket][1])} • {dateTime(e.created_at)}</div>
                   {e.reason && <div className="xs faint">{e.reason}</div>}</div>
                 <b className="num" style={{ color: e.amount > 0 ? "var(--success)" : undefined }}>{e.amount > 0 ? "+" : "−"}{num(Math.abs(e.amount))}</b>

@@ -195,7 +195,7 @@ export function CaptainDetail() {
       </Table>}
       {tab === "wallet" && <div className="stack">
         <Table head={[L("النوع", "Type"), L("الوصف", "Description"), L("المبلغ", "Amount"), L("الرصيد بعد", "After"), L("التاريخ", "Date")]} empty={!data.entries.length}>
-          {data.entries.map((e: any) => <tr key={e.id}><td>{ledgerKind(e.kind)}</td><td className="small">{e.description}{e.order_no ? <span className="faint num"> • {e.order_no}</span> : null}{e.reason ? <div className="xs faint">{e.reason}</div> : null}</td>
+          {data.entries.map((e: any) => <tr key={e.id}><td>{ledgerKind(e.kind)}</td><td className="small">{e.description}{e.order_no ? <span className="faint num">{" • "}<bdi>{e.order_no}</bdi></span> : null}{e.reason ? <div className="xs faint">{e.reason}</div> : null}</td>
             <td className="num" style={{ color: e.amount > 0 ? "var(--success)" : "var(--danger)" }}>{e.amount > 0 ? "+" : ""}{num(e.amount)}</td><td className="num">{num(e.balance_after)}</td><td className="xs">{dateTime(e.created_at)}</td></tr>)}
         </Table>
         <h3>{L("طلبات السحب", "Withdrawals")}</h3>

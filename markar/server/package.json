@@ -8,7 +8,6 @@
     "start": "node dist/index.js",
     "build": "tsc -p tsconfig.build.json && cp -r src/db/migrations dist/db/",
     "migrate": "tsx src/db/migrate.ts",
-    "seed": "tsx src/db/seed.ts",
     "create-admin": "tsx src/scripts/create-admin.ts",
     "vapid": "tsx src/scripts/vapid.ts",
     "test": "vitest run",

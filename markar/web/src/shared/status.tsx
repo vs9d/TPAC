@@ -29,6 +29,12 @@ export const PAYMENT: Record<string, { ar: string; en: string }> = {
 };
 export const paymentLabel = (m: string) => (PAYMENT[m] ? L(PAYMENT[m].ar, PAYMENT[m].en) : m);
 
+export const PAY_STATUS: Record<string, { ar: string; en: string }> = {
+  unpaid: { ar: "غير مدفوع", en: "Unpaid" }, pending: { ar: "بانتظار الدفع", en: "Pending" }, paid: { ar: "مدفوع", en: "Paid" },
+  refunded: { ar: "مسترد", en: "Refunded" }, partially_refunded: { ar: "مسترد جزئياً", en: "Partly refunded" }, failed: { ar: "فشل الدفع", en: "Failed" },
+};
+export const payStatusLabel = (s: string) => (PAY_STATUS[s] ? L(PAY_STATUS[s].ar, PAY_STATUS[s].en) : s);
+
 export const LEDGER_KIND: Record<string, { ar: string; en: string }> = {
   order_payment: { ar: "دفع طلب", en: "Order payment" }, order_refund: { ar: "استرداد طلب", en: "Order refund" },
   order_goodwill_refund: { ar: "تعويض", en: "Goodwill refund" }, order_settlement: { ar: "تسوية طلب", en: "Order settlement" },

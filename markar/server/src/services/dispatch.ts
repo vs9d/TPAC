@@ -6,7 +6,7 @@ import { withinHours } from "../lib/time.js";
 import { emit, rooms } from "../realtime/bus.js";
 import { Effects, notify, notifyAdmins } from "./notify.js";
 import { addEvent, broadcastOrder, forAudience, loadOrder } from "./orderView.js";
-import { durationsTo } from "./routing.js";
+import { durationsTo, estimate } from "./routing.js";
 
 type Candidate = { id: string; name: string; lat: number; lng: number; distance_m: number; schedule: any; rank_s?: number };
 
@@ -45,11 +45,14 @@ export async function findCandidates(db: Db, order: any, limit = 8): Promise<Can
 
 /** Re-ranks the closest few by road travel time when a routing engine is reachable. */
 async function rankByRoad(order: any, cands: Candidate[], useRoad: boolean): Promise<Candidate[]> {
-  if (!useRoad || cands.length < 2) return cands.map((c) => ({ ...c, rank_s: undefined }));
+  const dest = { lat: order.lat, lng: order.lng };
+  const est = (c: Candidate) => ({ ...c, rank_s: estimate({ lat: c.lat, lng: c.lng }, dest).durationS });
+  // Every offer carries an ETA: road time (OSRM) for the closest few when enabled, otherwise the speed-model estimate.
+  if (!useRoad || cands.length === 0) return cands.map(est);
   const top = cands.slice(0, 5);
-  const d = await durationsTo(top.map((c) => ({ lat: c.lat, lng: c.lng })), { lat: order.lat, lng: order.lng });
+  const d = await durationsTo(top.map((c) => ({ lat: c.lat, lng: c.lng })), dest);
   const ranked = top.map((c, i) => ({ ...c, rank_s: d[i].durationS })).sort((a, b) => a.rank_s! - b.rank_s!);
-  return [...ranked, ...cands.slice(5)];
+  return [...ranked, ...cands.slice(5).map(est)];
 }
 
 /**

@@ -67,7 +67,7 @@ export function Transactions() {
         <Table head={[L("التاريخ", "Date"), L("النوع", "Kind"), L("الوصف", "Description"), L("القيود", "Entries"), L("بواسطة", "By")]} empty={!data.length}>
           {data.map((t) => <tr key={t.id}>
             <td className="xs">{dateTime(t.created_at)}</td><td>{ledgerKind(t.kind)}</td>
-            <td className="small">{t.description}{t.order_no && <span className="faint num"> • {t.order_no}</span>}{t.reason && <div className="xs faint">{t.reason}</div>}</td>
+            <td className="small">{t.description}{t.order_no && <span className="faint num">{" • "}<bdi>{t.order_no}</bdi></span>}{t.reason && <div className="xs faint">{t.reason}</div>}</td>
             <td>{t.entries.map((e: any, i: number) => <div key={i} className="row between xs" style={{ gap: 14 }}><span className="muted">{e.owner_type}/{e.kind}</span><span className="num" style={{ color: e.amount > 0 ? "var(--success)" : "var(--danger)" }}>{e.amount > 0 ? "+" : ""}{num(e.amount)}</span></div>)}</td>
             <td className="small">{t.admin_name ?? t.actor_type ?? L("النظام", "System")}</td>
           </tr>)}

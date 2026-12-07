@@ -32,7 +32,7 @@ export const useI18n = () => useContext(Ctx);
 export const money = (n: number | null | undefined) => `${Math.round(Number(n ?? 0)).toLocaleString("en")} ${L("د.ع", "IQD")}`;
 export const num = (n: number | null | undefined) => Number(n ?? 0).toLocaleString("en");
 export const km = (m: number | null | undefined) => (m == null ? "—" : m < 1000 ? `${Math.round(m)} ${L("م", "m")}` : `${(m / 1000).toFixed(1)} ${L("كم", "km")}`);
-export const mins = (s: number | null | undefined) => (s == null ? "—" : s < 60 ? L("أقل من دقيقة", "< 1 min") : `${Math.round(s / 60)} ${L("دقيقة", "min")}`);
+export const mins = (s: number | null | undefined) => (s == null ? "—" : s < 60 ? L("لحظات", "< 1 min") : `${Math.round(s / 60)} ${L("دقيقة", "min")}`);
 
 const dtf = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(current === "ar" ? "ar-IQ-u-nu-latn" : "en-GB", { timeZone: "Asia/Baghdad", ...o });
 export const date = (d: string | Date | null | undefined) => (d ? dtf({ day: "numeric", month: "short", year: "numeric" }).format(new Date(d)) : "—");

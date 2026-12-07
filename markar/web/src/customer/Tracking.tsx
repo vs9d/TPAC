@@ -113,10 +113,10 @@ export function Tracking() {
 
         {order.captain_id && (
           <div className="card row">
-            <Avatar src={order.captain_photo} name={order.captain_name} size="lg" />
+            <Avatar src={order.captain_photo} name={order.captain_name || L("كابتن", "Captain")} size="lg" />
             <div className="grow">
-              <div className="bold">{order.captain_name}</div>
-              <div className="row small muted" style={{ gap: 6 }}><Stars value={Number(order.captain_rating)} size={13} /><span className="num">{Number(order.captain_rating).toFixed(1)}</span></div>
+              <div className="bold">{order.captain_name || L("كابتن مركار", "Markar captain")}</div>
+              <div className="row small muted" style={{ gap: 6 }}>{Number(order.captain_rating_count) > 0 ? <><Stars value={Number(order.captain_rating)} size={13} /><span className="num">{Number(order.captain_rating).toFixed(1)}</span></> : <span className="badge info">{L("كابتن جديد", "New captain")}</span>}</div>
               {order.captain_vehicle?.plate && <div className="xs faint">{[order.captain_vehicle.make, order.captain_vehicle.model, order.captain_vehicle.plate].filter(Boolean).join(" • ")}</div>}
             </div>
             {order.captain_phone && tracking && <a className="btn primary icon" href={`tel:${order.captain_phone}`} aria-label={L("اتصال", "Call")}><Phone size={18} /></a>}

@@ -36,7 +36,7 @@ export function Wallet() {
                 <div key={e.id} className="list-row">
                   <div className={`icon-tile ${e.amount > 0 ? "success" : ""}`}>{e.amount > 0 ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}</div>
                   <div className="grow">
-                    <div className="bold small">{ledgerKind(e.kind)}{e.order_no ? <span className="faint num"> • {e.order_no}</span> : null}</div>
+                    <div className="bold small">{ledgerKind(e.kind)}{e.order_no ? <span className="faint num">{" • "}<bdi>{e.order_no}</bdi></span> : null}</div>
                     <div className="xs muted">{e.description || e.reason}</div>
                     <div className="xs faint">{dateTime(e.created_at)}</div>
                   </div>
