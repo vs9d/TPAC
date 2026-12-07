@@ -18,9 +18,6 @@ import { Img } from "@/components/ui/img";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/state";
-import { Linking, Share } from "react-native";
-import { MessageCircle, Share2 as ShareIcon } from "lucide-react-native";
-import { useMeta } from "@/lib/queries";
 import { toast } from "@/components/ui/toast";
 import { StatusBadge } from "@/components/order/badge";
 import { StatusTimeline } from "@/components/order/timeline";
@@ -45,8 +42,6 @@ export default function OrderDetail() {
   const add = useCart((s) => s.add);
   const q = useQuery({ queryKey: ["order", id], enabled: !!me && !!id, refetchOnMount: "always", queryFn: () => rpc<Detail | null>("app.order", id) });
   const d = q.data;
-  const meta = useMeta();
-  const wa = (meta.data?.contact.whatsapp ?? "").replace(/\D/g, "");
   const reorderable = d?.items.filter((i) => i.variant_id) ?? [];
   const reorder = () => {
     for (const it of reorderable) add({ variant_id: it.variant_id!, quantity: it.quantity, options: answers(it.options), snapshot: { name_ar: it.name_ar, name_en: it.name_en, image: it.image, size: it.size_code ?? undefined, color_hex: it.color_hex ?? undefined, options: it.options ?? undefined } });
@@ -68,11 +63,7 @@ export default function OrderDetail() {
               <StatusBadge status={d.order.status} />
             </View>
             <T v="small" color="mute">{t.account.placedOn}: {formatDate(d.order.created_at, locale, true)}</T>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
-              {reorderable.length ? <Button title={t.account.reorder} icon={RotateCcw} kind="outline" size="sm" onPress={reorder} /> : null}
-              <Button testID="order-share" title={isAr ? "مشاركة الوصل" : "Share receipt"} icon={ShareIcon} kind="soft" size="sm" onPress={() => void Share.share({ message: receipt(d, locale) }).catch(() => undefined)} />
-              {wa ? <Button testID="order-support" title={isAr ? "الدعم" : "Support"} icon={MessageCircle} kind="soft" size="sm" onPress={() => void Linking.openURL(`https://wa.me/${wa}?text=${encodeURIComponent(`${isAr ? "مرحباً، استفسار عن طلبي" : "Hi, a question about my order"} ${d.order.order_number}`)}`).catch(() => undefined)} /> : null}
-            </View>
+            {reorderable.length ? <Button title={t.account.reorder} icon={RotateCcw} kind="outline" size="sm" onPress={reorder} style={{ alignSelf: "flex-start", marginTop: 4 }} /> : null}
           </View>
 
           <View style={[s.card, { backgroundColor: c.surface, borderColor: c.line }]}>
@@ -113,27 +104,6 @@ export default function OrderDetail() {
       )}
     </View>
   );
-}
-
-/** The order as plain text: a receipt to keep or send (no personal data beyond what the customer entered). */
-function receipt(d: Detail, locale: "ar" | "en") {
-  const ar = locale === "ar";
-  const lines = d.items.map((it) => `• ${ar ? it.name_ar : it.name_en}${it.size_code ? ` (${it.size_code})` : ""} × ${it.quantity} — ${formatIQD(it.line_total, locale)}`);
-  return [
-    `TPAC STORE — ${ar ? "وصل الطلب" : "Order receipt"}`,
-    `${ar ? "رقم الطلب" : "Order"}: ${d.order.order_number}`,
-    `${ar ? "التاريخ" : "Date"}: ${formatDate(d.order.created_at, locale, true)}`,
-    "",
-    ...lines,
-    "",
-    `${ar ? "المجموع الفرعي" : "Subtotal"}: ${formatIQD(d.order.subtotal, locale)}`,
-    d.order.discount_total > 0 ? `${ar ? "الخصم" : "Discount"}: − ${formatIQD(d.order.discount_total, locale)}` : "",
-    `${ar ? "التوصيل" : "Delivery"}: ${formatIQD(d.order.delivery_fee, locale)}`,
-    `${ar ? "الإجمالي" : "Total"}: ${formatIQD(d.order.total, locale)}`,
-    `${ar ? "الدفع" : "Payment"}: ${d.order.payment_method === "online" ? (ar ? "إلكتروني" : "Online") : ar ? "عند الاستلام" : "Cash on delivery"}`,
-    "",
-    "thetpac.com",
-  ].filter((x, i, a) => x !== "" || a[i - 1] !== "").join("\n");
 }
 
 function Line({ k, v, bold, pine }: { k: string; v: string; bold?: boolean; pine?: boolean }) {

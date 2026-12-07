@@ -16,7 +16,6 @@ import { CartButton } from "@/components/cart-button";
 import { ErrorState, OfflineBar } from "@/components/state";
 import { TAB_BAR_SPACE } from "@/components/tab-bar";
 import { Hero } from "@/components/home/hero";
-import { QuickLinks, RecentRail, RecommendedRail, DropsRails } from "@/components/home/personal";
 import { Bulk, Categories, Collections, Creators, CustomDesign, Featured, Newsletter, ProductRail, Reviews, Social, Story } from "@/components/home/sections";
 
 /** Home: the website's homepage sections, in the order and with the texts set in Admin → Homepage. */
@@ -90,19 +89,8 @@ export default function HomeScreen() {
             <T v="body" color="mute" style={{ flex: 1 }}>{t.app.searchHint}</T>
           </Pressy>
         </View>
-        <View style={{ paddingBottom: 14 }}><QuickLinks /></View>
         {d ? (
-          // the admin's order, with the phone's own rails slotted in: what you looked at after the first block,
-          // limited drops / offers after the new arrivals (or at the end)
-          [
-            ...d.order.flatMap((k, idx) => [
-              render(k),
-              idx === 0 ? <RecentRail key="recent" /> : null,
-              idx === 0 ? <RecommendedRail key="recommended" /> : null,
-              k === "new_arrivals" ? <DropsRails key="drops" /> : null,
-            ]),
-            d.order.includes("new_arrivals") ? null : <DropsRails key="drops-end" />,
-          ]
+          d.order.map(render)
         ) : home.isError ? (
           <ErrorState offline={net.isConnected === false} onRetry={() => void home.refetch()} />
         ) : (

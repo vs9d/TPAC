@@ -2,7 +2,6 @@ import { StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { Heart } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } from "react-native-reanimated";
 import { useI18n, loc } from "@/lib/i18n";
 import { useTheme, radius } from "@/lib/theme";
 import { useWishlist } from "@/lib/wishlist";
@@ -21,9 +20,6 @@ export function ProductCard({ p, width, testID }: { p: Card; width: number; test
   const toggle = useWishlist((s) => s.toggle);
   const name = loc(p as unknown as Record<string, unknown>, "name", locale);
   const img = p.images?.[0];
-  // the heart pops when it's tapped
-  const pop = useSharedValue(1);
-  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   const badge = !p.in_stock ? t.shop.soldOut : p.is_limited ? t.shop.limited : p.is_new_arrival ? t.shop.new : p.compare_at_price && p.compare_at_price > p.price ? t.shop.sale : null;
   return (
     <Pressy testID={testID ?? `product-${p.slug}`} accessibilityLabel={name} scale={0.97} onPress={() => router.push(`/product/${p.slug}`)} style={{ width }}>
@@ -40,15 +36,12 @@ export function ProductCard({ p, width, testID }: { p: Card; width: number; test
           hitSlop={8}
           onPress={async () => {
             void Haptics.selectionAsync().catch(() => undefined);
-            pop.value = withSequence(withSpring(1.35, { damping: 6, stiffness: 420 }), withSpring(1, { damping: 10, stiffness: 260 }));
             const on = await toggle(p.id);
             toast.success(on ? t.common.favAdded : t.common.favRemoved);
           }}
           style={s.heart}
         >
-          <Animated.View style={popStyle}>
-            <Heart size={18} color={fav ? "#E0533D" : "#0C1210"} fill={fav ? "#E0533D" : "transparent"} strokeWidth={2} />
-          </Animated.View>
+          <Heart size={18} color={fav ? "#E0533D" : "#0C1210"} fill={fav ? "#E0533D" : "transparent"} strokeWidth={2} />
         </Pressy>
         {p.colors?.length > 1 ? (
           <View style={s.dots}>

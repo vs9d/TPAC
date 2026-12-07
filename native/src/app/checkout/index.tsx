@@ -27,9 +27,6 @@ import { CheckRow, RadioCard, Select } from "@/components/ui/choice";
 import { CartLineRow } from "@/components/cart/line";
 import { OrderSummary } from "@/components/cart/summary";
 import { DiscountInput } from "@/components/cart/discount";
-import { Steps } from "@/components/ui/steps";
-import Animated, { FadeIn } from "react-native-reanimated";
-import type { LucideIcon } from "lucide-react-native";
 
 interface Address { id: string; label: string | null; full_name: string; phone: string; governorate: string; city: string; address_line: string; notes: string | null; is_default: boolean }
 type Method = "standard" | "express" | "pickup";
@@ -70,8 +67,6 @@ export default function Checkout() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // 0 details & address · 1 delivery & payment · 2 review (same order, same rules — just one thing at a time)
-  const [step, setStep] = useState(0);
   const scroll = useRef<ScrollViewInstance>(null);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => {
     setF((s) => ({ ...s, [k]: v }));
@@ -111,8 +106,7 @@ export default function Checkout() {
   ];
   const msg = (k: string) => (errors[k] ? (t.validation as Record<string, string>)[errors[k]] ?? t.validation.required : null);
 
-  const STEP_FIELDS = ["customer_name", "phone", "email", "governorate", "city", "address_line", "delivery_notes"];
-  const checkDetails = () => {
+  const submit = async () => {
     const errs: Record<string, string> = {};
     if (!f.customer_name.trim()) errs.customer_name = "required";
     if (!normalizeIraqiPhone(f.phone)) errs.phone = "phone";
@@ -121,25 +115,10 @@ export default function Checkout() {
     if (!f.address_line.trim()) errs.address_line = "required";
     setErrors(errs);
     if (Object.keys(errs).length) {
-      setStep(0);
       scroll.current?.scrollTo({ y: 0, animated: true });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => undefined);
-      return false;
+      return;
     }
-    return true;
-  };
-  const goTo = (n: number) => {
-    setStep(n);
-    scroll.current?.scrollTo({ y: 0, animated: false });
-  };
-  const next = () => {
-    if (step === 0 && !checkDetails()) return;
-    void Haptics.selectionAsync().catch(() => undefined);
-    goTo(Math.min(step + 1, 2));
-  };
-
-  const submit = async () => {
-    if (!checkDetails()) return;
     setFormError(null);
     setBusy(true);
     try {
@@ -169,10 +148,7 @@ export default function Checkout() {
         } else clear();
         router.replace({ pathname: "/checkout/success", params: { order: res.order_number } });
       } else {
-        if (res.fields) {
-          setErrors(res.fields);
-          if (Object.keys(res.fields).some((k) => STEP_FIELDS.includes(k))) setStep(0);
-        }
+        if (res.fields) setErrors(res.fields);
         setFormError(t.checkout.errors[res.error ?? "generic"] ?? t.checkout.errors.generic);
         scroll.current?.scrollTo({ y: 0, animated: true });
       }
@@ -186,7 +162,6 @@ export default function Checkout() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Header title={t.checkout.title} cart={false} />
-      <Steps testID="checkout-steps" labels={[isAr ? "معلوماتك" : "Details", isAr ? "التوصيل والدفع" : "Delivery & pay", isAr ? "المراجعة" : "Review"]} current={step} onPick={goTo} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView ref={scroll} testID="checkout" keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 22, paddingBottom: 140 + insets.bottom }}>
           {formError ? <View style={[s.alert, { backgroundColor: c.dangerSoft }]}><T v="label" color="danger">{formError}</T></View> : null}
@@ -196,68 +171,58 @@ export default function Checkout() {
             </Pressy>
           ) : null}
 
-          {step === 0 ? (
-            <Animated.View entering={FadeIn.duration(220)} style={{ gap: 22 }}>
-            <View style={{ gap: 12 }}>
-              <T v="title">{t.checkout.contact}</T>
-              <Input testID="customer_name" label={t.checkout.fullName} value={f.customer_name} onChangeText={(v) => set("customer_name", v)} autoComplete="name" textContentType="name" error={msg("customer_name")} maxLength={120} />
-              <Input testID="phone" label={t.checkout.phone} value={f.phone} onChangeText={(v) => set("phone", v)} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder="07xx xxx xxxx" ltr error={msg("phone")} />
-              <Input label={`${t.checkout.email} (${t.common.optional})`} value={f.email} onChangeText={(v) => set("email", v)} keyboardType="email-address" autoCapitalize="none" autoComplete="email" ltr error={msg("email")} />
-            </View>
+          <View style={{ gap: 12 }}>
+            <T v="title">{t.checkout.contact}</T>
+            <Input testID="customer_name" label={t.checkout.fullName} value={f.customer_name} onChangeText={(v) => set("customer_name", v)} autoComplete="name" textContentType="name" error={msg("customer_name")} maxLength={120} />
+            <Input testID="phone" label={t.checkout.phone} value={f.phone} onChangeText={(v) => set("phone", v)} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder="07xx xxx xxxx" ltr error={msg("phone")} />
+            <Input label={`${t.checkout.email} (${t.common.optional})`} value={f.email} onChangeText={(v) => set("email", v)} keyboardType="email-address" autoCapitalize="none" autoComplete="email" ltr error={msg("email")} />
+          </View>
 
-            <View style={{ gap: 12 }}>
-              <T v="title">{t.checkout.delivery}</T>
-              {addresses.data?.length ? (
-                <View style={{ gap: 8 }}>
-                  <T v="label" color="mute">{t.checkout.savedAddresses}</T>
-                  {addresses.data.map((a) => (
-                    <Pressy key={a.id} onPress={() => use(a)} style={[s.addr, { borderColor: f.address_line === a.address_line && f.city === a.city ? c.ink : c.line, backgroundColor: c.surface }]}>
-                      <MapPin size={18} color={c.pine} />
-                      <View style={{ flex: 1 }}>
-                        <T v="label">{a.label || a.full_name}</T>
-                        <T v="small" color="mute" numberOfLines={2}>{[GOVERNORATES.find((g) => g.code === a.governorate)?.[locale], a.city, a.address_line].filter(Boolean).join("، ")}</T>
-                      </View>
-                    </Pressy>
-                  ))}
-                </View>
-              ) : null}
-              <Select testID="governorate" label={t.checkout.governorate} placeholder={t.checkout.selectGovernorate} value={f.governorate} options={govs} onChange={(v) => set("governorate", v)} error={msg("governorate")} />
-              <Input testID="city" label={t.checkout.city} value={f.city} onChangeText={(v) => set("city", v)} error={msg("city")} maxLength={120} />
-              <Input testID="address_line" label={t.checkout.address} value={f.address_line} onChangeText={(v) => set("address_line", v)} placeholder={t.checkout.addressHint} multiline error={msg("address_line")} maxLength={500} />
-              <Input label={`${t.checkout.instructions} (${t.common.optional})`} value={f.delivery_notes} onChangeText={(v) => set("delivery_notes", v)} placeholder={t.checkout.instructionsHint} maxLength={500} />
-              <CheckRow testID="whatsapp-opt-in" on={f.whatsapp_opt_in} onToggle={() => set("whatsapp_opt_in", !f.whatsapp_opt_in)} title={isAr ? "أرسلولي تحديثات الطلب على الواتساب" : "Send me order updates on WhatsApp"} body={isAr ? "تأكيد الطلب، التجهيز، الشحن والتسليم — على نفس رقم الهاتف. تگدر توقفها بأي وقت بمراسلتنا." : "Confirmation, preparation, shipping and delivery — to this phone number. Message us any time to stop them."} />
-              {signedIn ? <CheckRow on={f.save_address} onToggle={() => set("save_address", !f.save_address)} title={t.checkout.saveAddress} /> : null}
-            </View>
-            </Animated.View>
-          ) : step === 1 ? (
-            <Animated.View entering={FadeIn.duration(220)} style={{ gap: 22 }}>
-            <View style={{ gap: 10 }}>
-              <T v="title">{t.checkout.deliveryMethod}</T>
-              {methods.map((m) => (
-                <RadioCard key={m.id} testID={`method-${m.id}`} active={f.delivery_method === m.id} disabled={!m.available} onPress={() => set("delivery_method", m.id)} title={m.label} note={m.available ? m.note : t.checkout.notAvailable} right={m.available && m.fee != null ? (m.fee === 0 ? t.common.free : formatIQD(m.fee, locale)) : undefined} />
-              ))}
-            </View>
+          <View style={{ gap: 12 }}>
+            <T v="title">{t.checkout.delivery}</T>
+            {addresses.data?.length ? (
+              <View style={{ gap: 8 }}>
+                <T v="label" color="mute">{t.checkout.savedAddresses}</T>
+                {addresses.data.map((a) => (
+                  <Pressy key={a.id} onPress={() => use(a)} style={[s.addr, { borderColor: f.address_line === a.address_line && f.city === a.city ? c.ink : c.line, backgroundColor: c.surface }]}>
+                    <MapPin size={18} color={c.pine} />
+                    <View style={{ flex: 1 }}>
+                      <T v="label">{a.label || a.full_name}</T>
+                      <T v="small" color="mute" numberOfLines={2}>{[GOVERNORATES.find((g) => g.code === a.governorate)?.[locale], a.city, a.address_line].filter(Boolean).join("، ")}</T>
+                    </View>
+                  </Pressy>
+                ))}
+              </View>
+            ) : null}
+            <Select testID="governorate" label={t.checkout.governorate} placeholder={t.checkout.selectGovernorate} value={f.governorate} options={govs} onChange={(v) => set("governorate", v)} error={msg("governorate")} />
+            <Input testID="city" label={t.checkout.city} value={f.city} onChangeText={(v) => set("city", v)} error={msg("city")} maxLength={120} />
+            <Input testID="address_line" label={t.checkout.address} value={f.address_line} onChangeText={(v) => set("address_line", v)} placeholder={t.checkout.addressHint} multiline error={msg("address_line")} maxLength={500} />
+            <Input label={`${t.checkout.instructions} (${t.common.optional})`} value={f.delivery_notes} onChangeText={(v) => set("delivery_notes", v)} placeholder={t.checkout.instructionsHint} maxLength={500} />
+            <CheckRow testID="whatsapp-opt-in" on={f.whatsapp_opt_in} onToggle={() => set("whatsapp_opt_in", !f.whatsapp_opt_in)} title={isAr ? "أرسلولي تحديثات الطلب على الواتساب" : "Send me order updates on WhatsApp"} body={isAr ? "تأكيد الطلب، التجهيز، الشحن والتسليم — على نفس رقم الهاتف. تگدر توقفها بأي وقت بمراسلتنا." : "Confirmation, preparation, shipping and delivery — to this phone number. Message us any time to stop them."} />
+            {signedIn ? <CheckRow on={f.save_address} onToggle={() => set("save_address", !f.save_address)} title={t.checkout.saveAddress} /> : null}
+          </View>
 
-            <View style={{ gap: 10 }}>
-              <T v="title">{t.checkout.payment}</T>
-              <RadioCard testID="pay-cod" icon={<Banknote size={20} color={c.pine} />} active={f.payment_method === "cod"} onPress={() => set("payment_method", "cod")} title={t.checkout.cod} note={t.checkout.codBody} />
-              <RadioCard testID="pay-online" icon={<CreditCard size={20} color={c.pine} />} active={f.payment_method === "online"} disabled={!online} onPress={() => set("payment_method", "online")} title={t.checkout.online} note={online ? (isAr ? "زين كاش، آسيا حوالة، أو بطاقة — صفحة دفع آمنة" : "ZainCash, AsiaHawala or card — secure payment page") : t.checkout.onlineUnavailable} />
-            </View>
-            </Animated.View>
-          ) : (
-            <Animated.View entering={FadeIn.duration(220)} style={{ gap: 14 }}>
-              <Recap icon={MapPin} title={t.checkout.delivery} onEdit={() => goTo(0)} lines={[f.customer_name, f.phone, [GOVERNORATES.find((g) => g.code === f.governorate)?.[locale], f.city, f.address_line].filter(Boolean).join("، ")]} />
-              <Recap icon={f.payment_method === "online" ? CreditCard : Banknote} title={isAr ? "التوصيل والدفع" : "Delivery & payment"} onEdit={() => goTo(1)} lines={[methods.find((m) => m.id === f.delivery_method)?.label ?? "", f.payment_method === "online" ? t.checkout.online : t.checkout.cod]} />
-            <View style={[s.box, { backgroundColor: c.bone }]}>
-              <T v="title">{t.checkout.review}</T>
-              {lines.map((l) => <CartLineRow key={lineKey(l)} line={l} quoted={qmap.get(lineKey(l))} compact />)}
-              <DiscountInput quote={quote} />
-              <OrderSummary quote={quote} showDelivery={!!f.governorate} loading={loading} />
-              {quote?.delivery && !quote.delivery.available && f.governorate ? <T v="small" color="danger">{t.checkout.notAvailable}</T> : null}
-              <T v="caption" color="mute">{t.checkout.terms}</T>
-            </View>
-            </Animated.View>
-          )}
+          <View style={{ gap: 10 }}>
+            <T v="title">{t.checkout.deliveryMethod}</T>
+            {methods.map((m) => (
+              <RadioCard key={m.id} testID={`method-${m.id}`} active={f.delivery_method === m.id} disabled={!m.available} onPress={() => set("delivery_method", m.id)} title={m.label} note={m.available ? m.note : t.checkout.notAvailable} right={m.available && m.fee != null ? (m.fee === 0 ? t.common.free : formatIQD(m.fee, locale)) : undefined} />
+            ))}
+          </View>
+
+          <View style={{ gap: 10 }}>
+            <T v="title">{t.checkout.payment}</T>
+            <RadioCard testID="pay-cod" icon={<Banknote size={20} color={c.pine} />} active={f.payment_method === "cod"} onPress={() => set("payment_method", "cod")} title={t.checkout.cod} note={t.checkout.codBody} />
+            <RadioCard testID="pay-online" icon={<CreditCard size={20} color={c.pine} />} active={f.payment_method === "online"} disabled={!online} onPress={() => set("payment_method", "online")} title={t.checkout.online} note={online ? (isAr ? "زين كاش، آسيا حوالة، أو بطاقة — صفحة دفع آمنة" : "ZainCash, AsiaHawala or card — secure payment page") : t.checkout.onlineUnavailable} />
+          </View>
+
+          <View style={[s.box, { backgroundColor: c.bone }]}>
+            <T v="title">{t.checkout.review}</T>
+            {lines.map((l) => <CartLineRow key={lineKey(l)} line={l} quoted={qmap.get(lineKey(l))} compact />)}
+            <DiscountInput quote={quote} />
+            <OrderSummary quote={quote} showDelivery={!!f.governorate} loading={loading} />
+            {quote?.delivery && !quote.delivery.available && f.governorate ? <T v="small" color="danger">{t.checkout.notAvailable}</T> : null}
+            <T v="caption" color="mute">{t.checkout.terms}</T>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
       <View style={[s.bar, { paddingBottom: Math.max(insets.bottom, 12), backgroundColor: c.bg, borderColor: c.line }]}>
@@ -265,11 +230,7 @@ export default function Checkout() {
           <T v="caption" color="mute">{t.cart.total}</T>
           <T v="title" testID="checkout-total">{quote ? formatIQD(f.governorate ? quote.total : quote.subtotal - quote.discount_total, locale) : "—"}</T>
         </View>
-        {step < 2 ? (
-          <Button testID="checkout-next" title={t.app.continue} onPress={next} size="lg" style={{ flex: 1.4 }} />
-        ) : (
-          <Button testID="place-order" title={busy ? t.checkout.placing : f.payment_method === "online" ? t.app.payOnline : t.checkout.placeOrder} loading={busy} disabled={!!blocking || !quote} onPress={submit} size="lg" style={{ flex: 1.4 }} />
-        )}
+        <Button testID="place-order" title={busy ? t.checkout.placing : f.payment_method === "online" ? t.app.payOnline : t.checkout.placeOrder} loading={busy} disabled={!!blocking || !quote} onPress={submit} size="lg" style={{ flex: 1.4 }} />
       </View>
     </View>
   );
@@ -281,23 +242,3 @@ const s = StyleSheet.create({
   box: { borderRadius: radius.xl, padding: 16, gap: 14 },
   bar: { position: "absolute", start: 0, end: 0, bottom: 0, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
 });
-
-/** One block of the review step: what was chosen, with a way back to change it. */
-function Recap({ icon: Icon, title, lines, onEdit }: { icon: LucideIcon; title: string; lines: string[]; onEdit: () => void }) {
-  const { c } = useTheme();
-  const { isAr } = useI18n();
-  return (
-    <View style={[s.addr, { borderColor: c.line, backgroundColor: c.surface, alignItems: "flex-start" }]}>
-      <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: c.pineSoft }}>
-        <Icon size={18} color={c.pineDeep} />
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <T v="label">{title}</T>
-        {lines.filter(Boolean).map((l, k) => <T key={k} v="small" color="mute" numberOfLines={2}>{l}</T>)}
-      </View>
-      <Pressy onPress={onEdit} hitSlop={8} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: c.bone }}>
-        <T v="small" style={{ fontFamily: "ReadexPro_600SemiBold" }}>{isAr ? "تعديل" : "Edit"}</T>
-      </Pressy>
-    </View>
-  );
-}
