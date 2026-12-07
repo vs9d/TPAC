@@ -111,3 +111,37 @@ export interface Meta {
   checkout: { min_order_total: number; allow_guest_checkout: boolean; online_payment_enabled: boolean };
   contact: { phone: string; whatsapp: string; email: string };
 }
+export interface ResolvedOption { key: string; label_ar: string; label_en: string; value: string }
+export interface QuoteLine {
+  variant_id?: string;
+  custom_design_id?: string;
+  product_id?: string;
+  slug?: string;
+  name_ar: string;
+  name_en: string;
+  size_code?: string;
+  color_name_ar?: string;
+  color_name_en?: string;
+  color_hex?: string;
+  image_url?: string | null;
+  print_locations?: string[];
+  unit_price: number;
+  quantity: number;
+  available?: number;
+  line_total: number;
+  option_values?: Record<string, string>;
+  options?: ResolvedOption[] | null;
+  error?: "unavailable" | "insufficient_stock" | "invalid_quantity" | "options_required";
+}
+export interface CartQuote {
+  lines: QuoteLine[];
+  subtotal: number;
+  discount_total: number;
+  delivery_fee: number;
+  total: number;
+  discount: { code: string; valid: boolean; error?: string; type?: string; value?: number; min_order_total?: number } | null;
+  delivery: { available: boolean; method?: string; error?: string; days_min?: number; days_max?: number } | null;
+  has_custom_items: boolean;
+  min_order_total: number;
+  errors: { code: string; [k: string]: unknown }[];
+}

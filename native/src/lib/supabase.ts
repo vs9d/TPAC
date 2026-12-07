@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { AppState, Platform } from "react-native";
-import { rpc } from "./api";
+import { rpcPublic } from "./api";
 import { kv, secureStorage } from "./storage";
 
 /**
@@ -29,7 +29,7 @@ export function getSupabase(): Promise<SupabaseClient | null> {
   if (client) return Promise.resolve(client);
   pending ??= (async () => {
     const cached = await kv.get<Cfg>(CFG);
-    const fresh = rpc<Cfg>("app.config").then((cfg) => {
+    const fresh = rpcPublic<Cfg>("app.config").then((cfg) => {
       if (cfg?.supabaseUrl) void kv.set(CFG, cfg);
       return cfg;
     });

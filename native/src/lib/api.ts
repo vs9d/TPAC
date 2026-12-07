@@ -18,8 +18,16 @@ const APP = `${Platform.OS}/${Constants.expoConfig?.version ?? "1"}`;
  * Calls a website server function through /api/app/rpc, as the signed-in person.
  * Prices, stock, discounts, permissions and earnings are all worked out by the server.
  */
-export async function rpc<T = unknown>(fn: string, ...args: unknown[]): Promise<T> {
-  const token = await tokenSource().catch(() => null);
+export function rpc<T = unknown>(fn: string, ...args: unknown[]): Promise<T> {
+  return call<T>(fn, args, true);
+}
+/** Same, without the person's token (public data, and the app's own start-up settings). */
+export function rpcPublic<T = unknown>(fn: string, ...args: unknown[]): Promise<T> {
+  return call<T>(fn, args, false);
+}
+
+async function call<T>(fn: string, args: unknown[], withToken: boolean): Promise<T> {
+  const token = withToken ? await tokenSource().catch(() => null) : null;
   let res: Response;
   try {
     res = await fetch(`${SITE_URL}/api/app/rpc`, {

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { valuesKey, type ResolvedOption } from "@site/couple-options";
 
 /** Same cart lines as the website (src/components/cart/store.ts), so the account cart syncs both ways. */
 export type OptionValues = Record<string, string>;
@@ -16,6 +17,8 @@ export interface CartSnapshot {
   slug?: string;
   print_locations?: string[];
   extras?: string;
+  /** couple sets / gift box: the answers with their labels, shown until the server quote arrives */
+  options?: ResolvedOption[];
 }
 export interface CartLine {
   variant_id?: string;
@@ -25,11 +28,6 @@ export interface CartLine {
   snapshot?: CartSnapshot;
 }
 
-const valuesKey = (o?: OptionValues | null) => {
-  if (!o) return "";
-  const keys = Object.keys(o).filter((k) => o[k] !== undefined && o[k] !== "").sort();
-  return keys.length ? JSON.stringify(keys.map((k) => [k, o[k]])) : "";
-};
 type Keyed = { variant_id?: string; custom_design_id?: string; options?: unknown; option_values?: OptionValues | null };
 export const lineKey = (l: Keyed) => {
   if (!l.variant_id) return `d:${l.custom_design_id}`;

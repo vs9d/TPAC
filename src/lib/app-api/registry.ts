@@ -31,7 +31,7 @@ import { getPortfolio, getProject } from "@/lib/data/portfolio";
 import { listCommunityDesigns } from "@/lib/data/community";
 import { getGroupByCode } from "@/lib/data/group";
 import { appResetPassword, appSignIn, appSignUp } from "./auth";
-import { appConfig, catalogMeta, home, me } from "./screens";
+import { appConfig, catalogMeta, home, me, orderPlaced, payOrder, productScreen } from "./screens";
 
 /**
  * Everything the phone app may call, by name.
@@ -67,6 +67,9 @@ export const APP_API: Record<string, Fn> = {
   "app.meta": catalogMeta,
   "app.config": appConfig,
   "app.me": me,
+  "app.product": productScreen,
+  "app.orderPlaced": orderPlaced,
+  "app.payOrder": payOrder,
   // ---- public reads
   "catalog.search": async (q: unknown) => searchProducts(clampQuery(q)),
   "catalog.product": async (slug: unknown) => (typeof slug === "string" && slug.length < 200 ? getProductBySlug(slug) : null),

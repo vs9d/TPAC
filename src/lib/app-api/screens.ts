@@ -1,15 +1,20 @@
 import "server-only";
 import { getBanners, getHomepageKeys, getHomepageSections, getSettings, getDeliveryZones } from "@/lib/data/content";
-import { getCategories, getCollections, getColors, getSizes, searchProducts } from "@/lib/data/catalog";
+import { getCategories, getCollections, getColors, getSizes, searchProducts, getProductBySlug, getReviews } from "@/lib/data/catalog";
 import { getStoreReviews } from "@/lib/data/reviews";
-import { creatorShowcase, showcaseCreators } from "@/lib/data/creators";
+import { creatorShowcase, showcaseCreators, creatorPartners } from "@/lib/data/creators";
 import { getPortfolio } from "@/lib/data/portfolio";
 import { inWindow } from "@/lib/format";
 import type { HomepageSection } from "@/lib/types";
 import { publicEnv } from "@/lib/env";
 import { getSession, isStaffRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { getMyCreator } from "@/lib/creators";
+import { getMyCreator, getCreatorById } from "@/lib/creators";
+import { getGiftBox } from "@/lib/gift-box";
+import { loadPayableOrder, onlinePaymentAvailable, paymentState, startOnlinePayment, syncOnlinePayment } from "@/lib/payments";
+import { getClubSettings, pointsFor, tierFor } from "@/lib/club";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { rateLimit } from "@/lib/rate-limit";
 
 /**
  * What the app's screens need in one request, built from the same data functions as the website, so the
@@ -93,4 +98,80 @@ export async function me() {
     creator: creator ? { status: creator.status, username: creator.username, display_name: creator.display_name, avatar_url: creator.avatar_url } : null,
     unread: unread.count ?? 0,
   };
+}
+
+const GARMENT_BY_CATEGORY: Record<string, string> = { "oversized-t-shirts": "oversized", hoodies: "hoodie", sweatshirts: "sweatshirt", "long-sleeve": "longsleeve" };
+
+/** Everything the website's product page shows (src/app/[locale]/(store)/product/[slug]/page.tsx), for the app. */
+export async function productScreen(slug: unknown) {
+  if (typeof slug !== "string" || !slug || slug.length > 200) return null;
+  const found = await getProductBySlug(slug);
+  if (!found) return null;
+  const product = { ...found, product_variants: found.product_variants.filter((v) => v.is_active !== false) };
+  const [sizes, reviews, related, session, giftBox] = await Promise.all([
+    getSizes(),
+    getReviews(product.id),
+    searchProducts({ category: product.category?.slug, exclude: product.id, limit: 6, sort: "popular" }).catch(() => empty),
+    getSession(),
+    getGiftBox().catch(() => null),
+  ]);
+  const creatorId = (product as unknown as { creator_id?: string | null }).creator_id;
+  const creator = creatorId ? await getCreatorById(creatorId).catch(() => null) : null;
+  const partners = creator ? await creatorPartners(product.id).catch(() => []) : [];
+  let favorite = false;
+  if (session) {
+    const { data } = await (await createClient()).from("favorites").select("product_id").eq("user_id", session.userId).eq("product_id", product.id).maybeSingle();
+    favorite = !!data;
+  }
+  const tagGarment = ["hoodie", "sweatshirt", "oversized", "longsleeve"].find((g) => product.tags.map((t) => t.toLowerCase()).includes(g));
+  const garment = GARMENT_BY_CATEGORY[product.category?.slug ?? ""] ?? tagGarment ?? "tshirt";
+  // the artwork files stay private: the app gets the product without them
+  const { product_designs: _designs, ...safe } = product as typeof product & { product_designs?: unknown };
+  return {
+    product: safe,
+    sizeOrder: sizes.map((s) => s.code),
+    garment,
+    reviews,
+    related: related.items,
+    giftBox,
+    favorite,
+    creator: creator ? { user_id: creator.user_id, username: creator.username, display_name: creator.display_name, avatar_url: creator.avatar_url } : null,
+    partners,
+  };
+}
+
+/** The checkout success screen (same facts as /checkout/success): payment state from the database, Club points. */
+export async function orderPlaced(orderNumber: unknown) {
+  if (typeof orderNumber !== "string" || !/^TP\d{4,10}$/.test(orderNumber)) return null;
+  const payable = await loadPayableOrder({ order_number: orderNumber });
+  if (!payable) return null;
+  let payment = paymentState(payable);
+  // just back from the payment page: ask Wayl before showing "awaiting payment"
+  if (payment === "pending" && onlinePaymentAvailable()) payment = await syncOnlinePayment(payable).catch(() => payment);
+  const session = await getSession();
+  let clubPoints = 0;
+  if (session) {
+    const s = await getClubSettings();
+    if (s.enabled) {
+      const db = createAdminClient();
+      const { data: o } = await db.from("orders").select("subtotal, discount_total").eq("order_number", orderNumber).eq("user_id", session.userId).maybeSingle();
+      if (o) {
+        const { data: past } = await db.from("orders").select("subtotal, discount_total").eq("user_id", session.userId).eq("status", "delivered").gte("created_at", new Date(Date.now() - 365 * 86_400_000).toISOString());
+        const spend = ((past ?? []) as { subtotal: number; discount_total: number }[]).reduce((a, x) => a + Math.max(0, x.subtotal - x.discount_total), 0);
+        clubPoints = pointsFor(o.subtotal - o.discount_total, s, tierFor(spend, s));
+      }
+    }
+  }
+  return { order_number: orderNumber, payment, cancelled: payable.status === "cancelled", clubPoints };
+}
+
+/** "Pay now" for an online order still awaiting payment: a fresh Wayl link (same as /api/payments/wayl/pay). */
+export async function payOrder(orderNumber: unknown) {
+  if (typeof orderNumber !== "string" || !/^TP\d{4,10}$/.test(orderNumber) || !onlinePaymentAvailable()) return { ok: false, error: "payment_unavailable" };
+  if (!(await rateLimit("payment", orderNumber))) return { ok: false, error: "rate_limited" };
+  const order = await loadPayableOrder({ order_number: orderNumber });
+  if (!order || order.payment_method !== "online") return { ok: false, error: "not_found" };
+  if ((await syncOnlinePayment(order)) !== "pending" || order.status === "cancelled") return { ok: true, url: null };
+  const fresh = await loadPayableOrder({ id: order.id });
+  return { ok: true, url: await startOnlinePayment(fresh ?? order) };
 }
