@@ -205,7 +205,7 @@ customerRouter.post("/wallet/topup", async (req, res) => {
 // ----------------------------------------------------------- subscriptions
 customerRouter.get("/subscriptions", async (req, res) => {
   const subs = await q(`SELECT s.*, (s.washes_total - s.washes_used) AS remaining FROM customer_subscriptions s WHERE s.user_id=$1 ORDER BY s.created_at DESC`, [uid(req)]);
-  const usages = await q(`SELECT u.subscription_id, u.used_at, u.reversed_at, o.order_no, o.status FROM subscription_usages u
+  const usages = await q(`SELECT u.subscription_id, u.order_id, u.used_at, u.reversed_at, o.order_no, o.status FROM subscription_usages u
                             JOIN orders o ON o.id=u.order_id JOIN customer_subscriptions s ON s.id=u.subscription_id
                            WHERE s.user_id=$1 ORDER BY u.used_at DESC LIMIT 200`, [uid(req)]);
   res.json({ subscriptions: subs.map((s) => ({ ...s, usages: usages.filter((u) => u.subscription_id === s.id) })) });

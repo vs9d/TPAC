@@ -1,0 +1,354 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Banknote, Briefcase, Car, Check, CreditCard, Crosshair, Crown, Gift, Home as HomeIcon, MapPin, Plus, Ticket, Wallet as WalletIcon } from "lucide-react";
+import { uid } from "../shared/api";
+import { useLoad } from "../shared/hooks";
+import { L, money, num, pick } from "../shared/i18n";
+import { BAGHDAD, locate, MapView, type LatLng } from "../shared/map";
+import { Badge, Button, Empty, ErrorBox, Field, Sheet, Skeleton, Switch, useToast } from "../shared/ui";
+import { api, priceOf, useData } from "./ctx";
+import { getPlace, setPlace } from "./Home";
+import { Page } from "./Shell";
+
+type Step = "vehicle" | "service" | "location" | "payment";
+const STEPS: Step[] = ["vehicle", "service", "location", "payment"];
+
+export function OrderFlow() {
+  const [params] = useSearchParams();
+  const nav = useNavigate();
+  const toast = useToast();
+  const { catalog, config } = useData();
+  const vehicles = useLoad<any[]>(api, "/customer/vehicles");
+  const [step, setStep] = useState<Step>((params.get("step") as Step) || "vehicle");
+  const [vehicleId, setVehicleId] = useState<string | null>(params.get("vehicle"));
+  const [serviceId, setServiceId] = useState<number | null>(params.get("service") ? Number(params.get("service")) : null);
+  const [addons, setAddons] = useState<number[]>(params.get("addons") ? params.get("addons")!.split(",").filter(Boolean).map(Number) : []);
+  const initial = getPlace();
+  const [spot, setSpot] = useState<LatLng>(initial ?? BAGHDAD);
+  const [addressText, setAddressText] = useState(initial?.addressText ?? "");
+  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [clientKey] = useState(uid());
+
+  const vehicle = vehicles.data?.find((v) => v.id === vehicleId) ?? null;
+  // Pick the default car automatically.
+  useEffect(() => {
+    if (!vehicleId && vehicles.data?.length) setVehicleId((vehicles.data.find((v) => v.is_default) ?? vehicles.data[0]).id);
+  }, [vehicles.data]);
+  // A prefilled step can only be honoured when the earlier choices exist.
+  useEffect(() => {
+    if (!vehicles.data) return;
+    if (step !== "vehicle" && !vehicle) setStep("vehicle");
+    else if ((step === "location" || step === "payment") && !serviceId) setStep("service");
+  }, [vehicles.data]);
+
+  const idx = STEPS.indexOf(step);
+  const titles: Record<Step, string> = { vehicle: L("اختر السيارة", "Choose your car"), service: L("اختر الخدمة", "Choose the service"),
+    location: L("حدد الموقع", "Set the location"), payment: L("الدفع والتأكيد", "Pay & confirm") };
+
+  return (
+    <Page title={titles[step]}>
+      <div className="steps" style={{ marginBottom: 18 }}>{STEPS.map((s, i) => <span key={s} className={i <= idx ? "on" : ""} />)}</div>
+      {step === "vehicle" && <VehicleStep vehicles={vehicles} vehicleId={vehicleId} setVehicleId={setVehicleId} onNext={() => setStep(serviceId ? "location" : "service")} />}
+      {step === "service" && vehicle && <ServiceStep vehicle={vehicle} serviceId={serviceId} setServiceId={setServiceId} addons={addons} setAddons={setAddons} onNext={() => setStep("location")} />}
+      {step === "location" && <LocationStep spot={spot} setSpot={setSpot} addressText={addressText} setAddressText={setAddressText} notes={notes} setNotes={setNotes}
+        onNext={() => { setPlace({ lat: spot.lat, lng: spot.lng, title: addressText || L("الموقع المحدد", "Pinned location"), addressText, notes }); setStep("payment"); }} />}
+      {step === "payment" && vehicle && serviceId && <PaymentStep vehicle={vehicle} serviceId={serviceId} addons={addons} spot={spot} addressText={addressText} notes={notes}
+        clientKey={clientKey} gateways={config?.gateways ?? []} allowed={config?.payment} catalog={catalog}
+        onEdit={(s: Step) => setStep(s)}
+        onPlaced={(r: any) => { if (r.checkoutUrl) location.href = r.checkoutUrl; else { toast.success(L("تم إرسال طلبك، نبحث الآن عن أقرب كابتن", "Order placed — finding the nearest captain")); nav(`/orders/${r.order.id}`, { replace: true }); } }} />}
+    </Page>
+  );
+}
+
+// -------------------------------------------------------------- vehicle
+function VehicleStep({ vehicles, vehicleId, setVehicleId, onNext }: any) {
+  const [adding, setAdding] = useState(false);
+  if (vehicles.loading && !vehicles.data) return <div className="stack"><Skeleton h={76} r={20} /><Skeleton h={76} r={20} /></div>;
+  return (
+    <div className="stack">
+      {vehicles.error && <ErrorBox message={vehicles.error} onRetry={vehicles.reload} />}
+      {vehicles.data?.length === 0 && <Empty icon={<Car size={26} />} title={L("أضف سيارتك الأولى", "Add your first car")} text={L("نحفظها لك لتطلب بضغطة في المرات القادمة", "We'll save it so next time is one tap")} />}
+      {vehicles.data?.map((v: any) => (
+        <button key={v.id} className={`tile ${v.id === vehicleId ? "on" : ""}`} onClick={() => setVehicleId(v.id)}>
+          <div className="row">
+            <div className="icon-tile ink"><Car size={22} /></div>
+            <div className="grow">
+              <div className="bold">{v.nickname || `${v.make} ${v.model}`}</div>
+              <div className="small muted">{pick(v, "type")} • {[v.year, v.color, v.plate].filter(Boolean).join(" • ")}</div>
+            </div>
+            <span className="tick">{v.id === vehicleId && <Check size={14} />}</span>
+          </div>
+        </button>
+      ))}
+      <Button variant="secondary" block icon={<Plus size={18} />} onClick={() => setAdding(true)}>{L("إضافة سيارة", "Add a car")}</Button>
+      <Button variant="primary" size="lg" block disabled={!vehicleId} onClick={onNext}>{L("التالي", "Next")}</Button>
+      <VehicleForm open={adding} onClose={() => setAdding(false)} onSaved={(v) => { setAdding(false); void vehicles.reload(); setVehicleId(v.id); }} />
+    </div>
+  );
+}
+
+export function VehicleForm({ open, onClose, onSaved, initial }: { open: boolean; onClose: () => void; onSaved: (v: any) => void; initial?: any }) {
+  const { catalog } = useData();
+  const [f, setF] = useState<any>(initial ?? { vehicleTypeId: null, make: "", model: "", year: "", color: "", plate: "", nickname: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { if (open) setF(initial ?? { vehicleTypeId: catalog?.vehicleTypes[0]?.id ?? null, make: "", model: "", year: "", color: "", plate: "", nickname: "" }); }, [open]);
+  const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const body = { ...f, year: f.year ? Number(f.year) : null };
+      const v = initial?.id ? await api.patch(`/customer/vehicles/${initial.id}`, body) : await api.post("/customer/vehicles", body);
+      onSaved(v);
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title={initial ? L("تعديل السيارة", "Edit car") : L("سيارة جديدة", "New car")}>
+      <div className="stack">
+        <Field label={L("فئة السيارة", "Category")}>
+          <div className="grid-2">{catalog?.vehicleTypes.map((t) => (
+            <button key={t.id} type="button" className={`tile ${f.vehicleTypeId === t.id ? "on" : ""}`} onClick={() => setF({ ...f, vehicleTypeId: t.id })}>
+              <div className="row"><Car size={20} /><b className="grow">{pick(t, "name")}</b><span className="tick">{f.vehicleTypeId === t.id && <Check size={14} />}</span></div>
+            </button>))}</div>
+        </Field>
+        <div className="grid-2">
+          <Field label={L("الشركة", "Make")}><input className="input" placeholder={L("تويوتا", "Toyota")} value={f.make} onChange={set("make")} /></Field>
+          <Field label={L("الموديل", "Model")}><input className="input" placeholder={L("كامري", "Camry")} value={f.model} onChange={set("model")} /></Field>
+          <Field label={L("السنة", "Year")}><input className="input ltr" inputMode="numeric" value={f.year ?? ""} onChange={set("year")} /></Field>
+          <Field label={L("اللون", "Colour")}><input className="input" value={f.color ?? ""} onChange={set("color")} /></Field>
+        </div>
+        <Field label={L("رقم اللوحة (اختياري)", "Plate (optional)")}><input className="input" value={f.plate ?? ""} onChange={set("plate")} /></Field>
+        <Field label={L("اسم مختصر (اختياري)", "Nickname (optional)")}><input className="input" placeholder={L("سيارة العائلة", "Family car")} value={f.nickname ?? ""} onChange={set("nickname")} /></Field>
+        {err && <ErrorBox message={err} />}
+        <Button variant="primary" size="lg" block loading={busy} disabled={!f.vehicleTypeId || !f.make || !f.model} onClick={save}>{L("حفظ السيارة", "Save car")}</Button>
+      </div>
+    </Sheet>
+  );
+}
+
+// -------------------------------------------------------------- service
+function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNext }: any) {
+  const { catalog } = useData();
+  if (!catalog) return <Skeleton h={200} r={20} />;
+  const vt = vehicle.vehicle_type_id;
+  const mains = catalog.services.filter((s) => s.kind === "main" && priceOf(s, vt) != null);
+  const extras = catalog.services.filter((s) => s.kind === "addon" && priceOf(s, vt) != null);
+  const total = (priceOf(catalog.services.find((s) => s.id === serviceId), vt) ?? 0) + addons.reduce((a: number, id: number) => a + (priceOf(catalog.services.find((s) => s.id === id), vt) ?? 0), 0);
+  return (
+    <div className="stack">
+      <div className="small muted">{L("الأسعار لفئة", "Prices for")} <b>{pick(vehicle, "type")}</b></div>
+      {mains.map((s) => (
+        <button key={s.id} className={`tile ${s.id === serviceId ? "on" : ""}`} onClick={() => setServiceId(s.id)}>
+          <div className="row top">
+            <div className="grow">
+              <div className="row"><b>{pick(s, "name")}</b>{s.badge_ar && <Badge tone="aqua">{pick(s, "badge")}</Badge>}</div>
+              <p className="small muted" style={{ marginTop: 4 }}>{pick(s, "description")}</p>
+              <div className="row" style={{ marginTop: 8 }}><b className="num">{money(priceOf(s, vt))}</b><span className="xs faint">• {s.duration_min} {L("دقيقة تقريباً", "min approx.")}</span></div>
+            </div>
+            <span className="tick">{s.id === serviceId && <Check size={14} />}</span>
+          </div>
+        </button>
+      ))}
+      {extras.length > 0 && <>
+        <h3 style={{ marginTop: 10 }}>{L("خدمات إضافية", "Extras")}</h3>
+        <div className="card" style={{ padding: "4px 16px" }}><div className="list">
+          {extras.map((s) => {
+            const on = addons.includes(s.id);
+            return (
+              <label key={s.id} className="list-row check" style={{ cursor: "pointer" }}>
+                <input type="checkbox" checked={on} onChange={() => setAddons(on ? addons.filter((a: number) => a !== s.id) : [...addons, s.id])} />
+                <div className="grow"><div className="bold small">{pick(s, "name")}</div><div className="xs muted">{pick(s, "description")}</div></div>
+                <span className="small num">+{money(priceOf(s, vt))}</span>
+              </label>
+            );
+          })}
+        </div></div>
+      </>}
+      <Button variant="primary" size="lg" block disabled={!serviceId} onClick={onNext}>
+        {L("التالي", "Next")}{serviceId ? <span className="num" style={{ opacity: .75 }}> • {money(total)}</span> : null}
+      </Button>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------- location
+function LocationStep({ spot, setSpot, addressText, setAddressText, notes, setNotes, onNext }: any) {
+  const saved = useLoad<any[]>(api, "/customer/addresses");
+  const toast = useToast();
+  const [coverage, setCoverage] = useState<any>(null);
+  const [checking, setChecking] = useState(false);
+  const [saveAs, setSaveAs] = useState<"" | "home" | "work">("");
+  const [mapKey, setMapKey] = useState("init");
+  const t = useRef<any>(null);
+
+  useEffect(() => {
+    clearTimeout(t.current);
+    setChecking(true);
+    t.current = setTimeout(() => api.post("/coverage", spot).then(setCoverage).catch(() => {}).finally(() => setChecking(false)), 350);
+  }, [spot.lat, spot.lng]);
+  useEffect(() => { if (!getPlace()) void findMe(); }, []);
+
+  async function findMe() {
+    try { const p = await locate(); setSpot({ lat: p.lat, lng: p.lng }); setMapKey(String(Date.now())); }
+    catch (e: any) { toast.error(e.message); }
+  }
+  const next = async () => {
+    if (saveAs) {
+      await api.post("/customer/addresses", { label: saveAs, title: saveAs === "home" ? L("المنزل", "Home") : L("العمل", "Work"), lat: spot.lat, lng: spot.lng, addressText, notes })
+        .catch((e) => toast.error(e.message));
+    }
+    onNext();
+  };
+  return (
+    <div className="stack">
+      <div style={{ position: "relative", height: 320, borderRadius: 22, overflow: "hidden", border: "1px solid var(--border)" }}>
+        <MapView key={mapKey} center={spot} zoom={16} onMove={(c) => setSpot(c)} />
+        <div className="map-center-pin"><svg width="38" height="50" viewBox="0 0 34 44"><path d="M17 1C8.2 1 1 8 1 16.7 1 28.5 17 43 17 43s16-14.5 16-26.3C33 8 25.8 1 17 1z" fill="#0b1220" stroke="white" strokeWidth="2" /><circle cx="17" cy="16.5" r="6" fill="#3ccfe0" /></svg></div>
+        <button className="btn secondary sm" style={{ position: "absolute", bottom: 12, insetInlineEnd: 12, zIndex: 600, boxShadow: "var(--sh-2)" }} onClick={findMe}><Crosshair size={16} />{L("موقعي", "My location")}</button>
+      </div>
+      <div className="small muted center">{L("حرّك الخريطة لوضع الدبوس فوق سيارتك تماماً", "Move the map so the pin sits on your car")}</div>
+      {coverage && !coverage.ok && <ErrorBox message={coverage.message} />}
+      {(saved.data?.length ?? 0) > 0 && (
+        <div className="chips">{saved.data!.map((a) => (
+          <button key={a.id} className="chip" onClick={() => { setSpot({ lat: a.lat, lng: a.lng }); setAddressText(a.address_text ?? ""); setNotes(a.notes ?? ""); setMapKey(a.id); }}>
+            {a.label === "home" ? <HomeIcon size={14} /> : a.label === "work" ? <Briefcase size={14} /> : <MapPin size={14} />}{a.title}
+          </button>))}</div>
+      )}
+      <Field label={L("العنوان (اختياري)", "Address (optional)")}><input className="input" placeholder={L("مثال: الكرادة، قرب جامع…", "e.g. street, nearby landmark")} value={addressText} onChange={(e) => setAddressText(e.target.value)} /></Field>
+      <Field label={L("ملاحظات للكابتن", "Notes for the captain")}><textarea className="input" placeholder={L("مثال: السيارة في الكراج، الباب الأزرق", "e.g. car is in the garage, blue gate")} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+      <div className="row">
+        <span className="small muted grow">{L("احفظ هذا الموقع", "Save this place")}</span>
+        <div className="seg" style={{ width: 230 }}>
+          {(["", "home", "work"] as const).map((k) => <button key={k} className={saveAs === k ? "on" : ""} onClick={() => setSaveAs(k)}>{k === "" ? L("لا", "No") : k === "home" ? L("المنزل", "Home") : L("العمل", "Work")}</button>)}
+        </div>
+      </div>
+      <Button variant="primary" size="lg" block loading={checking && !coverage} disabled={!coverage?.ok} onClick={next}>{L("تأكيد الموقع", "Confirm location")}</Button>
+    </div>
+  );
+}
+
+// -------------------------------------------------------------- payment
+function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, clientKey, gateways, allowed, catalog, onEdit, onPlaced }: any) {
+  const home = useLoad<any>(api, "/customer/home");
+  const credits = useLoad<any[]>(api, "/customer/credits");
+  const [method, setMethod] = useState<string>("");
+  const [gateway, setGateway] = useState<string>("");
+  const [subscriptionId, setSub] = useState<string | null>(null);
+  const [creditId, setCredit] = useState<string | null>(null);
+  const [promo, setPromo] = useState("");
+  const [promoApplied, setPromoApplied] = useState<string | null>(null);
+  const [usePoints, setUsePoints] = useState(false);
+  const [quote, setQuote] = useState<any>(null);
+  const [qErr, setQErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const me = home.data?.me;
+  const service = catalog?.services.find((s: any) => s.id === serviceId);
+
+  const eligibleSubs = useMemo(() => (home.data?.subscriptions ?? []).filter((s: any) =>
+    (!s.plan_snapshot.vehicle_type_ids?.length || s.plan_snapshot.vehicle_type_ids.includes(vehicle.vehicle_type_id)) &&
+    [serviceId, ...addons].every((id: number) => s.plan_snapshot.service_ids.includes(id))), [home.data, serviceId, addons]);
+  const eligibleCredits = (credits.data ?? []).filter((c: any) => c.service_id === serviceId && !addons.length && (!c.vehicle_type_id || c.vehicle_type_id === vehicle.vehicle_type_id));
+
+  // Default payment method: subscription > free wash > wallet (if enough) > cash.
+  useEffect(() => {
+    if (method || !home.data || !credits.data) return;
+    if (eligibleSubs.length) { setMethod("subscription"); setSub(eligibleSubs[0].id); }
+    else if (eligibleCredits.length) { setMethod("credit"); setCredit(eligibleCredits[0].id); }
+    else setMethod(allowed?.cash !== false ? "cash" : "wallet");
+  }, [home.data, credits.data]);
+
+  const pointsToUse = usePoints && me ? me.points_balance : 0;
+  useEffect(() => {
+    if (!method) return;
+    setQErr(null);
+    api.post("/customer/quote", { vehicleId: vehicle.id, serviceId, addonIds: addons, paymentMethod: method === "gateway" ? "gateway" : method,
+      promoCode: promoApplied, pointsToUse: pointsToUse || undefined, subscriptionId, creditId })
+      .then(setQuote).catch((e) => { setQErr(e.message); if (e.code?.startsWith("promo")) setPromoApplied(null); if (e.code?.startsWith("points")) setUsePoints(false); });
+  }, [method, promoApplied, usePoints, subscriptionId, creditId]);
+
+  const prepaid = method === "subscription" || method === "credit";
+  const insufficient = method === "wallet" && quote && me && me.wallet_balance < quote.total;
+  const place = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post("/customer/orders", { vehicleId: vehicle.id, serviceId, addonIds: addons, lat: spot.lat, lng: spot.lng, addressText: addressText || null, notes: notes || null,
+        paymentMethod: method, gateway: method === "gateway" ? (gateway || gateways[0]?.key) : null, promoCode: prepaid ? null : promoApplied, pointsToUse: prepaid ? 0 : pointsToUse || 0,
+        subscriptionId: method === "subscription" ? subscriptionId : null, creditId: method === "credit" ? creditId : null }, { "Idempotency-Key": clientKey });
+      onPlaced(r);
+    } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+  };
+
+  const Opt = ({ id, icon, title, sub, disabled, right }: any) => (
+    <button className={`tile ${method === id ? "on" : ""}`} disabled={disabled} style={disabled ? { opacity: .5 } : undefined} onClick={() => setMethod(id)}>
+      <div className="row"><div className="icon-tile">{icon}</div><div className="grow"><div className="bold small">{title}</div>{sub && <div className="xs muted">{sub}</div>}</div>{right}<span className="tick">{method === id && <Check size={14} />}</span></div>
+    </button>
+  );
+
+  return (
+    <div className="stack">
+      <div className="card">
+        <div className="row between"><span className="small muted">{L("السيارة", "Car")}</span><button className="link" onClick={() => onEdit("vehicle")}>{L("تغيير", "Change")}</button></div>
+        <div className="bold">{vehicle.make} {vehicle.model} <span className="muted small">• {pick(vehicle, "type")}</span></div>
+        <hr className="divider" />
+        <div className="row between"><span className="small muted">{L("الخدمة", "Service")}</span><button className="link" onClick={() => onEdit("service")}>{L("تغيير", "Change")}</button></div>
+        <div className="bold">{pick(service, "name")}{addons.length ? <span className="muted small"> + {addons.length} {L("إضافات", "extras")}</span> : null}</div>
+        <hr className="divider" />
+        <div className="row between"><span className="small muted">{L("الموقع", "Location")}</span><button className="link" onClick={() => onEdit("location")}>{L("تغيير", "Change")}</button></div>
+        <div className="bold small">{addressText || L("الموقع المحدد على الخريطة", "Pinned on the map")}</div>
+      </div>
+
+      <h3>{L("طريقة الدفع", "Payment method")}</h3>
+      {home.loading && !home.data ? <Skeleton h={160} r={20} /> : <div className="stack-sm">
+        {eligibleSubs.map((s: any) => (
+          <button key={s.id} className={`tile ${method === "subscription" && subscriptionId === s.id ? "on" : ""}`} onClick={() => { setMethod("subscription"); setSub(s.id); }}>
+            <div className="row"><div className="icon-tile aqua"><Ticket size={20} /></div><div className="grow"><div className="bold small">{L("الدفع بالاشتراك", "Use subscription")} — {pick(s.plan_snapshot, "name")}</div>
+              <div className="xs muted">{L(`متبقي ${s.remaining} غسلات`, `${s.remaining} washes left`)}</div></div><span className="tick">{method === "subscription" && subscriptionId === s.id && <Check size={14} />}</span></div>
+          </button>))}
+        {eligibleCredits.slice(0, 1).map((c: any) => (
+          <button key={c.id} className={`tile ${method === "credit" ? "on" : ""}`} onClick={() => { setMethod("credit"); setCredit(c.id); }}>
+            <div className="row"><div className="icon-tile gold"><Gift size={20} /></div><div className="grow"><div className="bold small">{L("غسلة مجانية", "Free wash")}</div>
+              <div className="xs muted">{L(`لديك ${eligibleCredits.length} غسلة مجانية`, `You have ${eligibleCredits.length} free washes`)}</div></div><span className="tick">{method === "credit" && <Check size={14} />}</span></div>
+          </button>))}
+        {allowed?.wallet !== false && <Opt id="wallet" icon={<WalletIcon size={20} />} title={L("المحفظة", "Wallet")} sub={me ? `${L("الرصيد", "Balance")}: ${money(me.wallet_balance)}` : ""} />}
+        {allowed?.cash !== false && <Opt id="cash" icon={<Banknote size={20} />} title={L("نقداً عند الاستلام", "Cash to the captain")} sub={L("ادفع للكابتن بعد انتهاء الغسيل", "Pay the captain after the wash")} />}
+        {allowed?.gateway !== false && gateways.length > 0 && <Opt id="gateway" icon={<CreditCard size={20} />} title={L("دفع إلكتروني", "Pay online")}
+          sub={gateways.map((g: any) => pick(g, "name")).join(" • ")} />}
+        {method === "gateway" && gateways.length > 1 && <div className="chips">{gateways.map((g: any) => <button key={g.key} className={`chip ${gateway === g.key ? "on" : ""}`} onClick={() => setGateway(g.key)}>{pick(g, "name")}</button>)}</div>}
+      </div>}
+      {insufficient && <div className="card flat row" style={{ background: "var(--warning-bg)", borderColor: "transparent" }}>
+        <span className="small grow">{L("رصيد المحفظة غير كافٍ لهذا الطلب", "Your wallet balance isn't enough")}</span>
+        <Button size="sm" variant="dark" onClick={() => { sessionStorage.setItem("markar.afterTopup", location.pathname + location.search); location.href = "/wallet?topup=1"; }}>{L("اشحن الآن", "Top up")}</Button>
+      </div>}
+
+      {!prepaid && <div className="card stack-sm">
+        <div className="row">
+          <input className="input grow" placeholder={L("كود الخصم", "Promo code")} value={promo} onChange={(e) => setPromo(e.target.value.toUpperCase())} style={{ minHeight: 42 }} />
+          {promoApplied ? <Button size="sm" variant="soft-danger" onClick={() => { setPromoApplied(null); setPromo(""); }}>{L("إزالة", "Remove")}</Button>
+            : <Button size="sm" variant="secondary" disabled={promo.length < 3} onClick={() => setPromoApplied(promo)}>{L("تطبيق", "Apply")}</Button>}
+        </div>
+        {me?.points_balance > 0 && <div className="row">
+          <div className="icon-tile gold" style={{ width: 34, height: 34 }}><Crown size={16} /></div>
+          <span className="small grow">{L(`استخدم نقاطك (${num(me.points_balance)} نقطة)`, `Use your points (${num(me.points_balance)})`)}</span>
+          <Switch on={usePoints} onChange={setUsePoints} />
+        </div>}
+      </div>}
+
+      {qErr && <ErrorBox message={qErr} />}
+      {quote && <div className="card">
+        {quote.items.map((i: any) => <div key={i.serviceId} className="price-row"><span>{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
+        {quote.tierDiscount > 0 && <div className="price-row discount"><span>{L(`خصم مستوى ${quote.tier?.name_ar}`, "Tier discount")}</span><span className="num">−{money(quote.tierDiscount)}</span></div>}
+        {quote.promoDiscount > 0 && <div className="price-row discount"><span>{L("كود الخصم", "Promo")}</span><span className="num">−{money(quote.promoDiscount)}</span></div>}
+        {quote.pointsDiscount > 0 && <div className="price-row discount"><span>{L(`${num(quote.pointsUsed)} نقطة`, `${num(quote.pointsUsed)} points`)}</span><span className="num">−{money(quote.pointsDiscount)}</span></div>}
+        {quote.coveredBy && <div className="price-row discount"><span>{quote.coveredBy === "subscription" ? L("مشمول بالاشتراك", "Covered by subscription") : L("غسلة مجانية", "Free wash")}</span><span className="num">−{money(quote.subtotal)}</span></div>}
+        <div className="price-row total"><span>{L("الإجمالي", "Total")}</span><span className="num">{money(quote.total)}</span></div>
+      </div>}
+
+      <Button variant="primary" size="lg" block loading={busy} disabled={!quote || !!insufficient || !method || (method === "gateway" && !gateway && gateways.length > 1)}
+        onClick={() => void place()}>
+        {method === "gateway" ? L("المتابعة للدفع", "Continue to payment") : L("تأكيد الطلب", "Confirm order")}
+      </Button>
+      <p className="xs faint center">{L("يمكنك الإلغاء مجاناً قبل وصول الكابتن، ويعود المبلغ لمحفظتك فوراً", "Free cancellation before the captain arrives — refunds go straight to your wallet")}</p>
+    </div>
+  );
+}
