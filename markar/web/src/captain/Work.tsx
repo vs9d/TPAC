@@ -7,7 +7,7 @@ import { MapView, navUrl, wazeUrl, type MapMarker } from "../shared/map";
 import { NotificationsSheet } from "../shared/notifications";
 import { useConnected } from "../shared/socket";
 import { paymentLabel, statusLabel, StatusBadge } from "../shared/status";
-import { Avatar, Badge, Button, ErrorBox, Logo, Sheet, Skeleton, Switch, useConfirm, useToast } from "../shared/ui";
+import { Avatar, Badge, Button, ErrorBox, Logo, Ring, Sheet, Skeleton, Switch, useConfirm, useToast } from "../shared/ui";
 import { api, sock } from "./ctx";
 import { useCaptain } from "./state";
 import { currentFix, useTracker } from "./tracker";
@@ -22,7 +22,7 @@ export function Work() {
       <div className="topbar">
         <Logo size={30} />
         <div className="grow" />
-        <button className="btn ghost icon" onClick={() => setNotif(true)} aria-label={L("الإشعارات", "Notifications")}><Bell size={20} /></button>
+        <button className="btn round" onClick={() => setNotif(true)} aria-label={L("الإشعارات", "Notifications")}><Bell size={20} /></button>
       </div>
       <main className="app-main stack">
         {me.status !== "active" ? <AccountGate me={me} /> : order ? <Job /> : <>
@@ -103,19 +103,61 @@ function OnlineCard() {
 }
 
 function Today() {
+  const { me } = useCaptain();
   const { data } = useLoad<any>(api, "/captain/stats");
   const d = data?.today;
+  // Last 7 days in Baghdad time, filled from the real per-day counts.
+  const days = Array.from({ length: 7 }).map((_, i) => {
+    const dt = new Date(Date.now() - (6 - i) * 86_400_000);
+    const key = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baghdad" }).format(dt);
+    const row = (data?.week ?? []).find((w: any) => w.day === key);
+    return { key, label: new Intl.DateTimeFormat(L("ar-IQ", "en"), { weekday: L("narrow", "short") as "narrow" | "short", timeZone: "Asia/Baghdad" }).format(dt), orders: row?.orders ?? 0 };
+  });
+  const maxDay = Math.max(1, ...days.map((x) => x.orders));
+  const rating = Number(me.rating_avg ?? 0);
   return (
     <>
       <div className="grid-2">
-        <Link to="/stats" className="card tap"><div className="stat"><span className="label"><CheckCircle2 size={14} />{L("غسلات اليوم", "Washes today")}</span><span className="value num">{d ? num(d.completed) : "—"}</span></div></Link>
-        <Link to="/wallet" className="card tap"><div className="stat"><span className="label"><Wallet size={14} />{L("أرباح اليوم", "Earned today")}</span><span className="value num" style={{ fontSize: 20 }}>{d ? money(d.earnings) : "—"}</span></div></Link>
+        <Link to="/stats" className="card tap row" style={{ borderRadius: 26 }}>
+          <div className="dot-ic tone-sky"><CheckCircle2 size={22} /></div>
+          <div className="stat"><span className="label">{L("غسلات اليوم", "Washes today")}</span><span className="value num" style={{ fontSize: 24 }}>{d ? num(d.completed) : "—"}</span></div>
+        </Link>
+        <Link to="/wallet" className="card tap row" style={{ borderRadius: 26 }}>
+          <div className="dot-ic tone-gold"><Wallet size={22} /></div>
+          <div className="stat" style={{ minWidth: 0 }}><span className="label">{L("أرباح اليوم", "Earned today")}</span><span className="value num" style={{ fontSize: 18 }}>{d ? money(d.earnings) : "—"}</span></div>
+        </Link>
       </div>
-      {data && <div className="card row between small">
-        <span>{L("نسبة القبول", "Acceptance")} <b className="num">{d.acceptance_rate == null ? "—" : `${d.acceptance_rate}%`}</b></span>
-        <span>{L("ساعات العمل", "Online")} <b className="num">{d.online_hours}</b></span>
-        <span>{L("الترتيب", "Rank")} <b className="num">#{data.rank}</b></span>
+
+      <div className="card" style={{ borderRadius: 28 }}>
+        <div className="row between" style={{ marginBottom: 12 }}><b>{L("أسبوعك", "Your week")}</b><Link to="/stats" className="link">{L("الإحصاءات", "Stats")}</Link></div>
+        <div className="week">
+          {days.map((x, i) => (
+            <div key={x.key}>
+              <div className={`d ${i === 6 ? "today" : ""}`}>{x.label}</div>
+              <div className="n"><Ring value={x.orders / maxDay} size={38} stroke={4} color={i === 6 ? "var(--aqua-500)" : "var(--lav)"}><b className="num" style={{ fontSize: 13 }}>{x.orders}</b></Ring></div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {data && <div className="ring-tiles">
+        <Link to="/stats" className="ring-tile tone-lime">
+          <Ring value={(d.acceptance_rate ?? 0) / 100} size={76} stroke={7} color="var(--lime)" track="rgba(255,255,255,.7)">
+            <b className="num" style={{ fontSize: 16 }}>{d.acceptance_rate == null ? "—" : `${d.acceptance_rate}%`}</b></Ring>
+          <span className="t">{L("نسبة القبول", "Acceptance")}</span>
+        </Link>
+        <Link to="/profile" className="ring-tile tone-peach">
+          <Ring value={rating / 5} size={76} stroke={7} color="var(--peach)" track="rgba(255,255,255,.7)">
+            {me.rating_count > 0 ? <><b className="num" style={{ fontSize: 16 }}>{rating.toFixed(1)}</b><small>/5</small></> : <b style={{ fontSize: 13 }}>{L("جديد", "New")}</b>}</Ring>
+          <span className="t">{L("التقييم", "Rating")}</span>
+        </Link>
+        <Link to="/stats" className="ring-tile tone-lav">
+          <Ring value={data.rank_total ? 1 - (data.rank - 1) / data.rank_total : 0} size={76} stroke={7} color="var(--lav)" track="rgba(255,255,255,.7)">
+            <b className="num" style={{ fontSize: 16 }}>#{data.rank}</b><small className="num">{L(`من ${data.rank_total}`, `of ${data.rank_total}`)}</small></Ring>
+          <span className="t">{L("الترتيب", "Rank")}</span>
+        </Link>
       </div>}
+      {data && <div className="xs faint center">{L("ساعات العمل اليوم", "Online today")} <b className="num">{d.online_hours}</b></div>}
     </>
   );
 }

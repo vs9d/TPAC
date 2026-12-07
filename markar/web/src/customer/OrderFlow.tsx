@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Banknote, Briefcase, Car, Check, CreditCard, Crosshair, Crown, Gift, Home as HomeIcon, MapPin, Plus, Ticket, Wallet as WalletIcon } from "lucide-react";
+import { Banknote, Briefcase, Car, Check, Clock, CreditCard, Crosshair, Crown, Gift, Home as HomeIcon, MapPin, Plus, Ticket, Wallet as WalletIcon } from "lucide-react";
 import { uid } from "../shared/api";
+import { ServiceArt } from "../shared/art";
 import { useLoad } from "../shared/hooks";
 import { L, money, num, pick } from "../shared/i18n";
 import { BAGHDAD, locate, MapView, type LatLng } from "../shared/map";
@@ -71,7 +72,7 @@ function VehicleStep({ vehicles, vehicleId, setVehicleId, onNext }: any) {
       {vehicles.data?.map((v: any) => (
         <button key={v.id} className={`tile ${v.id === vehicleId ? "on" : ""}`} onClick={() => setVehicleId(v.id)}>
           <div className="row">
-            <div className="icon-tile ink"><Car size={22} /></div>
+            <div className="dot-ic tone-sky"><Car size={22} /></div>
             <div className="grow">
               <div className="bold">{v.nickname || `${v.make} ${v.model}`}</div>
               <div className="small muted">{pick(v, "type")} • {[v.year, v.color, v.plate].filter(Boolean).join(" • ")}</div>
@@ -137,32 +138,34 @@ function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNe
   return (
     <div className="stack">
       <div className="small muted">{L("الأسعار لفئة", "Prices for")} <b>{pick(vehicle, "type")}</b></div>
-      {mains.map((s) => (
-        <button key={s.id} className={`tile ${s.id === serviceId ? "on" : ""}`} onClick={() => setServiceId(s.id)}>
-          <div className="row top">
-            <div className="grow">
-              <div className="row"><b>{pick(s, "name")}</b>{s.badge_ar && <Badge tone="aqua">{pick(s, "badge")}</Badge>}</div>
+      {mains.map((s, i) => (
+        <button key={s.id} className={`tile ${s.id === serviceId ? "on" : ""}`} style={{ padding: 10, borderRadius: 26 }} onClick={() => setServiceId(s.id)}>
+          <div className="row" style={{ alignItems: "stretch", gap: 12 }}>
+            <div style={{ width: 96, minHeight: 96, borderRadius: 20, overflow: "hidden", flex: "none", position: "relative" }}><ServiceArt k={s.key} index={i} /></div>
+            <div className="grow" style={{ padding: "4px 0" }}>
+              <div className="row between"><b>{pick(s, "name")}</b><span className="tick">{s.id === serviceId && <Check size={14} />}</span></div>
+              {s.badge_ar && <span className="chip-s tone-sky" style={{ padding: "2px 9px", fontSize: 11, marginTop: 4 }}>{pick(s, "badge")}</span>}
               <p className="small muted" style={{ marginTop: 4 }}>{pick(s, "description")}</p>
-              <div className="row" style={{ marginTop: 8 }}><b className="num">{money(priceOf(s, vt))}</b><span className="xs faint">• {s.duration_min} {L("دقيقة تقريباً", "min approx.")}</span></div>
+              <div className="row" style={{ marginTop: 8, gap: 8 }}><span className="chip-s tone-sky num" style={{ padding: "4px 10px" }}>{money(priceOf(s, vt))}</span><span className="chip-s tone-peach" style={{ padding: "4px 10px", fontSize: 12 }}><Clock size={12} />{s.duration_min} {L("دقيقة تقريباً", "min approx.")}</span></div>
             </div>
-            <span className="tick">{s.id === serviceId && <Check size={14} />}</span>
           </div>
         </button>
       ))}
       {extras.length > 0 && <>
         <h3 style={{ marginTop: 10 }}>{L("خدمات إضافية", "Extras")}</h3>
-        <div className="card" style={{ padding: "4px 16px" }}><div className="list">
-          {extras.map((s) => {
+        <div className="soft-list">
+          {extras.map((s, i) => {
             const on = addons.includes(s.id);
             return (
-              <label key={s.id} className="list-row check" style={{ cursor: "pointer" }}>
-                <input type="checkbox" checked={on} onChange={() => setAddons(on ? addons.filter((a: number) => a !== s.id) : [...addons, s.id])} />
+              <label key={s.id} className="soft-row" style={{ cursor: "pointer", boxShadow: on ? "0 0 0 2px var(--aqua-500), var(--sh-1)" : undefined }}>
+                <div className="thumb"><ServiceArt k={s.key} index={i} /></div>
                 <div className="grow"><div className="bold small">{pick(s, "name")}</div><div className="xs muted">{pick(s, "description")}</div></div>
-                <span className="small num">+{money(priceOf(s, vt))}</span>
+                <span className="small num bold">+{money(priceOf(s, vt))}</span>
+                <input type="checkbox" checked={on} style={{ width: 20, height: 20, accentColor: "var(--aqua-600)" }} onChange={() => setAddons(on ? addons.filter((a: number) => a !== s.id) : [...addons, s.id])} />
               </label>
             );
           })}
-        </div></div>
+        </div>
       </>}
       <Button variant="primary" size="lg" block disabled={!serviceId} onClick={onNext}>
         {L("التالي", "Next")}{serviceId ? <span className="num" style={{ opacity: .75 }}> • {money(total)}</span> : null}

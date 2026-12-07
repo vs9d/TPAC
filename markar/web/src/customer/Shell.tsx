@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Home as HomeIcon, ReceiptText, User, Wallet as WalletIcon } from "lucide-react";
 import { isRtl, L } from "../shared/i18n";
+import { PillNav } from "../shared/nav";
 import { useOnline, useSocketEvent } from "../shared/socket";
 import { useToast } from "../shared/ui";
 import { sock } from "./ctx";
@@ -19,14 +20,12 @@ export function Shell() {
     <div className="app">
       {!online && <div className="offline-bar">{L("لا يوجد اتصال بالإنترنت — ستتحدث البيانات عند عودة الاتصال", "You're offline — data will refresh when you reconnect")}</div>}
       <Outlet />
-      <div className="tabbar">
-        <nav>
-          <NavLink to="/" end><HomeIcon size={22} />{L("الرئيسية", "Home")}</NavLink>
-          <NavLink to="/orders"><ReceiptText size={22} />{L("طلباتي", "Orders")}</NavLink>
-          <NavLink to="/wallet"><WalletIcon size={22} />{L("المحفظة", "Wallet")}</NavLink>
-          <NavLink to="/profile"><User size={22} />{L("حسابي", "Account")}</NavLink>
-        </nav>
-      </div>
+      <PillNav onFab={() => nav("/order")} fabLabel={L("اطلب غسلة", "Order a wash")} items={[
+        { to: "/", end: true, icon: <HomeIcon size={21} />, label: L("الرئيسية", "Home") },
+        { to: "/orders", icon: <ReceiptText size={21} />, label: L("طلباتي", "Orders") },
+        { to: "/wallet", icon: <WalletIcon size={21} />, label: L("المحفظة", "Wallet") },
+        { to: "/profile", icon: <User size={21} />, label: L("حسابي", "Account") },
+      ]} />
     </div>
   );
 }
@@ -45,3 +44,4 @@ export function Page({ title, back = true, children, action, flush }: { title: s
     </div>
   );
 }
+

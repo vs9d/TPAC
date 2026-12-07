@@ -36,19 +36,21 @@ customerRouter.patch("/me", async (req, res) => {
 
 customerRouter.get("/home", async (req, res) => {
   const id = uid(req);
-  const [me, active, recent, subs, credits, gifts, unread] = await Promise.all([
+  const [me, active, recent, subs, credits, gifts, unread, last] = await Promise.all([
     profile(id),
     q(`SELECT o.id FROM orders o WHERE o.user_id=$1 AND o.status NOT IN ('closed','cancelled') ORDER BY created_at DESC`, [id]),
     q(`SELECT o.id, o.order_no, o.status, o.total, o.created_at, o.vehicle_id, o.service_id, o.addon_ids, o.vehicle_snapshot, o.rating, o.rated_at,
-              o.lat, o.lng, o.address_text, s.name_ar AS service_name_ar, s.name_en AS service_name_en
+              o.lat, o.lng, o.address_text, s.key AS service_key, s.name_ar AS service_name_ar, s.name_en AS service_name_en
          FROM orders o JOIN services s ON s.id=o.service_id WHERE o.user_id=$1 ORDER BY o.created_at DESC LIMIT 5`, [id]),
     activeSubscriptions(pool, id),
     q("SELECT count(*)::int n FROM wash_credits WHERE user_id=$1 AND status='available' AND (expires_at IS NULL OR expires_at > now())", [id]),
     q("SELECT count(*)::int n FROM gifts g JOIN users u ON u.phone=g.recipient_phone WHERE u.id=$1 AND g.status='pending'", [id]),
     q("SELECT count(*)::int n FROM notifications WHERE recipient_type='customer' AND recipient_id=$1 AND read_at IS NULL", [id]),
+    q("SELECT max(completed_at) AS at, count(*)::int AS n FROM orders WHERE user_id=$1 AND status='closed'", [id]),
   ]);
   const activeOrders = await Promise.all(active.map(async (a) => forAudience(await loadOrder(pool, a.id), "customer")));
-  res.json({ me, activeOrders, recent, subscriptions: subs, credits: credits[0].n, pendingGifts: gifts[0].n, unread: unread[0].n });
+  res.json({ me, activeOrders, recent, subscriptions: subs, credits: credits[0].n, pendingGifts: gifts[0].n, unread: unread[0].n,
+    lastWashAt: last[0].at, washesDone: last[0].n });
 });
 
 // ---------------------------------------------------------------- vehicles

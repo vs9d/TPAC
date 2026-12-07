@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { AlertTriangle, Check, Phone, RefreshCw, Search, Star, WifiOff, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Phone, Radio, RefreshCw, Search, Star, WifiOff, X } from "lucide-react";
 import { useNow } from "../shared/hooks";
-import { ago, km, L, mins, money, pick, time } from "../shared/i18n";
+import { ago, isRtl, km, L, mins, money, pick, time } from "../shared/i18n";
 import { MapView, type MapMarker } from "../shared/map";
 import { useConnected, useSocketEvent } from "../shared/socket";
 import { CUSTOMER_STEPS, paymentLabel, statusLabel, StatusBadge } from "../shared/status";
-import { Avatar, Button, ErrorBox, Field, Sheet, Skeleton, StarInput, Stars, useConfirm, useToast } from "../shared/ui";
+import { Avatar, Button, ErrorBox, Field, Ring, Sheet, Skeleton, StarInput, Stars, useConfirm, useToast } from "../shared/ui";
 import { api, sock } from "./ctx";
 import { Page } from "./Shell";
 
@@ -76,40 +76,47 @@ export function Tracking() {
 
   const stepIdx = CUSTOMER_STEPS.indexOf(order.status === "no_captain" ? "searching" : order.status);
   const eventAt = (s: string) => events.filter((e) => e.status === s).at(-1)?.created_at;
+  const movingLive = !!live && ["accepted", "en_route"].includes(order.status);
+  const trip = movingLive && order.distance_m ? 1 - (live!.distance_m ?? order.distance_m) / order.distance_m : 0;
+  const ringValue = order.status === "closed" ? 1 : order.status === "cancelled" ? 1 : movingLive ? Math.max(0.04, Math.min(0.98, trip)) : Math.max(0.04, (stepIdx + 1) / CUSTOMER_STEPS.length);
   const cancellable = ["awaiting_payment", "received", "searching", "no_captain", "accepted", "en_route"].includes(order.status);
 
   return (
-    <Page title={`${L("طلب", "Order")} ${order.order_no}`} flush>
-      <div style={{ position: "relative", height: tracking ? 360 : 220 }}>
+    <div className="app">
+      <div className="track-map" style={{ height: tracking ? undefined : 300, minHeight: tracking ? undefined : 300 }}>
         <MapView center={{ lat: order.lat, lng: order.lng }} zoom={15} markers={markers}
           lines={tracking && trail.length > 1 ? [{ id: "trail", points: trail, color: "#12b5cb" }] : []}
           fit fitKey={`${order.status}-${!!live}`} />
-        {tracking && (
-          <div style={{ position: "absolute", top: 12, insetInlineStart: 12, zIndex: 600 }}>
-            {!connected ? <span className="stale-note"><WifiOff size={13} />{L("جاري إعادة الاتصال…", "Reconnecting…")}</span>
-              : stale ? <span className="stale-note">{live ? L(`آخر موقع معروف ${ago(live.at, now)}`, `Last known ${ago(live.at, now)}`) : L("بانتظار موقع الكابتن", "Waiting for captain GPS")}</span>
-              : <span className="live-note"><span className="pulse">●</span>{L("مباشر", "Live")}</span>}
-          </div>
-        )}
+        <div className="map-top">
+          <button className="btn round glass" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))} aria-label={L("رجوع", "Back")}>{isRtl() ? <ChevronRight size={22} /> : <ChevronLeft size={22} />}</button>
+          <div className="map-title glass">{L("طلب", "Order")} <span className="num">{order.order_no}</span></div>
+          {tracking ? (!connected ? <span className="btn round glass" title={L("جاري إعادة الاتصال…", "Reconnecting…")}><WifiOff size={18} color="var(--warning)" /></span>
+            : <span className="btn round glass" title={stale ? L("آخر موقع معروف", "Last known location") : L("مباشر", "Live")}><Radio size={18} color={stale ? "var(--warning)" : "var(--success)"} className={stale ? "" : "pulse"} /></span>)
+            : <span style={{ width: 46 }} />}
+        </div>
       </div>
 
-      <div style={{ padding: 16, marginTop: -26, position: "relative", zIndex: 5 }} className="stack">
-        <div className="card pad-lg" style={{ boxShadow: "var(--sh-2)" }}>
-          <div className="row between"><StatusBadge status={order.status} /><span className="xs faint num">{order.order_no}</span></div>
-          <h2 style={{ marginTop: 10 }}>{statusLabel(order.status)}</h2>
-          {order.status === "searching" && <p className="muted small" style={{ marginTop: 4 }}><Search size={14} style={{ verticalAlign: -2 }} /> {L("نرسل طلبك لأقرب كابتن متاح الآن…", "Offering your order to the nearest available captain…")}</p>}
-          {order.status === "no_captain" && <p className="muted small" style={{ marginTop: 4 }}>{L("جميع الكباتن القريبين مشغولون حالياً. أعد المحاولة بعد قليل أو ألغِ الطلب واسترد المبلغ فوراً.", "All nearby captains are busy. Try again shortly or cancel for an instant refund.")}</p>}
-          {tracking && order.status !== "washing" && order.status !== "arrived" && live && (
-            <div className="grid-2" style={{ marginTop: 14 }}>
-              <div className="stat"><span className="label">{L("الوصول خلال", "Arriving in")}</span><span className="value num">{mins(live.eta_seconds ?? order.eta_seconds)}</span></div>
-              <div className="stat"><span className="label">{L("المسافة", "Distance")}</span><span className="value num">{km(live.distance_m ?? order.distance_m)}</span></div>
-            </div>
-          )}
-          {order.status === "awaiting_payment" && <Button variant="primary" block style={{ marginTop: 14 }} onClick={async () => {
-            try { const r = await api.post(`/customer/orders/${id}/pay`, {}); location.href = r.checkoutUrl; } catch (e: any) { toast.error(e.message); } }}>{L("إكمال الدفع", "Complete payment")}</Button>}
-          {order.status === "no_captain" && <Button variant="primary" block style={{ marginTop: 14 }} icon={<RefreshCw size={18} />} onClick={async () => {
-            try { setOrder(await api.post(`/customer/orders/${id}/retry`)); } catch (e: any) { toast.error(e.message); } }}>{L("إعادة البحث", "Search again")}</Button>}
+      <div className="track-sheet stack">
+        <div className="grab" />
+        <div className="status-card rise">
+          <Ring value={ringValue} size={92} stroke={9} color={order.status === "cancelled" ? "var(--danger)" : "var(--aqua-500)"}>
+            {movingLive ? <><b className="num" style={{ fontSize: 17 }}>{mins(live!.eta_seconds ?? order.eta_seconds)}</b><small>{L("للوصول", "to arrive")}</small></>
+              : <b className="num" style={{ fontSize: 18 }}>{Math.round(ringValue * 100)}%</b>}
+          </Ring>
+          <div className="grow">
+            <div className="xs muted ellipsis">{pick(order, "service_name")} • {order.vehicle_snapshot?.make} {order.vehicle_snapshot?.model}</div>
+            <h2 style={{ marginTop: 4, fontSize: 21 }}>{statusLabel(order.status)}</h2>
+            {movingLive && <div className="row" style={{ marginTop: 6, gap: 8 }}><span className="chip-s tone-sky num" style={{ padding: "3px 10px", fontSize: 12 }}>{km(live!.distance_m ?? order.distance_m)}</span>
+              {stale && <span className="stale-note">{L(`آخر موقع ${ago(live!.at, now)}`, `Last seen ${ago(live!.at, now)}`)}</span>}</div>}
+            {tracking && !live && <p className="xs muted" style={{ marginTop: 4 }}>{L("بانتظار موقع الكابتن", "Waiting for captain GPS")}</p>}
+            {order.status === "searching" && <p className="muted small" style={{ marginTop: 4 }}><Search size={14} style={{ verticalAlign: -2 }} /> {L("نرسل طلبك لأقرب كابتن متاح الآن…", "Offering your order to the nearest available captain…")}</p>}
+            {order.status === "no_captain" && <p className="muted small" style={{ marginTop: 4 }}>{L("جميع الكباتن القريبين مشغولون حالياً. أعد المحاولة بعد قليل أو ألغِ الطلب واسترد المبلغ فوراً.", "All nearby captains are busy. Try again shortly or cancel for an instant refund.")}</p>}
+          </div>
         </div>
+        {order.status === "awaiting_payment" && <Button variant="primary" size="lg" block onClick={async () => {
+          try { const r = await api.post(`/customer/orders/${id}/pay`, {}); location.href = r.checkoutUrl; } catch (e: any) { toast.error(e.message); } }}>{L("إكمال الدفع", "Complete payment")}</Button>}
+        {order.status === "no_captain" && <Button variant="primary" size="lg" block icon={<RefreshCw size={18} />} onClick={async () => {
+          try { setOrder(await api.post(`/customer/orders/${id}/retry`)); } catch (e: any) { toast.error(e.message); } }}>{L("إعادة البحث", "Search again")}</Button>}
 
         {order.captain_id && (
           <div className="card row">
@@ -166,7 +173,7 @@ export function Tracking() {
       <RateSheet open={rateOpen} onClose={() => setRateOpen(false)} order={order} onDone={() => { setRateOpen(false); void load(); }} />
       <IssueSheet open={issueOpen} onClose={() => setIssueOpen(false)} orderId={order.id} />
       {confirm.node}
-    </Page>
+    </div>
   );
 }
 
@@ -178,7 +185,7 @@ function RateSheet({ open, onClose, order, onDone }: any) {
   return (
     <Sheet open={open} onClose={onClose} title={L("كيف كانت غسلتك؟", "How was your wash?")}>
       <div className="stack center">
-        <Avatar src={order?.captain_photo} name={order?.captain_name} size="lg" />
+        <div style={{ display: "flex", justifyContent: "center" }}><Avatar src={order?.captain_photo} name={order?.captain_name || L("كابتن", "Captain")} size="lg" /></div>
         <div className="muted small" style={{ marginTop: -6 }}>{L(`قيّم الكابتن ${order?.captain_name ?? ""}`, `Rate captain ${order?.captain_name ?? ""}`)}</div>
         <div style={{ display: "flex", justifyContent: "center" }}><StarInput value={rating} onChange={setRating} /></div>
         <Field><textarea className="input" placeholder={L("أخبرنا بالمزيد (اختياري)", "Tell us more (optional)")} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>

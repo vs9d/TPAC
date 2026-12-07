@@ -1,3 +1,5 @@
+import { ScrollTop } from "../shared/nav";
+import { ServiceDetail } from "./ServiceDetail";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
@@ -26,6 +28,7 @@ function App() {
     subtitle={L("غسيل سيارات متنقل يصل إليك أينما كنت في العراق", "Mobile car wash that comes to you, anywhere in Iraq")} />;
   return (
     <DataProvider>
+      <ScrollTop />
       <Routes>
         <Route element={<Shell />}>
           <Route index element={<Home />} />
@@ -34,6 +37,7 @@ function App() {
           <Route path="profile" element={<Profile />} />
         </Route>
         <Route path="order" element={<OrderFlow />} />
+        <Route path="service/:id" element={<ServiceDetail />} />
         <Route path="orders/:id" element={<Tracking />} />
         <Route path="subscriptions" element={<Subscriptions />} />
         <Route path="gifts" element={<Gifts />} />

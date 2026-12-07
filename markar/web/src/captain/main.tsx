@@ -1,6 +1,7 @@
+import { PillNav, ScrollTop } from "../shared/nav";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, NavLink, Outlet, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Outlet, Route, Routes } from "react-router-dom";
 import { Briefcase, History as HistoryIcon, User, Wallet } from "lucide-react";
 import "../shared/styles.css";
 import { I18nProvider, L } from "../shared/i18n";
@@ -20,14 +21,12 @@ function Shell() {
     <div className="app">
       {!online && <div className="offline-bar">{L("لا يوجد اتصال — مواقعك تُحفظ وتُرسل عند عودة الاتصال", "Offline — your locations are saved and sent when you reconnect")}</div>}
       <Outlet />
-      <div className="tabbar">
-        <nav>
-          <NavLink to="/" end><Briefcase size={22} />{order ? L("الطلب الحالي", "Current job") : L("العمل", "Work")}</NavLink>
-          <NavLink to="/history"><HistoryIcon size={22} />{L("الطلبات", "Orders")}</NavLink>
-          <NavLink to="/wallet"><Wallet size={22} />{L("أرباحي", "Earnings")}</NavLink>
-          <NavLink to="/profile"><User size={22} />{L("حسابي", "Account")}</NavLink>
-        </nav>
-      </div>
+      <PillNav items={[
+        { to: "/", end: true, icon: <Briefcase size={21} />, label: order ? L("الطلب الحالي", "Current job") : L("العمل", "Work"), dot: !!order },
+        { to: "/history", icon: <HistoryIcon size={21} />, label: L("الطلبات", "Orders") },
+        { to: "/wallet", icon: <Wallet size={21} />, label: L("أرباحي", "Earnings") },
+        { to: "/profile", icon: <User size={21} />, label: L("حسابي", "Account") },
+      ]} />
     </div>
   );
 }
@@ -40,6 +39,7 @@ function App() {
     subtitle={L("استقبل طلبات الغسيل القريبة منك واربح يومياً", "Get nearby wash orders and earn every day")} />;
   return (
     <CaptainProvider>
+      <ScrollTop />
       <Routes>
         <Route element={<Shell />}>
           <Route index element={<Work />} />

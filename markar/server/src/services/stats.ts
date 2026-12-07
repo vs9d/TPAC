@@ -42,6 +42,9 @@ export async function captainStats(captainId: string, now = new Date()) {
   const daily = await q(
     `SELECT to_char(closed_at AT TIME ZONE 'Asia/Baghdad', 'YYYY-MM-DD') AS day, count(*)::int AS orders, COALESCE(sum(captain_earning),0)::bigint AS earnings
        FROM orders WHERE captain_id=$1 AND status='closed' AND closed_at >= $2 GROUP BY 1 ORDER BY 1`, [captainId, monthStart]);
+  const week = await q(
+    `SELECT to_char(closed_at AT TIME ZONE 'Asia/Baghdad', 'YYYY-MM-DD') AS day, count(*)::int AS orders, COALESCE(sum(captain_earning),0)::bigint AS earnings
+       FROM orders WHERE captain_id=$1 AND status='closed' AND closed_at >= now() - interval '7 days' GROUP BY 1 ORDER BY 1`, [captainId]);
   const rank = await one(
     `WITH t AS (SELECT captain_id, count(*) n FROM orders WHERE status='closed' AND closed_at >= $2 GROUP BY captain_id)
      SELECT (SELECT count(*) FROM t WHERE n > COALESCE((SELECT n FROM t WHERE captain_id=$1), 0))::int + 1 AS rank,
@@ -49,7 +52,7 @@ export async function captainStats(captainId: string, now = new Date()) {
   return {
     today, month, prev_month: prevMonth,
     month_avg_per_day: Math.round((month.completed / daysElapsed) * 10) / 10,
-    daily, rank: rank.rank, rank_total: rank.total,
+    daily, week, rank: rank.rank, rank_total: rank.total,
   };
 }
 

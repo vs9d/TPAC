@@ -161,3 +161,47 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     </ToastCtx.Provider>
   );
 }
+
+// ------------------------------------------------------- Rings & gauge (v2)
+/** Circular progress ring; `value` is 0..1. Children are centred inside. */
+export function Ring({ value, size = 74, stroke = 7, color = "var(--aqua-500)", track = "rgba(17,27,51,.08)", children }:
+  { value: number; size?: number; stroke?: number; color?: string; track?: string; children?: ReactNode }) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const v = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+  return (
+    <div className="ring" style={{ width: size, height: size }}>
+      <svg width={size} height={size} aria-hidden>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
+          strokeDasharray={c} strokeDashoffset={c * (1 - v)} style={{ opacity: v === 0 ? 0 : 1 }} />
+      </svg>
+      <div className="in">{children}</div>
+    </div>
+  );
+}
+
+/** Segmented half-circle gauge (fills right-to-left in Arabic). `value` is 0..1. */
+export function Gauge({ value, width = 250, segments = 12, thickness = 30, colors = ["#8be6ef", "#12b5cb", "#0b7f90"], children }:
+  { value: number; width?: number; segments?: number; thickness?: number; colors?: string[]; children?: ReactNode }) {
+  const cx = width / 2, rOut = width / 2 - 5, rIn = rOut - thickness, h = width / 2 + 4, cy = h - 2;
+  const filled = Math.round(Math.max(0, Math.min(1, value)) * segments);
+  const gapDeg = (11 / ((rIn + rOut) / 2)) * (180 / Math.PI);
+  const span = (180 - gapDeg * (segments - 1)) / segments;
+  const at = (r: number, deg: number) => `${(cx + r * Math.cos((deg * Math.PI) / 180)).toFixed(2)} ${(cy - r * Math.sin((deg * Math.PI) / 180)).toFixed(2)}`;
+  const rtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
+  const mix = (i: number) => colors[Math.min(colors.length - 1, Math.floor((i / segments) * colors.length))];
+  return (
+    <div className="gauge" style={{ width, height: h }}>
+      <svg width={width} height={h} aria-hidden style={{ transform: rtl ? "scaleX(-1)" : undefined, overflow: "visible" }}>
+        {Array.from({ length: segments }).map((_, i) => {
+          const a0 = 180 - i * (span + gapDeg), a1 = a0 - span;
+          const col = i < filled ? mix(i) : "#e6eaf1";
+          return <path key={i} d={`M${at(rOut, a0)}A${rOut} ${rOut} 0 0 1 ${at(rOut, a1)}L${at(rIn, a1)}A${rIn} ${rIn} 0 0 0 ${at(rIn, a0)}Z`}
+            fill={col} stroke={col} strokeWidth={5} strokeLinejoin="round" style={{ transition: `fill .4s ${i * 45}ms, stroke .4s ${i * 45}ms` }} />;
+        })}
+      </svg>
+      <div className="read">{children}</div>
+    </div>
+  );
+}
