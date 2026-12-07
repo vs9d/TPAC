@@ -11,8 +11,8 @@ export const MAX_UPLOAD = 15 * 1024 * 1024;
  * A customer's file → the website's private uploads, the same three steps as thetpac.com:
  * a one-time signed URL, a direct upload, then the server checks the file before it can be used.
  */
-export async function uploadFile(file: { uri: string; type: string; name?: string }, purpose: Purpose): Promise<Uploaded> {
-  const body = await (await fetch(file.uri)).arrayBuffer();
+export async function uploadFile(file: { uri: string; type: string; name?: string; body?: ArrayBuffer }, purpose: Purpose): Promise<Uploaded> {
+  const body = file.body ?? (await (await fetch(file.uri)).arrayBuffer());
   if (body.byteLength > MAX_UPLOAD) throw new Error("fileSize");
   const sign = await rpc<{ ok: boolean; path?: string; token?: string; error?: string }>("uploads.sign", { purpose, type: file.type, size: body.byteLength });
   if (!sign.ok || !sign.path || !sign.token) throw new Error(sign.error ?? "upload_failed");

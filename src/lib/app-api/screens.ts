@@ -244,3 +244,17 @@ export async function clubInfo() {
   const s = await getClubSettings();
   return { enabled: s.enabled, points_per_1000: s.points_per_1000, point_value: s.point_value, welcome_bonus: s.welcome_bonus, tiers: s.tiers };
 }
+
+/** The print studio (thetpac.com/design): garments, placements, options, tiers, settings, FAQ, the admin's photos + areas, colours. */
+export async function designerData() {
+  const { loadStudioData } = await import("@/components/designer/studio-data");
+  const d = await loadStudioData();
+  return { garments: d.garments, locations: d.locations, options: d.options, tiers: d.tiers, settings: d.settings, faq: d.faq, templates: d.templates, colors: d.colors, open: d.open };
+}
+
+/** An approved community design, opened in the studio to order it as it is. */
+export async function designerCommunity(id: unknown) {
+  if (typeof id !== "string" || !/^[0-9a-f-]{36}$/.test(id)) return null;
+  const { getCommunityDesignForStudio } = await import("@/lib/data/community");
+  return getCommunityDesignForStudio(id);
+}

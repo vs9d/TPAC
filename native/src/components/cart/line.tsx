@@ -45,7 +45,7 @@ export function CartLineRow({ line, quoted, compact }: { line: CartLine; quoted?
           <T v="small" color="mute">{[colorName, size].filter(Boolean).join(" · ") || (line.custom_design_id ? t.cart.customDesign : "")}</T>
         </View>
         {options.map((o) => <T key={o.key} v="caption" color="mute">{(locale === "ar" ? o.label_ar : o.label_en) + ": " + o.value}</T>)}
-        {quoted?.print_locations?.length ? <T v="caption" color="mute">{t.cart.printLocations}: {quoted.print_locations.join("، ")}</T> : null}
+        {quoted?.print_locations?.length ? <T v="caption" color="mute">{t.cart.printLocations}: {quoted.print_locations.map((l: string) => (t.designer.locations as Record<string, string>)[l] ?? l).join("، ")}</T> : null}
         {err ? <T v="small" color="danger">{err === "insufficient_stock" ? fmt(t.cart.insufficientStock, { n: quoted?.available ?? 0 }) : err === "invalid_quantity" ? t.cart.invalidQuantity : err === "options_required" ? t.product.chooseOptions : t.cart.unavailable}</T> : null}
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: "auto" }}>
           <T v="label">{unit != null ? formatIQD(unit * line.quantity, locale) : "—"}</T>
