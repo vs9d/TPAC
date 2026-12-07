@@ -92,12 +92,12 @@
 |---|---|---|
 | ✅ | لوحة اليوم: مبيعات، طلبات جديدة، مستعجلة | `queryOrders` `openUrgentOrders` |
 | ✅ | الطلبات: فلترة بالمصدر والحالة، التفاصيل، رابط المنتج، المبدع، ملفات التصميم، تغيير الحالة، ملاحظات، الدفع، واتساب | `updateOrderStatus` `addOrderNote` `updateOrderDetails` `checkOnlinePayment` `sendOrderWhatsApp` |
-| ⬜ | المنتجات: بحث، نشر وإخفاء، سعر، مخزون، صور، رفع تصاميم جماعي | `saveProduct` `bulkProducts` `saveStockGrid` `adjustInventory` |
-| ⬜ | المبدعين: الحالة، العمولة، مراجعة التصاميم، السحوبات، الإعدادات | `setCreatorStatus` `reviewCreatorDesign` `processWithdrawal` … |
-| ⬜ | الكوبونات والبانرات وأقسام الرئيسية | `saveDiscount` `saveBanner` `saveHomepageSection` |
+| ✅ | المنتجات: بحث، فلترة بالمخزون، نشر وإخفاء، مميز/جديد، السعر، شبكة المخزون، نسخ، حذف. المخزون: تعديل بسبب | `bulkProducts` `saveStockGrid` `adjustInventory` |
+| ✅ | المبدعين: الحالة، النسبة، موثوق، مراجعة التصاميم (نشر/تعديل/رفض/إخفاء)، السحوبات مع رصيد المحفظة | `setCreatorStatus` `setCreatorCommission` `setCreatorAutoApprove` `reviewCreatorDesign` `processWithdrawal` |
+| ✅ | الكوبونات (إنشاء، تعديل، تشغيل/إيقاف، حذف، الاستخدام) والبانرات (مع رفع صورة) وأقسام الرئيسية | `saveDiscount` `deleteDiscount` `saveBanner` `deleteBanner` `saveHomepageSection` |
 | ✅ | **إرسال إشعار** عام أو لزبون محدد، ويفتح صفحة أو منتج | جديد: `sendAdminPush` |
-| ⬜ | الجامعات وعروض الأسعار، المجتمع، الزبائن والأدوار، التقييمات، الإعدادات | `updateBulkRequest` `saveQuotation` `moderateCommunityDesign` `updateCustomer` `moderateReview` |
-| ⬜ | أدوات سطح المكتب الثقيلة: محرّر مناطق الطباعة، استيراد CSV، الفاتورة | تبقى بلوحة الموقع، وتنفتح من التطبيق بالمتصفح الخارجي |
+| ✅ | الجامعات وعروض الأسعار والتحويل لطلب، المجتمع والمكافآت، الزبائن والأدوار، التقييمات، رسائل التواصل، إشعارات الفريق، نادي TPAC، أجور التوصيل | `updateBulkRequest` `saveQuotation` `convertQuotation` `convertRequestToOrder` `moderateCommunityDesign` `updateCommunityReward` `updateCustomer` `setRole` `moderateReview` `resolveInquiry` `markAdminNotificationsRead` `adjustClubPoints` `saveDeliveryZone` |
+| ✅ | أدوات سطح المكتب الثقيلة: محرّر المنتج الكامل، مناطق الطباعة، استيراد CSV، الفاتورة، الحملات، القوائم، الإعدادات العامة، واتساب | تبقى بلوحة الموقع، وتنفتح من التطبيق بالمتصفح (أي رابط إدارة ما إله شاشة بالتطبيق ينفتح هناك تلقائياً) |
 
 ### التكاملات
 

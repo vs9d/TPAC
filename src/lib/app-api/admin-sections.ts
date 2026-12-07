@@ -210,7 +210,8 @@ async function customers(p: P) {
   const supabase = await createClient();
   const page = pageOf(p.page);
   const { data } = await supabase.rpc("admin_customers", { p_search: s(p.q) || null, p_limit: 30, p_offset: (page - 1) * 30, p_repeat_only: p.repeat === true });
-  return { items: (data ?? []) as P[], page };
+  const r = (data ?? {}) as { total?: number; items?: P[] };
+  return { items: r.items ?? [], total: r.total ?? 0, page };
 }
 
 async function customer(p: P) {

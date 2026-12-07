@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import {
   Bell, Boxes, Building2, ChevronLeft, ChevronRight, ExternalLink, Image as ImageIcon, LayoutGrid, Megaphone, MessageCircle, Package, Palette,
-  Receipt, Settings, ShoppingBag, Star, Tag, TrendingDown, TrendingUp, Users, Wallet, Zap,
+  Mail, Receipt, Settings, ShoppingBag, Star, Tag, TrendingDown, TrendingUp, Truck, Users, Wallet, Zap,
 } from "lucide-react-native";
 import { rpc } from "@/lib/api";
 import { useStaff, openSiteAdmin, type AdminHome } from "@/lib/admin";
@@ -30,7 +30,7 @@ export default function AdminScreen() {
   const { c } = useTheme();
   const { isAr, locale } = useI18n();
   const tr = (a: string, e: string) => (isAr ? a : e);
-  const { ready, isStaff } = useStaff();
+  const { ready, isStaff, isAdmin } = useStaff();
   const [days, setDays] = useState<number>(7);
   const q = useQuery({ queryKey: ["admin-home", days], enabled: ready && isStaff, refetchInterval: 60_000, queryFn: () => rpc<AdminHome | null>("app.admin.home", days) });
   const d = q.data;
@@ -47,28 +47,30 @@ export default function AdminScreen() {
     );
   }
 
-  const sections: { icon: typeof Package; ar: string; en: string; path?: string; site?: string }[] = [
+  const sections: { icon: typeof Package; ar: string; en: string; path?: string; site?: string; admin?: boolean }[] = [
     { icon: ShoppingBag, ar: "الطلبات", en: "Orders", path: "/admin/orders" },
-    { icon: Package, ar: "المنتجات", en: "Products", site: "products" },
-    { icon: Boxes, ar: "المخزون", en: "Inventory", site: "inventory" },
-    { icon: Palette, ar: "المبدعين", en: "Creators", site: "creators" },
-    { icon: Tag, ar: "الكوبونات", en: "Coupons", site: "discounts" },
-    { icon: ImageIcon, ar: "البانرات والرئيسية", en: "Banners & home", site: "homepage" },
-    { icon: Users, ar: "الزبائن", en: "Customers", site: "customers" },
-    { icon: Building2, ar: "الجامعات والشركات", en: "Universities & companies", site: "bulk" },
-    { icon: LayoutGrid, ar: "تصاميم المجتمع", en: "Community", site: "community" },
-    { icon: Star, ar: "التقييمات", en: "Reviews", site: "reviews" },
-    { icon: MessageCircle, ar: "واتساب", en: "WhatsApp", site: "whatsapp" },
+    { icon: Package, ar: "المنتجات", en: "Products", path: "/admin/products" },
+    { icon: Boxes, ar: "المخزون", en: "Inventory", path: "/admin/inventory" },
+    { icon: Palette, ar: "المبدعين", en: "Creators", path: "/admin/creators" },
+    { icon: Tag, ar: "الكوبونات", en: "Coupons", path: "/admin/coupons" },
+    { icon: ImageIcon, ar: "البانرات والرئيسية", en: "Banners & home", path: "/admin/banners" },
+    { icon: Users, ar: "الزبائن", en: "Customers", path: "/admin/customers" },
+    { icon: Building2, ar: "الجامعات والشركات", en: "Universities & companies", path: "/admin/bulk" },
+    { icon: LayoutGrid, ar: "تصاميم المجتمع", en: "Community", path: "/admin/community" },
+    { icon: Star, ar: "التقييمات", en: "Reviews", path: "/admin/reviews" },
+    { icon: Mail, ar: "رسائل التواصل", en: "Messages", path: "/admin/inquiries" },
     { icon: Bell, ar: "إرسال إشعار", en: "Send notification", path: "/admin/push" },
-    { icon: Megaphone, ar: "التسويق", en: "Marketing", site: "marketing" },
-    { icon: Wallet, ar: "نادي TPAC", en: "TPAC Club", site: "club" },
+    { icon: Wallet, ar: "نادي TPAC", en: "TPAC Club", path: "/admin/club", admin: true },
+    { icon: Truck, ar: "التوصيل", en: "Delivery", path: "/admin/delivery" },
+    { icon: MessageCircle, ar: "واتساب", en: "WhatsApp", site: "whatsapp" },
+    { icon: Megaphone, ar: "الحملات والنشرة", en: "Campaigns", site: "marketing" },
     { icon: Settings, ar: "الإعدادات", en: "Settings", site: "settings" },
   ];
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Header title={tr("الإدارة", "Admin")} cart={false}
-        right={<Pressy accessibilityLabel={tr("إشعارات الإدارة", "Admin notifications")} onPress={() => openSiteAdmin("notifications", locale)} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+        right={<Pressy accessibilityLabel={tr("إشعارات الإدارة", "Admin notifications")} onPress={() => router.push("/admin/notifications")} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
           <Bell size={20} color={c.ink} />
           {d?.unread ? <View style={{ position: "absolute", top: 8, end: 8, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: c.danger, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 }}><T v="caption" style={{ color: "#fff", fontSize: 9, lineHeight: 12 }}>{d.unread > 99 ? "99+" : d.unread}</T></View> : null}
         </Pressy>} />
@@ -93,7 +95,7 @@ export default function AdminScreen() {
             <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 16 }}>
               <Kpi icon={Receipt} label={tr("الطلبات", "Orders")} value={formatNumber(d.orders, locale)} trend={trend(d.orders, d.prevOrders)} />
               <Kpi icon={Users} label={tr("زبائن جدد", "New customers")} value={formatNumber(d.customers, locale)} />
-              <Kpi icon={Building2} label={tr("طلبات أسعار", "Quotes")} value={formatNumber(d.bulk, locale)} onPress={() => openSiteAdmin("bulk", locale)} />
+              <Kpi icon={Building2} label={tr("طلبات أسعار", "Quotes")} value={formatNumber(d.bulk, locale)} onPress={() => router.push("/admin/bulk")} />
             </View>
 
             {/* stages */}
@@ -173,7 +175,7 @@ export default function AdminScreen() {
         <View style={{ paddingHorizontal: 16, gap: 10 }}>
           <T v="title">{tr("الأقسام", "Sections")}</T>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-            {sections.map((s) => (
+            {sections.filter((s) => !s.admin || isAdmin).map((s) => (
               <Pressy key={s.en} testID={`admin-section-${s.en.toLowerCase().split(" ")[0]}`} onPress={() => (s.path ? router.push(s.path as never) : openSiteAdmin(s.site, locale))}
                 style={{ width: "48%", flexGrow: 1, minHeight: 64, padding: 12, borderRadius: radius.lg, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, flexDirection: "row", alignItems: "center", gap: 10 }}>
                 <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.pineSoft, alignItems: "center", justifyContent: "center" }}><s.icon size={18} color={c.pine} /></View>
@@ -182,7 +184,7 @@ export default function AdminScreen() {
               </Pressy>
             ))}
           </View>
-          <T v="caption" color="mute">{tr("الأقسام اللي عليها ↗ تنفتح بلوحة الموقع الكاملة (سجّل دخول بنفس حسابك).", "Sections marked ↗ open in the full website dashboard (sign in with the same account).")}</T>
+          <T v="caption" color="mute">{tr("الأقسام اللي عليها ↗ (أدوات الكمبيوتر) تنفتح بلوحة الموقع الكاملة.", "Sections marked ↗ (desktop tools) open in the full website dashboard.")}</T>
         </View>
       </ScrollView>
     </View>

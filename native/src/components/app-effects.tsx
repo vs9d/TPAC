@@ -39,6 +39,7 @@ export function AppEffects() {
 
   // Tapping a notification opens its screen — also when it started the app.
   useEffect(() => {
+    if (Platform.OS === "web") return; // phones only (the web preview has no notification taps)
     const open = (r: Notifications.NotificationResponse | null) => {
       if (!r || handled.current === r.notification.request.identifier) return;
       handled.current = r.notification.request.identifier;
