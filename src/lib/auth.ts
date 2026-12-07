@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { appRequest } from "@/lib/app-api/context";
 import { isSupabaseConfigured } from "@/lib/env";
 import type { Profile } from "@/lib/types";
 import type { Locale } from "@/lib/i18n/config";
@@ -11,7 +12,9 @@ export const getSession = cache(async (): Promise<{ userId: string; email: strin
   if (!isSupabaseConfigured()) return null;
   const supabase = await createClient();
   // getUser() validates the JWT with Supabase Auth (getSession() would trust the cookie).
-  const { data, error } = await supabase.auth.getUser();
+  const app = appRequest();
+  if (app && !app.token) return null;
+  const { data, error } = app ? await supabase.auth.getUser(app.token!) : await supabase.auth.getUser();
   if (error || !data.user) return null;
   const { data: profile } = await supabase.from("customer_profiles").select("*").eq("id", data.user.id).maybeSingle();
   return { userId: data.user.id, email: data.user.email ?? null, profile: (profile as Profile) ?? null };

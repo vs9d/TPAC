@@ -2567,6 +2567,49 @@ await flow("phone app: delete my account (customer at once, team member by reque
   assert.ok([200, 404].includes(aasa.status()), "served (or 404 until APPLE_TEAM_ID is set), not redirected to a locale");
 });
 
+await flow("app API: sign up → profile → quote → order with the phone app's token (same server logic, no cookies)", async (page) => {
+  await db.query("delete from rate_limits");
+  const rpc = async (fn, args = [], token) => {
+    const r = await page.request.post(`${BASE}/api/app/rpc`, { data: { fn, args }, headers: token ? { authorization: `Bearer ${token}` } : {} });
+    return { status: r.status(), ...(await r.json()) };
+  };
+  const email = `appapi${Date.now()}@thetpac.com`;
+  const up = await rpc("app.auth.signUp", [{ full_name: "زبون التطبيق", email, phone: "07712223344", password: "app-pass-2026", confirm: "app-pass-2026", locale: "ar" }]);
+  assert.equal(up.ok && up.data.ok, true, JSON.stringify(up));
+  let token = up.data.session?.access_token;
+  if (!token) {
+    await db.query("update auth.users set email_confirmed_at = now() where email = $1", [email]);
+    const si = await rpc("app.auth.signIn", [{ email, password: "app-pass-2026" }]);
+    token = si.data.session.access_token;
+  }
+  assert.ok(token, "the app gets a session");
+  const bad = await rpc("app.auth.signIn", [{ email, password: "wrong-password" }]);
+  assert.equal(bad.data.ok, false);
+
+  // a website action written for HTML forms, called with FormData from the app
+  const prof = await rpc("account.updateProfile", [null, { $form: { full_name: "زبون التطبيق ٢", phone: "07712223355", preferred_locale: "ar" } }], token);
+  assert.equal(prof.data?.ok, true, JSON.stringify(prof));
+  const row = await one("select cp.full_name, cp.phone from customer_profiles cp join auth.users u on u.id = cp.id where u.email = $1", [email]);
+  assert.deepEqual(row, { full_name: "زبون التطبيق ٢", phone: "9647712223355" });
+  // without the token it's nobody (cookies are never used by the app API)
+  assert.equal((await rpc("account.updateProfile", [null, { $form: { full_name: "x", phone: "07712223355" } }])).data?.ok, false);
+  assert.equal((await rpc("admin.orders.updateOrderStatus", ["00000000-0000-0000-0000-000000000000", "shipped"], token)).status, 403, "a customer can't use admin functions");
+
+  const v = await one("select v.id from product_variants v join inventory i on i.variant_id = v.id join products p on p.id = v.product_id where p.is_published and i.quantity > 5 and v.is_active order by p.created_at limit 1");
+  const items = [{ variant_id: v.id, quantity: 1 }];
+  const quote = await rpc("cart.quoteCart", [{ items, governorate: "baghdad", delivery_method: "standard" }], token);
+  assert.equal(quote.data.ok, true, JSON.stringify(quote));
+  assert.ok(quote.data.data.total > 0);
+  const order = await rpc("checkout.placeOrder", [{ items, customer_name: "زبون التطبيق ٢", phone: "07712223355", governorate: "baghdad", city: "الكرادة", address_line: "شارع ٦٢", delivery_method: "standard", payment_method: "cod", locale: "ar", save_address: true }], token);
+  assert.equal(order.data.ok, true, JSON.stringify(order));
+  const o = await one("select o.total, o.user_id = u.id mine from orders o join auth.users u on u.email = $1 where o.order_number = $2", [email, order.data.order_number]);
+  assert.equal(o.mine, true, "the order belongs to the app user");
+  assert.equal(o.total, quote.data.data.total, "same price as the quote, computed on the server");
+  assert.equal((await one("select count(*)::int n from addresses a join auth.users u on u.id = a.user_id where u.email = $1", [email])).n, 1, "address saved for the account");
+  const home = await rpc("app.home");
+  assert.ok(Array.isArray(home.data.order) && home.data.order.length > 3, "home sections in the admin's order");
+});
+
 await flow("menus: the admin hides TPAC Club from the menus, then brings it back", async (page) => {
   await becomeAdmin(page, "menus");
   const toggle = async (show) => {
