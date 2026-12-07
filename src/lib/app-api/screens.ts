@@ -258,3 +258,24 @@ export async function designerCommunity(id: unknown) {
   const { getCommunityDesignForStudio } = await import("@/lib/data/community");
   return getCommunityDesignForStudio(id);
 }
+
+/**
+ * The organiser's page of a group order (the website's /group/manage/<token>), through their own secret token:
+ * the group, who joined, the request number, and short-lived links to each member's design and previews.
+ */
+export async function groupManage(token: unknown) {
+  if (typeof token !== "string") return null;
+  const { getGroupByToken } = await import("@/lib/data/group");
+  const found = await getGroupByToken(token);
+  if (!found) return null;
+  const { members } = found;
+  const artIds = members.map((m) => m.artwork_id).filter((x): x is string => !!x);
+  const { data: arts } = artIds.length ? await createAdminClient().from("uploaded_artwork").select("id, storage_path").in("id", artIds) : { data: [] };
+  const paths = new Map(((arts ?? []) as { id: string; storage_path: string }[]).map((a) => [a.id, a.storage_path]));
+  const previewPaths = members.flatMap((m) => [m.preview_front_path, m.preview_back_path].filter((x): x is string => !!x));
+  const signed = await signedUrls([...paths.values(), ...previewPaths]);
+  const previews = Object.fromEntries(members.filter((m) => m.preview_front_path && signed[m.preview_front_path]).map((m) => [m.id, { front: signed[m.preview_front_path!]!, back: m.preview_back_path ? signed[m.preview_back_path] ?? null : null }]));
+  const memberArt = Object.fromEntries([...paths.entries()].map(([id, p]) => [id, signed[p]]).filter(([, u]) => u)) as Record<string, string>;
+  // the phone needs no one's phone number but the organiser's own (it is theirs)
+  return { ...found, members: members.map(({ preview_front_path: _f, preview_back_path: _b, ...m }) => m), previews, memberArt };
+}

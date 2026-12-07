@@ -35,7 +35,7 @@ import { POST as signUpload } from "@/app/api/uploads/sign/route";
 import { POST as completeUpload } from "@/app/api/uploads/complete/route";
 import { appResetPassword, appSignIn, appSignUp } from "./auth";
 import { creatorPage, creatorsHub, studioCollabs, studioDesign, studioDesigns, studioLinks, studioNotifications, studioOrders, studioOverview, studioProfile, studioSaveDesign, studioTypes, studioWallet } from "./creators";
-import { appConfig, catalogMeta, clubInfo, clubScreen, contactInfo, designerCommunity, designerData, infoPage, home, me, orderDetail, orderPlaced, payOrder, productScreen } from "./screens";
+import { appConfig, catalogMeta, clubInfo, clubScreen, contactInfo, designerCommunity, designerData, groupManage, infoPage, home, me, orderDetail, orderPlaced, payOrder, productScreen } from "./screens";
 
 /**
  * Everything the phone app may call, by name.
@@ -79,6 +79,7 @@ export const APP_API: Record<string, Fn> = {
   "app.clubInfo": clubInfo,
   "app.designer": designerData,
   "app.designer.community": designerCommunity,
+  "app.group.manage": groupManage,
   "app.contact": contactInfo,
   "app.page": infoPage,
   // customer files (designs, review photos, quote attachments): the website's own signed-upload steps

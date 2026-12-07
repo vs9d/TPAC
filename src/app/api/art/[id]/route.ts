@@ -36,6 +36,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       "content-type": art.mime_type as string,
       "cache-control": "private, max-age=3600",
       "x-content-type-options": "nosniff",
+      // already public to whoever holds the link: lets the phone app draw it into its previews too
+      "access-control-allow-origin": "*",
       // an uploaded SVG is only ever an image here
       "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
     },

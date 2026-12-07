@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { create, type StateCreator, type StoreApi, type UseBoundStore } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { OptionChoice } from "@site/design-pricing";
@@ -62,9 +62,7 @@ const initial = {
   selected: null, choice: { addons: [] } as Choice, name: "", notes: "", boxText: "", past: [] as Obj[][], future: [] as Obj[][], pending: null as Obj[] | null, share: null as ShareState | null,
 };
 
-export const useStudio = create<Studio>()(
-  persist(
-    (set, get) => {
+const body: StateCreator<Studio> = (set, get) => {
       const cur = () => get().pieces[get().piece];
       const writeObjs = (objs: Obj[], record: boolean) =>
         set((s) => {
@@ -138,7 +136,14 @@ export const useStudio = create<Studio>()(
         setShare: (share) => set({ share }),
         setPieceData: (i, p) => set((s) => { const pieces = [...s.pieces] as [PieceState, PieceState]; pieces[i] = p; return { pieces, ...(i === s.piece ? { past: [], future: [], selected: null } : {}) }; }),
       };
-    },
+};
+
+export type StudioStore = UseBoundStore<StoreApi<Studio>>;
+
+/** The customer's own studio: the draft is kept on the phone. */
+export const useStudio: StudioStore = create<Studio>()(
+  persist(
+    body,
     {
       name: "tpac-studio",
       version: 1,
@@ -149,5 +154,5 @@ export const useStudio = create<Studio>()(
   ),
 );
 
-/** The piece on the canvas. */
-export const usePiece = () => useStudio((s) => s.pieces[s.piece]);
+/** A studio of its own that isn't kept (a group member's piece), so the customer's draft stays as it was. */
+export const createTempStudio = (): StudioStore => create<Studio>()(body);
