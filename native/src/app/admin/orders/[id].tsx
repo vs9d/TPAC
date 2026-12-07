@@ -28,6 +28,7 @@ import { toast } from "@/components/ui/toast";
 import { ErrorState } from "@/components/state";
 import { StatusBadge } from "@/components/order/badge";
 import { StatusTimeline } from "@/components/order/timeline";
+import { BarqCard, useBarqExcel } from "@/components/admin/barq";
 
 const open = (url: string) => void WebBrowser.openBrowserAsync(url).catch(() => undefined);
 
@@ -38,6 +39,7 @@ export default function AdminOrder() {
   const { c } = useTheme();
   const { t, isAr, locale } = useI18n();
   const tr = (a: string, e: string) => (isAr ? a : e);
+  const barq = useBarqExcel();
   const { ready, isStaff } = useStaff();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["admin-order", id], enabled: ready && isStaff && !!id, refetchOnMount: "always", queryFn: () => rpc<AdminOrderDetail | null>("app.admin.order", id) });
@@ -114,7 +116,7 @@ export default function AdminOrder() {
             <Button size="sm" kind="soft" icon={Phone} title={tr("اتصال", "Call")} onPress={() => void Linking.openURL(`tel:+${phone}`)} />
             <Button size="sm" kind="soft" icon={MessageCircle} title="WhatsApp" onPress={() => void Linking.openURL(wa)} />
             <Button size="sm" kind="outline" icon={Printer} title={tr("الفاتورة", "Invoice")} onPress={() => openSiteAdmin(`orders/${o.id}/invoice`, locale)} />
-            {d.designs.length ? <Button size="sm" kind="outline" icon={Printer} title={tr("ورقة التصنيع", "Production sheet")} onPress={() => openSiteAdmin(`orders/${o.id}/production`, locale)} /> : null}
+            <Button testID="admin-job-sheet" size="sm" kind="outline" icon={Printer} title={tr("ورقة الشغل", "Job sheet")} onPress={() => openSiteAdmin(`orders/${o.id}/production`, locale)} />
           </View>
         </Card>
 
@@ -136,6 +138,12 @@ export default function AdminOrder() {
           <Line k={tr("العنوان", "Address")} v={`${governorateName(o.governorate, locale)} · ${o.city} · ${o.address_line}`} />
           {o.delivery_notes ? <Line k={tr("ملاحظات التوصيل", "Delivery notes")} v={o.delivery_notes} /> : null}
           <Line k={tr("التوصيل", "Delivery")} v={o.delivery_method === "express" ? tr("سريع", "Express") : o.delivery_method === "pickup" ? tr("استلام", "Pickup") : tr("عادي", "Standard")} />
+        </Card>
+
+        {/* Al-Barq receipt */}
+        <Card title={tr("وصل البرق", "Al-Barq receipt")}>
+          <BarqCard order={o} items={d.items} />
+          <Button kind="ghost" size="sm" icon={barq.icon} title={tr("ملف Excel لهالطلب", "Excel for this order")} loading={barq.busy} onPress={() => void barq.share({ ids: [o.id] })} />
         </Card>
 
         {/* payment */}

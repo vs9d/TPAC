@@ -39,6 +39,7 @@ import { creatorPage, creatorsHub, studioCollabs, studioDesign, studioDesigns, s
 import { appConfig, catalogMeta, clubInfo, clubScreen, contactInfo, designerCommunity, designerData, groupManage, infoPage, home, me, orderDetail, orderPlaced, payOrder, productScreen } from "./screens";
 import { adminHome, adminOrder, adminOrders } from "./admin-screens";
 import { adminSection } from "./admin-sections";
+import { adminBarqExport } from "./admin-barq";
 
 /**
  * Everything the phone app may call, by name.
@@ -87,6 +88,7 @@ export const APP_API: Record<string, Fn> = {
   "app.admin.orders": adminOrders,
   "app.admin.order": adminOrder,
   "app.admin.section": adminSection,
+  "app.admin.barqExport": adminBarqExport,
   "app.contact": contactInfo,
   "app.page": infoPage,
   // customer files (designs, review photos, quote attachments): the website's own signed-upload steps

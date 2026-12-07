@@ -29,6 +29,8 @@ import { ProductionSteps } from "@/components/admin/order-production";
 import { Amiri } from "next/font/google";
 import { WhatsAppCompose } from "@/components/admin/whatsapp-compose";
 import { publicEnv } from "@/lib/env";
+import { BarqCard } from "@/components/admin/barq-card";
+import { barqRow } from "@/lib/barq";
 
 // the gift box lid lettering, the same font the customer saw
 const amiri = Amiri({ subsets: ["arabic", "latin"], weight: ["700"], display: "swap", preload: false });
@@ -117,7 +119,7 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
           <a href={wa} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm"><MessageCircle className="size-4" /> WhatsApp</a>
           <a href="#wa-ready" className="btn btn-outline btn-sm"><MessageCircle className="size-4" /> {t("رسالة جاهزة", "Ready message")}</a>
           <Link href={`/${locale}/admin/orders/${id}/invoice`} target="_blank" className="btn btn-outline btn-sm"><Printer className="size-4" /> {t("الفاتورة", "Invoice")}</Link>
-          {designs.length > 0 && <Link href={`/${locale}/admin/orders/${id}/production`} target="_blank" className="btn btn-brand btn-sm"><Printer className="size-4" /> {t("ورقة التصنيع", "Production sheet")}</Link>}
+          <Link href={`/${locale}/admin/orders/${id}/production`} target="_blank" className="btn btn-brand btn-sm" data-job-sheet><Printer className="size-4" /> {t("ورقة الشغل", "Job sheet")}</Link>
         </>}
       />
       {order.delivery_method === "express" && (
@@ -322,6 +324,10 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ l
               <p className="mt-3 text-xs text-mute">{t("الاسترجاع يتم من لوحة تاجر Wayl، وبعدها غيّر حالة الدفع إلى refunded.", "Refunds are made from the Wayl merchant dashboard; then set the payment status to refunded.")}</p>
             </Card>
           )}
+
+          <Card title={t("وصل البرق", "Al-Barq receipt")} actions={<a href={`/api/admin/barq?ids=${order.id}`} className="text-xs font-semibold underline">Excel</a>}>
+            <BarqCard row={barqRow(order, (items ?? []) as OrderItem[])} locale={locale} />
+          </Card>
 
           <Card title={t("العميل والتوصيل", "Customer & delivery")}>
             <div className="mb-4 space-y-1 text-sm">

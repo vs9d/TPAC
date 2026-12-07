@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Download, Paintbrush, Zap, Palette } from "lucide-react";
+import { Download, Paintbrush, Zap, Palette, Printer, Truck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { OPEN_STATUSES, ageText } from "@/lib/urgent";
 import { cn } from "@/lib/format";
@@ -54,7 +54,11 @@ export default async function AdminOrders({ params, searchParams }: { params: Pr
   const exportQs = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && k !== "page") as [string, string][]).toString();
   return (
     <div>
-      <PageHeader title={t("الطلبات", "Orders")} subtitle={`${count ?? 0} ${t("طلب", "orders")}`} actions={<a href={`/api/admin/orders?${exportQs}`} className="btn btn-outline btn-sm"><Download className="size-4" /> CSV</a>} />
+      <PageHeader title={t("الطلبات", "Orders")} subtitle={`${count ?? 0} ${t("طلب", "orders")}`} actions={<>
+        <Link href={`/${locale}/admin/orders/sheets?status=${sp.status && sp.status !== "all" ? sp.status : "confirmed"}`} target="_blank" className="btn btn-outline btn-sm" data-sheets><Printer className="size-4" /> {t("أوراق الشغل", "Job sheets")}</Link>
+        <a href={`/api/admin/barq?status=${sp.status || "ready_to_ship"}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}${sp.source ? `&source=${sp.source}` : ""}`} className="btn btn-outline btn-sm" data-barq-export><Truck className="size-4" /> {sp.status ? t("Excel البرق", "Al-Barq Excel") : t("Excel البرق (الجاهزة)", "Al-Barq Excel (ready)")}</a>
+        <a href={`/api/admin/orders?${exportQs}`} className="btn btn-outline btn-sm"><Download className="size-4" /> CSV</a>
+      </>} />
       <nav aria-label={t("نوع الطلبات", "Order view")} className="mb-4 flex w-full gap-1 rounded-full border border-line/70 bg-paper p-1 sm:w-fit">
         <Link href={`/${locale}/admin/orders`} aria-current={!urgent ? "page" : undefined} className={cn(tab(!urgent), "flex-1 justify-center sm:flex-none")}>{t("كل الطلبات", "All orders")}</Link>
         <Link href={`/${locale}/admin/orders?urgent=1`} aria-current={urgent ? "page" : undefined} className={cn(tab(urgent), "flex-1 justify-center sm:flex-none", urgent && "bg-danger")}>

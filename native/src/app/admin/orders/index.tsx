@@ -3,11 +3,11 @@ import { ActivityIndicator, FlatList, RefreshControl, ScrollView, View } from "r
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Brush, Search, Zap } from "lucide-react-native";
+import { Brush, Printer, Search, Zap } from "lucide-react-native";
 import { ORDER_STATUSES } from "@site/order-status";
 import { governorateName } from "@site/iraq";
 import { rpc } from "@/lib/api";
-import { useStaff, type AdminOrderRow } from "@/lib/admin";
+import { useStaff, openSiteAdmin, type AdminOrderRow } from "@/lib/admin";
 import { useI18n } from "@/lib/i18n";
 import { radius, useTheme } from "@/lib/theme";
 import { formatDate, formatIQD } from "@/lib/format";
@@ -20,6 +20,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Empty } from "@/components/ui/empty";
 import { ErrorState } from "@/components/state";
 import { StatusBadge } from "@/components/order/badge";
+import { Button } from "@/components/ui/button";
+import { useBarqExcel } from "@/components/admin/barq";
 
 type Page = { items: AdminOrderRow[]; total: number; page: number };
 
@@ -29,6 +31,7 @@ export default function AdminOrders() {
   const { c } = useTheme();
   const { t, isAr, locale } = useI18n();
   const tr = (a: string, e: string) => (isAr ? a : e);
+  const barq = useBarqExcel();
   const params = useLocalSearchParams<{ status?: string; urgent?: string; source?: string }>();
   const { ready, isStaff } = useStaff();
   const [text, setText] = useState("");
@@ -66,6 +69,17 @@ export default function AdminOrders() {
           <Chip label={tr("كل الحالات", "All statuses")} active={!status} onPress={() => setStatus("")} />
           {ORDER_STATUSES.map((s) => <Chip key={s} testID={`admin-status-${s}`} label={t.status[s] ?? s} active={status === s} onPress={() => setStatus(s)} />)}
         </ScrollView>
+        <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Button testID="admin-barq-excel" size="sm" kind="soft" icon={barq.icon} loading={barq.busy} full
+              title={status ? tr("Excel البرق", "Al-Barq Excel") : tr("Excel البرق (الجاهزة)", "Al-Barq Excel (ready)")}
+              onPress={() => void barq.share({ status: status || "ready_to_ship" })} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button testID="admin-job-sheets" size="sm" kind="outline" icon={Printer} full title={tr("أوراق الشغل", "Job sheets")}
+              onPress={() => openSiteAdmin(`orders/sheets?status=${status || "confirmed"}`, locale)} />
+          </View>
+        </View>
       </View>
       {q.isError ? <ErrorState onRetry={() => void q.refetch()} /> : q.isLoading || !ready ? (
         <View style={{ padding: 16, gap: 10 }}>{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} h={76} r={radius.lg} />)}</View>
