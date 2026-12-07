@@ -102,6 +102,11 @@ export const useSession = create<SessionState>()((set, get) => ({
     }
   },
   signOut: async () => {
+    // this phone stops getting the account's notifications (while the session can still say whose token it is)
+    const push = await import("./push");
+    const token = await push.savedPushToken();
+    if (token) await rpc("push.deleteAppPushToken", token).catch(() => undefined);
+    await push.forgetPushToken();
     const sb = await getSupabase();
     await sb?.auth.signOut({ scope: "local" }).catch(() => undefined);
     await kv.remove(ME);

@@ -33,7 +33,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: "com.thetpac.app",
-    versionCode: Number(BUILD),
+    versionCode: 1000 + Number(BUILD), // above the old web-shell builds
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-foreground.png",
       backgroundImage: "./assets/adaptive-background.png",
