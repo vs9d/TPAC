@@ -31,6 +31,7 @@ import { getPortfolio, getProject } from "@/lib/data/portfolio";
 import { listCommunityDesigns } from "@/lib/data/community";
 import { getGroupByCode } from "@/lib/data/group";
 import { appResetPassword, appSignIn, appSignUp } from "./auth";
+import { creatorPage, creatorsHub, studioCollabs, studioDesign, studioDesigns, studioLinks, studioNotifications, studioOrders, studioOverview, studioProfile, studioSaveDesign, studioTypes, studioWallet } from "./creators";
 import { appConfig, catalogMeta, clubScreen, home, me, orderDetail, orderPlaced, payOrder, productScreen } from "./screens";
 
 /**
@@ -72,6 +73,19 @@ export const APP_API: Record<string, Fn> = {
   "app.payOrder": payOrder,
   "app.order": orderDetail,
   "app.club": clubScreen,
+  "app.creators.hub": creatorsHub,
+  "app.creators.page": creatorPage,
+  "app.studio.overview": studioOverview,
+  "app.studio.designs": studioDesigns,
+  "app.studio.orders": studioOrders,
+  "app.studio.wallet": studioWallet,
+  "app.studio.notifications": studioNotifications,
+  "app.studio.links": studioLinks,
+  "app.studio.collabs": studioCollabs,
+  "app.studio.profile": studioProfile,
+  "app.studio.types": studioTypes,
+  "app.studio.design": studioDesign,
+  "app.studio.save": studioSaveDesign,
   // ---- public reads
   "catalog.search": async (q: unknown) => searchProducts(clampQuery(q)),
   "catalog.product": async (slug: unknown) => (typeof slug === "string" && slug.length < 200 ? getProductBySlug(slug) : null),
