@@ -1,0 +1,27 @@
+import { q, type Db } from "../db/pool.js";
+
+export type Settings = {
+  dispatch: { offer_timeout_sec: number; max_attempts: number; search_radius_km: number; location_fresh_sec: number; search_timeout_min: number; use_road_eta: boolean };
+  commission: { type: "percent" | "fixed"; value: number };
+  loyalty: { enabled: boolean; points_per_1000: number; subscription_bonus: number; referral_referrer: number; referral_referee: number; point_value_iqd: number; max_redeem_percent: number; min_redeem_points: number };
+  wallet: { min_topup: number; max_topup: number; max_balance: number; refund_destination: "wallet" };
+  captain_wallet: { pending_hold_hours: number; min_withdrawal: number; max_cash_debt: number };
+  orders: { customer_cancel_until: string; allow_cash: boolean; allow_wallet: boolean; allow_gateway: boolean };
+  gifts: { expiry_days: number; max_balance_gift: number };
+  subscriptions: { reminder_days: number; reminder_remaining_washes: number };
+  coverage: { require_zone: boolean };
+  captain: { enforce_schedule: boolean; auto_offline_after_min: number; location_history_days: number };
+  support: { phone: string; whatsapp: string; email: string; hours_ar: string; hours_en: string };
+};
+
+let cache: { at: number; value: Settings } | null = null;
+
+export async function getSettings(db?: Db): Promise<Settings> {
+  if (!db && cache && Date.now() - cache.at < 5000) return cache.value;
+  const rows = await q<{ key: string; value: any }>("SELECT key, value FROM settings", [], db);
+  const value = Object.fromEntries(rows.map((r) => [r.key, r.value])) as Settings;
+  if (!db) cache = { at: Date.now(), value };
+  return value;
+}
+
+export function invalidateSettings() { cache = null; }

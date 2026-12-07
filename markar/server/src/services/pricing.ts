@@ -1,0 +1,122 @@
+import { one, q, type Db } from "../db/pool.js";
+import { bad } from "../lib/errors.js";
+import { getSettings } from "../lib/settings.js";
+
+export type PaymentMethod = "cash" | "wallet" | "gateway" | "subscription" | "credit";
+
+export type QuoteInput = {
+  vehicleTypeId: number;
+  serviceId: number;
+  addonIds?: number[];
+  paymentMethod: PaymentMethod;
+  promoCode?: string | null;
+  pointsToUse?: number;
+  subscriptionId?: string | null;
+  creditId?: string | null;
+};
+
+export type Quote = {
+  items: { serviceId: number; kind: string; name_ar: string; name_en: string; price: number }[];
+  subtotal: number;
+  tierDiscount: number;
+  promoDiscount: number;
+  pointsDiscount: number;
+  pointsUsed: number;
+  total: number;
+  grossValue: number;
+  promoId: number | null;
+  tier: { key: string; name_ar: string; discount_percent: number } | null;
+  coveredBy: "subscription" | "credit" | null;
+};
+
+const ROUND = 250; // smallest practical cash denomination in IQD
+const floorTo = (n: number, step = ROUND) => Math.max(0, Math.floor(n / step) * step);
+
+/**
+ * Prices an order. With `lock` the subscription / credit / promo / user rows are locked (call inside the
+ * order-creation transaction) so concurrent orders cannot double-spend an entitlement.
+ */
+export async function quote(db: Db, userId: string, input: QuoteInput, lock = false): Promise<Quote> {
+  const forUpdate = lock ? "FOR UPDATE" : "";
+  const addonIds = [...new Set(input.addonIds ?? [])];
+  const vt = await one("SELECT id FROM vehicle_types WHERE id=$1 AND is_active", [input.vehicleTypeId], db);
+  if (!vt) throw bad("vehicle_type_unavailable", "نوع السيارة غير متاح");
+
+  const rows = await q<{ id: number; kind: string; name_ar: string; name_en: string; is_active: boolean; price: number | null }>(
+    `SELECT s.id, s.kind, s.name_ar, s.name_en, s.is_active, p.price FROM services s
+       LEFT JOIN service_prices p ON p.service_id = s.id AND p.vehicle_type_id = $2
+      WHERE s.id = ANY($1::int[])`, [[input.serviceId, ...addonIds], input.vehicleTypeId], db);
+  const main = rows.find((r) => r.id === input.serviceId);
+  if (!main || main.kind !== "main" || !main.is_active || main.price == null) throw bad("service_unavailable", "الخدمة غير متاحة لهذا النوع من السيارات");
+  const addons = addonIds.map((id) => rows.find((r) => r.id === id));
+  if (addons.some((a) => !a || a.kind !== "addon" || !a.is_active || a.price == null)) throw bad("addon_unavailable", "إحدى الخدمات الإضافية غير متاحة");
+
+  const items = [main, ...(addons as typeof rows)].map((r) => ({ serviceId: r.id, kind: r.kind, name_ar: r.name_ar, name_en: r.name_en, price: r.price! }));
+  const subtotal = items.reduce((s, i) => s + i.price, 0);
+  const base: Quote = { items, subtotal, tierDiscount: 0, promoDiscount: 0, pointsDiscount: 0, pointsUsed: 0, total: subtotal,
+    grossValue: subtotal, promoId: null, tier: null, coveredBy: null };
+
+  if (input.paymentMethod === "subscription") {
+    if (!input.subscriptionId) throw bad("subscription_required", "اختر الاشتراك");
+    const sub = await one(
+      `SELECT * FROM customer_subscriptions WHERE id=$1 AND user_id=$2 ${forUpdate}`, [input.subscriptionId, userId], db);
+    if (!sub || sub.status !== "active" || new Date(sub.expires_at) <= new Date()) throw bad("subscription_inactive", "الاشتراك غير فعّال أو منتهي");
+    if (sub.washes_used >= sub.washes_total) throw bad("subscription_exhausted", "لا توجد غسلات متبقية في الاشتراك");
+    const plan = sub.plan_snapshot;
+    if (plan.vehicle_type_ids?.length && !plan.vehicle_type_ids.includes(input.vehicleTypeId)) throw bad("subscription_vehicle", "نوع السيارة غير مشمول بالاشتراك");
+    const covered: number[] = plan.service_ids ?? [];
+    if (!items.every((i) => covered.includes(i.serviceId))) throw bad("subscription_service", "الخدمة أو الإضافات المختارة غير مشمولة بالاشتراك");
+    return { ...base, total: 0, grossValue: sub.unit_value, coveredBy: "subscription" };
+  }
+
+  if (input.paymentMethod === "credit") {
+    if (!input.creditId) throw bad("credit_required", "اختر الغسلة المجانية");
+    const c = await one(`SELECT * FROM wash_credits WHERE id=$1 AND user_id=$2 ${forUpdate}`, [input.creditId, userId], db);
+    if (!c || c.status !== "available" || (c.expires_at && new Date(c.expires_at) <= new Date())) throw bad("credit_unavailable", "الغسلة غير متاحة");
+    if (c.service_id !== input.serviceId || addonIds.length) throw bad("credit_service", "هذه الغسلة تشمل الخدمة الأساسية المحددة فقط بدون إضافات");
+    if (c.vehicle_type_id && c.vehicle_type_id !== input.vehicleTypeId) throw bad("credit_vehicle", "نوع السيارة غير مشمول بهذه الغسلة");
+    return { ...base, total: 0, grossValue: c.unit_value, coveredBy: "credit" };
+  }
+
+  const settings = await getSettings(db);
+  const user = await one(`SELECT u.points_balance, t.key, t.name_ar, t.discount_percent FROM users u
+                            LEFT JOIN loyalty_tiers t ON t.id = u.tier_id WHERE u.id=$1 ${lock ? "FOR UPDATE OF u" : ""}`, [userId], db);
+  let remaining = subtotal;
+  if (user?.key) {
+    base.tier = { key: user.key, name_ar: user.name_ar, discount_percent: Number(user.discount_percent) };
+    base.tierDiscount = floorTo((subtotal * Number(user.discount_percent)) / 100);
+    remaining -= base.tierDiscount;
+  }
+
+  if (input.promoCode) {
+    const code = input.promoCode.trim().toUpperCase();
+    const p = await one(`SELECT * FROM promo_codes WHERE upper(code)=$1 ${forUpdate}`, [code], db);
+    const now = new Date();
+    if (!p || !p.is_active || (p.starts_at && new Date(p.starts_at) > now) || (p.ends_at && new Date(p.ends_at) <= now)) throw bad("promo_invalid", "كود الخصم غير صالح");
+    if (p.max_uses != null && p.used_count >= p.max_uses) throw bad("promo_exhausted", "انتهى عدد استخدامات كود الخصم");
+    if (subtotal < p.min_order) throw bad("promo_min_order", `الحد الأدنى للطلب لهذا الكود ${p.min_order.toLocaleString("en")} د.ع`);
+    const used = await one<{ n: number }>("SELECT count(*)::int n FROM promo_redemptions WHERE promo_id=$1 AND user_id=$2 AND reversed_at IS NULL", [p.id, userId], db);
+    if ((used?.n ?? 0) >= p.per_user_limit) throw bad("promo_used", "استخدمت هذا الكود مسبقاً");
+    let d = p.kind === "percent" ? (remaining * Number(p.value)) / 100 : Number(p.value);
+    if (p.max_discount) d = Math.min(d, p.max_discount);
+    base.promoDiscount = Math.min(remaining, floorTo(d));
+    base.promoId = p.id;
+    remaining -= base.promoDiscount;
+  }
+
+  const want = Math.max(0, Math.floor(input.pointsToUse ?? 0));
+  if (want > 0) {
+    const L = settings.loyalty;
+    if (!L.enabled) throw bad("loyalty_disabled", "نقاط الولاء غير مفعّلة حالياً");
+    if (want < L.min_redeem_points) throw bad("points_min", `الحد الأدنى للاستبدال ${L.min_redeem_points} نقطة`);
+    if (want > (user?.points_balance ?? 0)) throw bad("points_insufficient", "رصيد النقاط غير كافٍ");
+    const cap = floorTo((remaining * L.max_redeem_percent) / 100);
+    const discount = Math.min(cap, floorTo(want * L.point_value_iqd));
+    base.pointsDiscount = discount;
+    base.pointsUsed = discount > 0 ? Math.ceil(discount / L.point_value_iqd) : 0;
+    remaining -= discount;
+  }
+
+  base.total = remaining;
+  return base;
+}

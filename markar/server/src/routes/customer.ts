@@ -1,0 +1,270 @@
+import { Router } from "express";
+import { one, pool, q } from "../db/pool.js";
+import { requireAuth } from "../lib/auth.js";
+import { bad, notFound } from "../lib/errors.js";
+import { getSettings } from "../lib/settings.js";
+import { parse, z, zId, zLat, zLng } from "../lib/validate.js";
+import { activeSubscriptions, buySubscriptionWithWallet, claimGift, giftLabel, priceGift, redeemReward, sendGift, setAutoRenew } from "../services/commerce.js";
+import { statement, walletBalance, walletOf } from "../services/ledger.js";
+import { forAudience, loadOrder, orderEvents } from "../services/orderView.js";
+import { cancelOrder, createOrder, listOrderTrail, rateOrder, reportIssue, retrySearch } from "../services/orders.js";
+import { startPayment, startTopup } from "../services/payments/index.js";
+import { quote } from "../services/pricing.js";
+
+export const customerRouter = Router();
+customerRouter.use(requireAuth("customer"));
+const uid = (req: any) => req.auth.id as string;
+
+async function profile(userId: string) {
+  const u = await one(
+    `SELECT u.id, u.phone, u.name, u.email, u.locale, u.referral_code, u.points_balance, u.lifetime_points, u.created_at,
+            t.key AS tier_key, t.name_ar AS tier_name_ar, t.name_en AS tier_name_en, t.color AS tier_color, t.discount_percent AS tier_discount,
+            (SELECT row_to_json(n) FROM (SELECT key, name_ar, name_en, min_points FROM loyalty_tiers WHERE min_points > u.lifetime_points ORDER BY min_points LIMIT 1) n) AS next_tier
+       FROM users u LEFT JOIN loyalty_tiers t ON t.id = u.tier_id WHERE u.id=$1`, [userId]);
+  return { ...u, wallet_balance: await walletBalance(pool, userId) };
+}
+
+customerRouter.get("/me", async (req, res) => res.json(await profile(uid(req))));
+
+customerRouter.patch("/me", async (req, res) => {
+  const b = parse(z.object({ name: z.string().trim().min(2).max(80).optional(), email: z.string().email().or(z.literal("")).optional(),
+    locale: z.enum(["ar", "en"]).optional() }), req.body);
+  await q("UPDATE users SET name=COALESCE($2,name), email=CASE WHEN $3::text IS NULL THEN email ELSE NULLIF($3,'') END, locale=COALESCE($4,locale) WHERE id=$1",
+    [uid(req), b.name ?? null, b.email ?? null, b.locale ?? null]);
+  res.json(await profile(uid(req)));
+});
+
+customerRouter.get("/home", async (req, res) => {
+  const id = uid(req);
+  const [me, active, recent, subs, credits, gifts, unread] = await Promise.all([
+    profile(id),
+    q(`SELECT o.id FROM orders o WHERE o.user_id=$1 AND o.status NOT IN ('closed','cancelled') ORDER BY created_at DESC`, [id]),
+    q(`SELECT o.id, o.order_no, o.status, o.total, o.created_at, o.vehicle_id, o.service_id, o.addon_ids, o.vehicle_snapshot, o.rating, o.rated_at,
+              o.lat, o.lng, o.address_text, s.name_ar AS service_name_ar, s.name_en AS service_name_en
+         FROM orders o JOIN services s ON s.id=o.service_id WHERE o.user_id=$1 ORDER BY o.created_at DESC LIMIT 5`, [id]),
+    activeSubscriptions(pool, id),
+    q("SELECT count(*)::int n FROM wash_credits WHERE user_id=$1 AND status='available' AND (expires_at IS NULL OR expires_at > now())", [id]),
+    q("SELECT count(*)::int n FROM gifts g JOIN users u ON u.phone=g.recipient_phone WHERE u.id=$1 AND g.status='pending'", [id]),
+    q("SELECT count(*)::int n FROM notifications WHERE recipient_type='customer' AND recipient_id=$1 AND read_at IS NULL", [id]),
+  ]);
+  const activeOrders = await Promise.all(active.map(async (a) => forAudience(await loadOrder(pool, a.id), "customer")));
+  res.json({ me, activeOrders, recent, subscriptions: subs, credits: credits[0].n, pendingGifts: gifts[0].n, unread: unread[0].n });
+});
+
+// ---------------------------------------------------------------- vehicles
+const vehicleSchema = z.object({
+  vehicleTypeId: z.coerce.number().int(), make: z.string().trim().min(1).max(40), model: z.string().trim().min(1).max(40),
+  year: z.coerce.number().int().min(1960).max(new Date().getFullYear() + 1).nullable().optional(),
+  color: z.string().trim().max(30).nullable().optional(), plate: z.string().trim().max(20).nullable().optional(),
+  nickname: z.string().trim().max(40).nullable().optional(), isDefault: z.boolean().optional(),
+});
+
+customerRouter.get("/vehicles", async (req, res) => {
+  res.json(await q(`SELECT v.*, t.name_ar AS type_ar, t.name_en AS type_en, t.icon FROM customer_vehicles v JOIN vehicle_types t ON t.id=v.vehicle_type_id
+                     WHERE v.user_id=$1 AND v.deleted_at IS NULL ORDER BY v.is_default DESC, v.created_at`, [uid(req)]));
+});
+
+customerRouter.post("/vehicles", async (req, res) => {
+  const b = parse(vehicleSchema, req.body);
+  if (!(await one("SELECT 1 FROM vehicle_types WHERE id=$1 AND is_active", [b.vehicleTypeId]))) throw bad("vehicle_type", "نوع السيارة غير متاح");
+  const count = await one("SELECT count(*)::int n FROM customer_vehicles WHERE user_id=$1 AND deleted_at IS NULL", [uid(req)]);
+  if (count.n >= 10) throw bad("vehicle_limit", "يمكنك حفظ 10 سيارات كحد أقصى");
+  const isDefault = b.isDefault || count.n === 0;
+  if (isDefault) await q("UPDATE customer_vehicles SET is_default=false WHERE user_id=$1", [uid(req)]);
+  const v = await one(`INSERT INTO customer_vehicles(user_id, vehicle_type_id, make, model, year, color, plate, nickname, is_default)
+                       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+    [uid(req), b.vehicleTypeId, b.make, b.model, b.year ?? null, b.color ?? null, b.plate ?? null, b.nickname ?? null, isDefault]);
+  res.status(201).json(v);
+});
+
+customerRouter.patch("/vehicles/:id", async (req, res) => {
+  const b = parse(vehicleSchema.partial(), req.body);
+  if (b.isDefault) await q("UPDATE customer_vehicles SET is_default=false WHERE user_id=$1", [uid(req)]);
+  const v = await one(
+    `UPDATE customer_vehicles SET vehicle_type_id=COALESCE($3,vehicle_type_id), make=COALESCE($4,make), model=COALESCE($5,model),
+            year=COALESCE($6,year), color=COALESCE($7,color), plate=COALESCE($8,plate), nickname=COALESCE($9,nickname), is_default=COALESCE($10,is_default)
+      WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL RETURNING *`,
+    [String(req.params.id), uid(req), b.vehicleTypeId ?? null, b.make ?? null, b.model ?? null, b.year ?? null, b.color ?? null, b.plate ?? null, b.nickname ?? null, b.isDefault ?? null]);
+  if (!v) throw notFound();
+  res.json(v);
+});
+
+customerRouter.delete("/vehicles/:id", async (req, res) => {
+  await q("UPDATE customer_vehicles SET deleted_at=now(), is_default=false WHERE id=$1 AND user_id=$2", [String(req.params.id), uid(req)]);
+  res.json({ ok: true });
+});
+
+// --------------------------------------------------------------- addresses
+customerRouter.get("/addresses", async (req, res) => {
+  res.json(await q("SELECT * FROM addresses WHERE user_id=$1 AND deleted_at IS NULL ORDER BY label, created_at", [uid(req)]));
+});
+customerRouter.post("/addresses", async (req, res) => {
+  const b = parse(z.object({ label: z.enum(["home", "work", "other"]), title: z.string().trim().min(1).max(60), lat: zLat, lng: zLng,
+    addressText: z.string().max(200).nullable().optional(), notes: z.string().max(300).nullable().optional() }), req.body);
+  if (b.label !== "other") await q("UPDATE addresses SET deleted_at=now() WHERE user_id=$1 AND label=$2 AND deleted_at IS NULL", [uid(req), b.label]);
+  res.status(201).json(await one(`INSERT INTO addresses(user_id, label, title, lat, lng, address_text, notes) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+    [uid(req), b.label, b.title, b.lat, b.lng, b.addressText ?? null, b.notes ?? null]));
+});
+customerRouter.delete("/addresses/:id", async (req, res) => {
+  await q("UPDATE addresses SET deleted_at=now() WHERE id=$1 AND user_id=$2", [String(req.params.id), uid(req)]);
+  res.json({ ok: true });
+});
+
+// ------------------------------------------------------------------ orders
+const orderBase = {
+  serviceId: z.coerce.number().int(), addonIds: z.array(z.coerce.number().int()).max(10).optional(),
+  paymentMethod: z.enum(["cash", "wallet", "gateway", "subscription", "credit"]),
+  promoCode: z.string().trim().max(30).nullable().optional(), pointsToUse: z.coerce.number().int().min(0).optional(),
+  subscriptionId: zId.nullable().optional(), creditId: zId.nullable().optional(),
+};
+
+customerRouter.post("/quote", async (req, res) => {
+  const b = parse(z.object({ vehicleId: zId, ...orderBase }), req.body);
+  const v = await one("SELECT vehicle_type_id FROM customer_vehicles WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL", [b.vehicleId, uid(req)]);
+  if (!v) throw bad("vehicle_not_found", "اختر سيارة");
+  res.json(await quote(pool, uid(req), { ...b, vehicleTypeId: v.vehicle_type_id }));
+});
+
+customerRouter.post("/orders", async (req, res) => {
+  const b = parse(z.object({ vehicleId: zId, lat: zLat, lng: zLng, addressText: z.string().max(200).nullable().optional(),
+    notes: z.string().max(500).nullable().optional(), gateway: z.string().max(30).nullable().optional(), ...orderBase }), req.body);
+  const clientKey = String(req.headers["idempotency-key"] ?? "").slice(0, 80) || null;
+  const r = await createOrder(uid(req), { ...b, clientKey });
+  const order = forAudience(await loadOrder(pool, r.orderId), "customer");
+  let checkoutUrl: string | null = null;
+  if (order.status === "awaiting_payment" && !r.duplicate) {
+    const p = await startPayment(uid(req), "order", order.id, order.total, b.gateway ?? "", `طلب غسيل ${order.order_no}`);
+    checkoutUrl = p.checkoutUrl;
+  }
+  res.status(r.duplicate ? 200 : 201).json({ order, checkoutUrl });
+});
+
+customerRouter.get("/orders", async (req, res) => {
+  const status = String(req.query.status ?? "");
+  res.json(await q(
+    `SELECT o.id, o.order_no, o.status, o.total, o.payment_method, o.created_at, o.closed_at, o.rating, o.vehicle_snapshot, o.vehicle_id,
+            o.service_id, o.addon_ids, o.lat, o.lng, o.address_text, s.name_ar AS service_name_ar, s.name_en AS service_name_en, c.name AS captain_name
+       FROM orders o JOIN services s ON s.id=o.service_id LEFT JOIN captains c ON c.id=o.captain_id
+      WHERE o.user_id=$1 AND ($2 = '' OR ($2='active' AND o.status NOT IN ('closed','cancelled')) OR ($2='past' AND o.status IN ('closed','cancelled')))
+      ORDER BY o.created_at DESC LIMIT 100`, [uid(req), status]));
+});
+
+async function ownOrder(req: any) {
+  const o = await loadOrder(pool, String(req.params.id));
+  if (!o || o.user_id !== uid(req)) throw notFound("الطلب غير موجود");
+  return o;
+}
+
+customerRouter.get("/orders/:id", async (req, res) => {
+  const o = await ownOrder(req);
+  const tracking = ["accepted", "en_route", "arrived", "washing"].includes(o.status);
+  res.json({ order: forAudience(o, "customer"), events: await orderEvents(pool, o.id), trail: tracking ? await listOrderTrail(pool, o.id) : [] });
+});
+customerRouter.post("/orders/:id/cancel", async (req, res) => {
+  const o = await ownOrder(req);
+  await cancelOrder(o.id, { type: "customer", id: uid(req) }, String(req.body?.reason ?? "ألغاه الزبون").slice(0, 300));
+  res.json(forAudience(await loadOrder(pool, o.id), "customer"));
+});
+customerRouter.post("/orders/:id/retry", async (req, res) => {
+  const o = await ownOrder(req);
+  await retrySearch(o.id, { type: "customer", id: uid(req) });
+  res.json(forAudience(await loadOrder(pool, o.id), "customer"));
+});
+customerRouter.post("/orders/:id/rate", async (req, res) => {
+  const b = parse(z.object({ rating: z.coerce.number().int().min(1).max(5), comment: z.string().max(500).nullable().optional() }), req.body);
+  await rateOrder(uid(req), String(req.params.id), b.rating, b.comment);
+  res.json({ ok: true });
+});
+customerRouter.post("/orders/:id/issue", async (req, res) => {
+  const b = parse(z.object({ text: z.string().trim().min(3).max(300) }), req.body);
+  await reportIssue({ type: "customer", id: uid(req) }, String(req.params.id), b.text);
+  res.json({ ok: true });
+});
+customerRouter.post("/orders/:id/pay", async (req, res) => {
+  const o = await ownOrder(req);
+  if (o.status !== "awaiting_payment") throw bad("not_awaiting_payment", "الطلب لا ينتظر الدفع");
+  res.json(await startPayment(uid(req), "order", o.id, o.total, String(req.body?.gateway ?? o.gateway ?? ""), `طلب غسيل ${o.order_no}`));
+});
+
+customerRouter.get("/payments/:id", async (req, res) => {
+  const p = await one("SELECT id, purpose, ref_id, amount, status, gateway, created_at FROM payments WHERE id=$1 AND user_id=$2", [String(req.params.id), uid(req)]);
+  if (!p) throw notFound();
+  res.json(p);
+});
+
+// ------------------------------------------------------------------ wallet
+customerRouter.get("/wallet", async (req, res) => {
+  const acc = await walletOf(pool, uid(req));
+  res.json({ balance: await walletBalance(pool, uid(req)), entries: await statement(pool, acc, 100, req.query.before ? Number(req.query.before) : undefined) });
+});
+customerRouter.post("/wallet/topup", async (req, res) => {
+  const b = parse(z.object({ amount: z.coerce.number().int(), gateway: z.string() }), req.body);
+  res.json(await startTopup(uid(req), b.amount, b.gateway));
+});
+
+// ----------------------------------------------------------- subscriptions
+customerRouter.get("/subscriptions", async (req, res) => {
+  const subs = await q(`SELECT s.*, (s.washes_total - s.washes_used) AS remaining FROM customer_subscriptions s WHERE s.user_id=$1 ORDER BY s.created_at DESC`, [uid(req)]);
+  const usages = await q(`SELECT u.subscription_id, u.used_at, u.reversed_at, o.order_no, o.status FROM subscription_usages u
+                            JOIN orders o ON o.id=u.order_id JOIN customer_subscriptions s ON s.id=u.subscription_id
+                           WHERE s.user_id=$1 ORDER BY u.used_at DESC LIMIT 200`, [uid(req)]);
+  res.json({ subscriptions: subs.map((s) => ({ ...s, usages: usages.filter((u) => u.subscription_id === s.id) })) });
+});
+customerRouter.post("/subscriptions/buy", async (req, res) => {
+  const b = parse(z.object({ planId: z.coerce.number().int(), method: z.enum(["wallet", "gateway"]), gateway: z.string().optional(),
+    requestKey: z.string().min(8).max(80) }), req.body);
+  if (b.method === "wallet") return res.status(201).json({ subscription: await buySubscriptionWithWallet(uid(req), b.planId, b.requestKey) });
+  const plan = await one("SELECT * FROM subscription_plans WHERE id=$1 AND is_active AND deleted_at IS NULL", [b.planId]);
+  if (!plan) throw bad("plan_unavailable", "الباقة غير متاحة");
+  res.json(await startPayment(uid(req), "subscription", String(plan.id), plan.price, b.gateway ?? "", `اشتراك ${plan.name_ar}`));
+});
+customerRouter.patch("/subscriptions/:id/auto-renew", async (req, res) => {
+  await setAutoRenew(uid(req), String(req.params.id), !!req.body?.on);
+  res.json({ ok: true });
+});
+customerRouter.get("/credits", async (req, res) => {
+  res.json(await q(`SELECT w.*, s.name_ar AS service_name_ar, s.name_en AS service_name_en, vt.name_ar AS vehicle_type_ar FROM wash_credits w
+                     JOIN services s ON s.id=w.service_id LEFT JOIN vehicle_types vt ON vt.id=w.vehicle_type_id
+                    WHERE w.user_id=$1 AND w.status='available' AND (w.expires_at IS NULL OR w.expires_at > now()) ORDER BY w.expires_at NULLS LAST`, [uid(req)]));
+});
+
+// ------------------------------------------------------------------- gifts
+customerRouter.get("/gifts", async (req, res) => {
+  const me = await one("SELECT phone FROM users WHERE id=$1", [uid(req)]);
+  const [sent, received] = await Promise.all([
+    q("SELECT * FROM gifts WHERE sender_id=$1 ORDER BY created_at DESC LIMIT 100", [uid(req)]),
+    q(`SELECT g.*, u.name AS sender_name FROM gifts g JOIN users u ON u.id=g.sender_id WHERE g.recipient_phone=$1 AND g.status <> 'awaiting_payment'
+        ORDER BY g.created_at DESC LIMIT 100`, [me.phone]),
+  ]);
+  const label = async (g: any) => ({ ...g, label: await giftLabel(g), code: undefined });
+  res.json({ sent: await Promise.all(sent.map(label)), received: await Promise.all(received.map(label)) });
+});
+const giftSchema = z.object({ kind: z.enum(["wash", "subscription", "balance", "package"]), recipientPhone: z.string().min(6).max(20),
+  message: z.string().max(300).nullable().optional(), serviceId: z.coerce.number().int().optional(), vehicleTypeId: z.coerce.number().int().optional(),
+  planId: z.coerce.number().int().optional(), amount: z.coerce.number().int().optional(), quantity: z.coerce.number().int().optional() });
+customerRouter.post("/gifts/price", async (req, res) => {
+  const b = parse(giftSchema.omit({ recipientPhone: true }), req.body);
+  const p = await priceGift(pool, { ...b, recipientPhone: "" });
+  res.json({ amount: p.amount, quantity: p.quantity });
+});
+customerRouter.post("/gifts", async (req, res) => {
+  res.status(201).json(await sendGift(uid(req), parse(giftSchema, req.body)));
+});
+customerRouter.post("/gifts/:id/claim", async (req, res) => {
+  res.json(await claimGift(uid(req), String(req.params.id)));
+});
+
+// ----------------------------------------------------------------- loyalty
+customerRouter.get("/loyalty", async (req, res) => {
+  const s = await getSettings();
+  const [me, history, referrals] = await Promise.all([
+    profile(uid(req)),
+    q("SELECT points, reason, note, balance_after, created_at FROM loyalty_entries WHERE user_id=$1 ORDER BY id DESC LIMIT 100", [uid(req)]),
+    one("SELECT count(*)::int AS invited, count(rewarded_at)::int AS rewarded FROM referrals WHERE referrer_id=$1", [uid(req)]),
+  ]);
+  res.json({ me, history, referrals, rules: { points_per_1000: s.loyalty.points_per_1000, referral_referrer: s.loyalty.referral_referrer,
+    referral_referee: s.loyalty.referral_referee, subscription_bonus: s.loyalty.subscription_bonus, point_value_iqd: s.loyalty.point_value_iqd } });
+});
+customerRouter.post("/loyalty/rewards/:id/redeem", async (req, res) => {
+  res.json(await redeemReward(uid(req), Number(String(req.params.id))));
+});

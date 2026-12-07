@@ -1,0 +1,440 @@
+import type pg from "pg";
+import { one, pool, q, tx, type Db } from "../db/pool.js";
+import { AppError, bad, conflict, forbidden, notFound } from "../lib/errors.js";
+import { getSettings } from "../lib/settings.js";
+import { emit, rooms } from "../realtime/bus.js";
+import { dispatchOrder, restartSearch } from "./dispatch.js";
+import { captainAcc, post, sys, walletOf } from "./ledger.js";
+import { addPoints, pointsForAmount } from "./loyalty.js";
+import { Effects, notify, notifyAdmins } from "./notify.js";
+import { addEvent, broadcastOrder, loadOrder, STATUS_TEXT } from "./orderView.js";
+import { quote, type PaymentMethod } from "./pricing.js";
+import { assertCoverage } from "./zones.js";
+
+export type CreateOrderInput = {
+  vehicleId: string;
+  serviceId: number;
+  addonIds?: number[];
+  lat: number;
+  lng: number;
+  addressText?: string | null;
+  notes?: string | null;
+  paymentMethod: PaymentMethod;
+  gateway?: string | null;
+  promoCode?: string | null;
+  pointsToUse?: number;
+  subscriptionId?: string | null;
+  creditId?: string | null;
+  clientKey?: string | null;
+};
+
+export async function createOrder(userId: string, input: CreateOrderInput) {
+  const s = await getSettings();
+  if (input.paymentMethod === "cash" && !s.orders.allow_cash) throw bad("method_disabled", "الدفع النقدي غير متاح حالياً");
+  if (input.paymentMethod === "wallet" && !s.orders.allow_wallet) throw bad("method_disabled", "الدفع من المحفظة غير متاح حالياً");
+  if (input.paymentMethod === "gateway" && !s.orders.allow_gateway) throw bad("method_disabled", "الدفع الإلكتروني غير متاح حالياً");
+
+  if (input.clientKey) {
+    const dup = await one("SELECT id FROM orders WHERE user_id=$1 AND client_key=$2", [userId, input.clientKey]);
+    if (dup) return { orderId: dup.id as string, duplicate: true };
+  }
+
+  const fx = new Effects();
+  const orderId = await tx(async (c) => {
+    const vehicle = await one(
+      `SELECT v.*, t.name_ar AS type_ar, t.name_en AS type_en FROM customer_vehicles v JOIN vehicle_types t ON t.id=v.vehicle_type_id
+        WHERE v.id=$1 AND v.user_id=$2 AND v.deleted_at IS NULL`, [input.vehicleId, userId], c);
+    if (!vehicle) throw bad("vehicle_not_found", "اختر سيارة من سياراتك المحفوظة");
+    const zone = await assertCoverage(c, input.lat, input.lng);
+    const qt = await quote(c, userId, {
+      vehicleTypeId: vehicle.vehicle_type_id, serviceId: input.serviceId, addonIds: input.addonIds,
+      paymentMethod: input.paymentMethod, promoCode: input.promoCode, pointsToUse: input.pointsToUse,
+      subscriptionId: input.subscriptionId, creditId: input.creditId,
+    }, true);
+    if (input.paymentMethod === "gateway" && qt.total <= 0) throw bad("nothing_to_pay", "المبلغ صفر، اختر طريقة دفع أخرى");
+
+    const status = input.paymentMethod === "gateway" ? "awaiting_payment" : "received";
+    let o: any;
+    try {
+      o = await one(
+        `INSERT INTO orders(user_id, vehicle_id, vehicle_type_id, vehicle_snapshot, service_id, addon_ids, items, lat, lng, address_text, notes,
+                            zone_id, status, payment_method, payment_status, gateway, subtotal, promo_discount, tier_discount, points_discount, total,
+                            promo_id, points_redeemed, subscription_id, credit_id, gross_value, client_key)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27) RETURNING *`,
+        [userId, vehicle.id, vehicle.vehicle_type_id,
+          JSON.stringify({ make: vehicle.make, model: vehicle.model, year: vehicle.year, color: vehicle.color, plate: vehicle.plate, type_ar: vehicle.type_ar, type_en: vehicle.type_en }),
+          input.serviceId, input.addonIds ?? [], JSON.stringify(qt.items), input.lat, input.lng, input.addressText ?? null, input.notes?.slice(0, 500) ?? null,
+          zone?.id ?? null, status, input.paymentMethod, input.paymentMethod === "gateway" ? "pending" : "unpaid",
+          input.paymentMethod === "gateway" ? (input.gateway ?? null) : null,
+          qt.subtotal, qt.promoDiscount, qt.tierDiscount, qt.pointsDiscount, qt.total, qt.promoId, qt.pointsUsed,
+          input.paymentMethod === "subscription" ? input.subscriptionId : null, input.paymentMethod === "credit" ? input.creditId : null,
+          qt.grossValue, input.clientKey ?? null], c);
+    } catch (e: any) {
+      if (e?.code === "23505" && e?.constraint === "orders_client_key") throw conflict("duplicate_order", "تم إرسال هذا الطلب مسبقاً");
+      throw e;
+    }
+
+    // Take payment / consume entitlements atomically with the order row.
+    if (input.paymentMethod === "wallet" && qt.total > 0) {
+      await post(c, { kind: "order_payment", key: `order:${o.id}:pay`, description: `دفع الطلب ${o.order_no}`, orderId: o.id,
+        actorType: "customer", actorId: userId,
+        entries: [{ account: await walletOf(c, userId), amount: -qt.total }, { account: await sys(c, "escrow"), amount: qt.total }] });
+    }
+    if (input.paymentMethod === "subscription") {
+      const used = await one(
+        `UPDATE customer_subscriptions SET washes_used = washes_used + 1,
+                status = CASE WHEN washes_used + 1 >= washes_total THEN 'exhausted' ELSE status END
+          WHERE id=$1 AND user_id=$2 AND status='active' AND washes_used < washes_total AND expires_at > now() RETURNING id`,
+        [input.subscriptionId, userId], c);
+      if (!used) throw bad("subscription_exhausted", "لا توجد غسلات متبقية في الاشتراك");
+      await q("INSERT INTO subscription_usages(subscription_id, order_id) VALUES ($1,$2)", [input.subscriptionId, o.id], c);
+    }
+    if (input.paymentMethod === "credit") {
+      const used = await one(`UPDATE wash_credits SET status='used', order_id=$2 WHERE id=$1 AND status='available' RETURNING id`, [input.creditId, o.id], c);
+      if (!used) throw bad("credit_unavailable", "الغسلة غير متاحة");
+    }
+    const paidNow = ["wallet", "subscription", "credit"].includes(input.paymentMethod);
+    if (paidNow) await q("UPDATE orders SET payment_status='paid', paid_at=now() WHERE id=$1", [o.id], c);
+    if (qt.promoId) {
+      await q("INSERT INTO promo_redemptions(promo_id, user_id, order_id, amount) VALUES ($1,$2,$3,$4)", [qt.promoId, userId, o.id, qt.promoDiscount], c);
+      await q("UPDATE promo_codes SET used_count = used_count + 1 WHERE id=$1", [qt.promoId], c);
+    }
+    if (qt.pointsUsed > 0) await addPoints(c, userId, -qt.pointsUsed, "redeem_order", o.id, `خصم على الطلب ${o.order_no}`);
+
+    await addEvent(c, o.id, status, "customer", userId);
+    if (status === "received") await startSearch(c, o.id);
+    fx.add(() => afterPlaced(o.id));
+    return o.id as string;
+  });
+  await fx.flush();
+  return { orderId, duplicate: false };
+}
+
+async function startSearch(c: Db, orderId: string) {
+  await q("UPDATE orders SET status='searching', search_started_at=now(), updated_at=now() WHERE id=$1", [orderId], c);
+  await addEvent(c, orderId, "searching", "system", null);
+}
+
+/** Effects once an order is live (paid or pay-on-delivery): alert staff, confirm to the customer, dispatch. */
+export async function afterPlaced(orderId: string) {
+  const o = await loadOrder(pool, orderId);
+  if (!o) return;
+  await broadcastOrder(pool, orderId);
+  if (o.status === "awaiting_payment") return;
+  await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "تم استلام طلبك",
+    body: `طلبك ${o.order_no} قيد المعالجة، نبحث الآن عن أقرب كابتن`, data: { order_id: o.id } });
+  await notifyAdmins("order_new", `طلب جديد ${o.order_no}`, `${o.service_name_ar} • ${o.vehicle_type_ar} • ${o.total.toLocaleString("en")} د.ع • ${o.customer_name ?? ""}`, { order_id: o.id });
+  await dispatchOrder(orderId);
+}
+
+/** Called by the payment module once a gateway confirms payment for an order. */
+export async function markOrderPaid(c: pg.PoolClient, orderId: string, paymentId: string, amount: number) {
+  const o = await one("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [orderId], c);
+  if (!o) throw notFound();
+  if (o.total !== amount) throw new AppError(422, "amount_mismatch", "المبلغ المدفوع لا يطابق قيمة الطلب");
+  await post(c, { kind: "order_payment", key: `order:${o.id}:pay`, description: `دفع إلكتروني للطلب ${o.order_no}`, orderId: o.id,
+    meta: { payment_id: paymentId },
+    entries: [{ account: await sys(c, "gateway_clearing"), amount: -amount }, { account: await sys(c, "escrow"), amount }] });
+  if (o.status === "awaiting_payment") {
+    await q("UPDATE orders SET status='received', payment_status='paid', paid_at=now(), updated_at=now() WHERE id=$1", [orderId], c);
+    await addEvent(c, orderId, "received", "system", null, "تم تأكيد الدفع الإلكتروني");
+    await startSearch(c, orderId);
+    return true;
+  }
+  // Paid after the order was cancelled (late webhook): money goes straight back to the wallet.
+  await q("UPDATE orders SET payment_status='refunded', refunded_amount=$2 WHERE id=$1", [orderId, amount], c);
+  await post(c, { kind: "order_refund", key: `order:${o.id}:late-payment-refund`, description: `استرداد دفعة متأخرة للطلب ${o.order_no}`, orderId: o.id,
+    entries: [{ account: await sys(c, "escrow"), amount: -amount }, { account: await walletOf(c, o.user_id), amount }] });
+  return false;
+}
+
+// ------------------------------------------------------------- captain flow
+const NEXT: Record<string, { from: string[]; at: string; title: string; body: string }> = {
+  en_route: { from: ["accepted"], at: "en_route_at", title: "الكابتن في الطريق إليك", body: "يمكنك متابعة موقعه مباشرة على الخريطة" },
+  arrived: { from: ["en_route", "accepted"], at: "arrived_at", title: "وصل الكابتن إلى موقعك", body: "الكابتن بانتظارك عند السيارة" },
+  washing: { from: ["arrived"], at: "started_at", title: "بدأت عملية الغسيل", body: "سنخبرك فور الانتهاء" },
+};
+
+export async function advanceOrder(captainId: string, orderId: string, to: "en_route" | "arrived" | "washing") {
+  const step = NEXT[to];
+  const fx = new Effects();
+  await tx(async (c) => {
+    const o = await one("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [orderId], c);
+    if (!o) throw notFound("الطلب غير موجود");
+    if (o.captain_id !== captainId) throw forbidden("هذا الطلب ليس مسنداً إليك");
+    if (!step.from.includes(o.status)) throw conflict("invalid_transition", `لا يمكن الانتقال من «${STATUS_TEXT[o.status].ar}» إلى «${STATUS_TEXT[to].ar}»`);
+    const cap = await one("SELECT lat, lng FROM captains WHERE id=$1", [captainId], c);
+    await q(`UPDATE orders SET status=$2, ${step.at}=now(), updated_at=now() ${to === "arrived" ? ", en_route_at = COALESCE(en_route_at, now())" : ""} WHERE id=$1`, [orderId, to], c);
+    await addEvent(c, orderId, to, "captain", captainId, null, null, cap ?? undefined);
+    fx.add(async () => {
+      await broadcastOrder(pool, orderId);
+      await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: step.title, body: step.body, data: { order_id: orderId, status: to } });
+      if (to === "arrived") await notifyAdmins("order_arrived", `وصل الكابتن — ${o.order_no}`, "", { order_id: orderId });
+    });
+  });
+  await fx.flush();
+}
+
+function commissionFor(gross: number, captain: any, s: Awaited<ReturnType<typeof getSettings>>) {
+  const type = captain.commission_type ?? s.commission.type;
+  const value = Number(captain.commission_type ? captain.commission_value : s.commission.value);
+  const c = type === "percent" ? Math.round((gross * value) / 100) : Math.round(value);
+  return Math.max(0, Math.min(gross, c));
+}
+
+/**
+ * Captain finishes the job. In one transaction: status → completed, settlement entries (captain earning,
+ * company commission, discount funding), status → closed, loyalty points and referral reward.
+ */
+export async function completeOrder(captainId: string, orderId: string) {
+  const s = await getSettings();
+  const fx = new Effects();
+  await tx(async (c) => {
+    const o = await one("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [orderId], c);
+    if (!o) throw notFound("الطلب غير موجود");
+    if (o.captain_id !== captainId) throw forbidden("هذا الطلب ليس مسنداً إليك");
+    if (o.status !== "washing") throw conflict("invalid_transition", "يجب بدء الغسيل قبل إكمال الطلب");
+    const captain = await one("SELECT * FROM captains WHERE id=$1", [captainId], c);
+    const cap = { lat: captain.lat, lng: captain.lng };
+    const gross = o.gross_value as number;
+    const commission = commissionFor(gross, captain, s);
+    const earning = gross - commission;
+    const discounts = gross - o.total;
+
+    await q(`UPDATE orders SET status='completed', completed_at=now(), commission=$2, captain_earning=$3, updated_at=now() WHERE id=$1`,
+      [orderId, commission, earning], c);
+    await addEvent(c, orderId, "completed", "captain", captainId, null, null, cap);
+
+    const revenue = await sys(c, "company_revenue");
+    let entries: { account: string; amount: number }[];
+    if (o.payment_method === "cash") {
+      // The captain keeps the cash (o.total); their wallet is credited the earning minus that cash.
+      entries = [
+        { account: await captainAcc(c, captainId, "available"), amount: earning - o.total },
+        { account: await sys(c, "promo_expense"), amount: -discounts },
+        { account: revenue, amount: commission },
+      ];
+    } else if (o.payment_method === "wallet" || o.payment_method === "gateway") {
+      entries = [
+        { account: await sys(c, "escrow"), amount: -o.total },
+        { account: await sys(c, "promo_expense"), amount: -discounts },
+        { account: await captainAcc(c, captainId, "pending"), amount: earning },
+        { account: revenue, amount: commission },
+      ];
+    } else {
+      const credit = o.credit_id ? await one("SELECT funding FROM wash_credits WHERE id=$1", [o.credit_id], c) : null;
+      const source = credit?.funding === "promo" ? "promo_expense" : "deferred_revenue";
+      entries = [
+        { account: await sys(c, source), amount: -gross },
+        { account: await captainAcc(c, captainId, "pending"), amount: earning },
+        { account: revenue, amount: commission },
+      ];
+    }
+    if (entries.filter((e) => e.amount !== 0).length >= 2) {
+      await post(c, { kind: "order_settlement", key: `order:${orderId}:settle`, description: `تسوية الطلب ${o.order_no}`, orderId,
+        meta: { gross, commission, earning, total: o.total, method: o.payment_method }, entries });
+    }
+    await q(`UPDATE orders SET status='closed', closed_at=now(), payment_status = CASE WHEN payment_status='unpaid' THEN 'paid' ELSE payment_status END,
+                    paid_at = COALESCE(paid_at, now()), updated_at=now() WHERE id=$1`, [orderId], c);
+    await addEvent(c, orderId, "closed", "system", null, "تمت تسوية المستحقات");
+
+    let earned = 0;
+    if (o.total > 0) {
+      earned = await pointsForAmount(c, o.user_id, o.total);
+      if (earned > 0) await addPoints(c, o.user_id, earned, "order", orderId, `نقاط الطلب ${o.order_no}`);
+    }
+    // Referral reward on the referee's first finished order.
+    const ref = await one("SELECT * FROM referrals WHERE referee_id=$1 AND rewarded_at IS NULL FOR UPDATE", [o.user_id], c);
+    if (ref && s.loyalty.enabled) {
+      await addPoints(c, ref.referrer_id, s.loyalty.referral_referrer, "referral", o.user_id, "مكافأة دعوة صديق");
+      await addPoints(c, o.user_id, s.loyalty.referral_referee, "referral", o.user_id, "مكافأة التسجيل عبر دعوة");
+      await q("UPDATE referrals SET rewarded_at=now() WHERE referee_id=$1", [o.user_id], c);
+      fx.add(() => notify({ to: { type: "customer", id: ref.referrer_id }, kind: "points", title: "حصلت على نقاط دعوة 🎉",
+        body: `أكمل صديقك أول غسلة وحصلت على ${s.loyalty.referral_referrer} نقطة`, data: {} }));
+    }
+
+    fx.add(async () => {
+      await broadcastOrder(pool, orderId);
+      await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "اكتملت غسلتك ✨",
+        body: earned > 0 ? `حصلت على ${earned} نقطة ولاء. قيّم تجربتك مع الكابتن` : "قيّم تجربتك مع الكابتن", data: { order_id: orderId, rate: true } });
+      if (earned > 0) emit(rooms.customer(o.user_id), "points:update", { earned });
+      emit(rooms.captain(captainId), "wallet:update", {});
+      await notifyAdmins("order_completed", `اكتمل الطلب ${o.order_no}`, `عمولة الشركة ${commission.toLocaleString("en")} د.ع`, { order_id: orderId });
+    });
+  });
+  await fx.flush();
+}
+
+// ---------------------------------------------------------- cancellation
+const CUSTOMER_CANCEL_ORDER = ["awaiting_payment", "received", "searching", "no_captain", "accepted", "en_route", "arrived"];
+
+export async function cancelOrder(orderId: string, actor: { type: "customer" | "admin" | "system"; id: string | null }, reason: string) {
+  const s = await getSettings();
+  const fx = new Effects();
+  await tx(async (c) => {
+    const o = await one("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [orderId], c);
+    if (!o) throw notFound("الطلب غير موجود");
+    if (actor.type === "customer" && o.user_id !== actor.id) throw notFound("الطلب غير موجود");
+    if (["completed", "closed", "cancelled"].includes(o.status)) throw conflict("not_cancellable", "لا يمكن إلغاء هذا الطلب");
+    if (actor.type === "customer") {
+      const limit = CUSTOMER_CANCEL_ORDER.indexOf(s.orders.customer_cancel_until);
+      if (CUSTOMER_CANCEL_ORDER.indexOf(o.status) > limit) throw conflict("not_cancellable", "لا يمكن الإلغاء بعد وصول الكابتن، تواصل مع خدمة العملاء");
+    }
+    await q(`UPDATE orders SET status='cancelled', cancelled_at=now(), cancel_reason=$2, cancelled_by=$3, updated_at=now() WHERE id=$1`,
+      [orderId, reason.slice(0, 300), actor.type], c);
+    const offers = await q("UPDATE dispatch_offers SET status='cancelled', responded_at=now() WHERE order_id=$1 AND status='pending' RETURNING captain_id", [orderId], c);
+    await addEvent(c, orderId, "cancelled", actor.type, actor.id, reason);
+
+    // Give everything back.
+    if (o.payment_status === "paid" && (o.payment_method === "wallet" || o.payment_method === "gateway") && o.total > 0) {
+      await post(c, { kind: "order_refund", key: `order:${o.id}:cancel-refund`, description: `استرداد الطلب الملغى ${o.order_no}`, orderId,
+        actorType: actor.type, actorId: actor.id, reason,
+        entries: [{ account: await sys(c, "escrow"), amount: -o.total }, { account: await walletOf(c, o.user_id), amount: o.total }] });
+      await q("UPDATE orders SET payment_status='refunded', refunded_amount=total WHERE id=$1", [orderId], c);
+    } else if (o.payment_status === "pending") {
+      await q("UPDATE orders SET payment_status='failed' WHERE id=$1", [orderId], c);
+      await q("UPDATE payments SET status='cancelled', updated_at=now() WHERE purpose='order' AND ref_id=$1 AND status IN ('created','pending')", [orderId], c);
+    }
+    if (o.payment_method === "subscription" && o.subscription_id) {
+      const u = await one("UPDATE subscription_usages SET reversed_at=now() WHERE order_id=$1 AND reversed_at IS NULL RETURNING id", [orderId], c);
+      if (u) await q(`UPDATE customer_subscriptions SET washes_used = washes_used - 1,
+                        status = CASE WHEN status='exhausted' AND expires_at > now() THEN 'active' ELSE status END WHERE id=$1`, [o.subscription_id], c);
+    }
+    if (o.payment_method === "credit" && o.credit_id) {
+      await q("UPDATE wash_credits SET status='available', order_id=NULL WHERE id=$1 AND order_id=$2", [o.credit_id, orderId], c);
+    }
+    if (o.promo_id) {
+      const r = await one("UPDATE promo_redemptions SET reversed_at=now() WHERE order_id=$1 AND reversed_at IS NULL RETURNING id", [orderId], c);
+      if (r) await q("UPDATE promo_codes SET used_count = GREATEST(used_count - 1, 0) WHERE id=$1", [o.promo_id], c);
+    }
+    if (o.points_redeemed > 0) await addPoints(c, o.user_id, o.points_redeemed, "redeem_order_reversal", orderId, `إعادة نقاط الطلب ${o.order_no}`);
+
+    fx.add(async () => {
+      await broadcastOrder(pool, orderId);
+      for (const off of offers) emit(rooms.captain(off.captain_id), "offer:cancelled", { order_id: orderId, reason: "cancelled" });
+      if (o.captain_id) {
+        emit(rooms.captain(o.captain_id), "order:cancelled", { order_id: orderId });
+        await notify({ to: { type: "captain", id: o.captain_id }, kind: "order_cancelled", title: "تم إلغاء الطلب", body: `الطلب ${o.order_no} أُلغي`, data: { order_id: orderId } });
+      }
+      if (actor.type !== "customer") {
+        await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "تم إلغاء طلبك",
+          body: `${reason}${o.payment_status === "paid" && o.total > 0 && o.payment_method !== "cash" ? " — أعيد المبلغ إلى محفظتك" : ""}`, data: { order_id: orderId } });
+      }
+      await notifyAdmins("order_cancelled", `أُلغي الطلب ${o.order_no}`, `${actor.type === "customer" ? "بواسطة الزبون" : actor.type === "admin" ? "بواسطة الإدارة" : "تلقائياً"}: ${reason}`, { order_id: orderId });
+    });
+  });
+  await fx.flush();
+}
+
+export async function retrySearch(orderId: string, actor: { type: "customer" | "admin"; id: string }) {
+  await tx(async (c) => {
+    const o = await one("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [orderId], c);
+    if (!o || (actor.type === "customer" && o.user_id !== actor.id)) throw notFound("الطلب غير موجود");
+    if (o.status !== "no_captain") throw conflict("invalid_transition", "الطلب ليس بانتظار كابتن");
+    await restartSearch(c, orderId);
+    await addEvent(c, orderId, "searching", actor.type, actor.id, "إعادة البحث");
+  });
+  await broadcastOrder(pool, orderId);
+  await dispatchOrder(orderId);
+}
+
+export async function rateOrder(userId: string, orderId: string, rating: number, comment?: string | null) {
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw bad("rating_invalid", "التقييم من 1 إلى 5");
+  await tx(async (c) => {
+    const o = await one(`UPDATE orders SET rating=$3, rating_comment=$4, rated_at=now()
+                          WHERE id=$1 AND user_id=$2 AND status='closed' AND rated_at IS NULL RETURNING captain_id`,
+      [orderId, userId, rating, comment?.slice(0, 500) ?? null], c);
+    if (!o) throw conflict("rating_unavailable", "لا يمكن تقييم هذا الطلب");
+    await q(`UPDATE captains SET rating_count = rating_count + 1,
+                    rating_avg = ROUND(((rating_avg * rating_count) + $2) / (rating_count + 1), 2) WHERE id=$1`, [o.captain_id, rating], c);
+  });
+  const o = await loadOrder(pool, orderId);
+  if (o?.captain_id) {
+    await notify({ to: { type: "captain", id: o.captain_id }, kind: "rating", title: `تقييم جديد: ${"★".repeat(rating)}`,
+      body: comment ? comment.slice(0, 120) : `قيّم الزبون الطلب ${o.order_no}`, data: { order_id: orderId } });
+  }
+  if (rating <= 2) await notifyAdmins("order_issue", `تقييم منخفض (${rating}) للطلب ${o?.order_no}`, comment ?? "", { order_id: orderId });
+}
+
+// ------------------------------------------------------------- admin ops
+export async function adminRefund(orderId: string, amount: number, reason: string, adminId: string) {
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw bad("amount_invalid", "المبلغ غير صالح");
+  return tx(async (c) => {
+    const o = await one("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [orderId], c);
+    if (!o) throw notFound();
+    if (o.payment_status !== "paid" && o.payment_status !== "partially_refunded") throw conflict("not_refundable", "لا يوجد مبلغ مدفوع قابل للاسترداد");
+    if (!["closed", "completed"].includes(o.status)) throw conflict("not_refundable", "ألغِ الطلب الجاري بدلاً من الاسترداد الجزئي");
+    const refundable = o.total - o.refunded_amount;
+    if (amount > refundable) throw bad("amount_exceeds", `الحد الأقصى للاسترداد ${refundable.toLocaleString("en")} د.ع`);
+    const n = await one<{ n: number }>("SELECT count(*)::int n FROM ledger_transactions WHERE order_id=$1 AND kind='order_goodwill_refund'", [orderId], c);
+    await post(c, { kind: "order_goodwill_refund", key: `order:${orderId}:refund:${(n?.n ?? 0) + 1}`, description: `استرداد للطلب ${o.order_no}`,
+      orderId, reason, actorType: "admin", actorId: adminId,
+      entries: [{ account: await sys(c, "refund_expense"), amount: -amount }, { account: await walletOf(c, o.user_id), amount }] });
+    const refunded = o.refunded_amount + amount;
+    await q("UPDATE orders SET refunded_amount=$2, payment_status=$3, updated_at=now() WHERE id=$1",
+      [orderId, refunded, refunded >= o.total ? "refunded" : "partially_refunded"], c);
+    await addEvent(c, orderId, "refund", "admin", adminId, `${amount} — ${reason}`);
+    return { refunded };
+  }).then(async (r) => {
+    const o = await loadOrder(pool, orderId);
+    await notify({ to: { type: "customer", id: o.user_id }, kind: "wallet", title: "تم إرجاع مبلغ إلى محفظتك",
+      body: `${amount.toLocaleString("en")} د.ع للطلب ${o.order_no}`, data: { order_id: orderId } });
+    await broadcastOrder(pool, orderId);
+    return r;
+  });
+}
+
+/** Admin moves an order to another captain: a specific one, or back to automatic search excluding the current one. */
+export async function adminReassign(orderId: string, adminId: string, targetCaptainId: string | null, reason: string) {
+  const fx = new Effects();
+  await tx(async (c) => {
+    const o = await one("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [orderId], c);
+    if (!o) throw notFound();
+    if (!["searching", "no_captain", "accepted", "en_route"].includes(o.status)) throw conflict("not_reassignable", "لا يمكن تغيير الكابتن في هذه المرحلة");
+    const prev = o.captain_id as string | null;
+    await q("UPDATE dispatch_offers SET status='cancelled', responded_at=now() WHERE order_id=$1 AND status='pending'", [orderId], c);
+    const restarted = await restartSearch(c, orderId, prev);
+    await addEvent(c, orderId, "reassigned", "admin", adminId, reason, { from: prev, to: targetCaptainId });
+    if (targetCaptainId) {
+      const cap = await one("SELECT * FROM captains WHERE id=$1", [targetCaptainId], c);
+      if (!cap || cap.status !== "active") throw bad("captain_unavailable", "الكابتن غير متاح");
+      try {
+        await q(`INSERT INTO dispatch_offers(order_id, captain_id, attempt, round, distance_m, status, expires_at, responded_at)
+                 VALUES ($1,$2,0,$3,$4,'accepted', now(), now())`,
+          [orderId, targetCaptainId, restarted.dispatch_round, cap.lat ? Math.round(haversine(cap, o)) : 0], c);
+        await q(`UPDATE orders SET status='accepted', captain_id=$2, accepted_at=now(), updated_at=now() WHERE id=$1`, [orderId, targetCaptainId], c);
+      } catch (e: any) {
+        if (e?.code === "23505") throw conflict("captain_busy", "الكابتن لديه طلب نشط أو عرض قيد الانتظار");
+        throw e;
+      }
+      await addEvent(c, orderId, "accepted", "admin", adminId, `تعيين يدوي: ${cap.name}`);
+      fx.add(() => notify({ to: { type: "captain", id: targetCaptainId }, kind: "assigned", title: "تم إسناد طلب إليك",
+        body: `أسندت الإدارة الطلب ${o.order_no} إليك`, data: { order_id: orderId } }));
+    }
+    if (prev) fx.add(async () => {
+      emit(rooms.captain(prev), "order:cancelled", { order_id: orderId, reason: "reassigned" });
+      await notify({ to: { type: "captain", id: prev }, kind: "order_reassigned", title: "تم تحويل الطلب", body: `حوّلت الإدارة الطلب ${o.order_no} إلى كابتن آخر`, data: {} });
+    });
+  });
+  await fx.flush();
+  await broadcastOrder(pool, orderId);
+  if (!targetCaptainId) await dispatchOrder(orderId);
+}
+
+function haversine(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const R = 6371000, r = Math.PI / 180;
+  const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+export async function reportIssue(actor: { type: "captain" | "customer"; id: string }, orderId: string, text: string) {
+  const o = await one("SELECT * FROM orders WHERE id=$1", [orderId]);
+  if (!o || (actor.type === "captain" ? o.captain_id !== actor.id : o.user_id !== actor.id)) throw notFound();
+  await q("UPDATE orders SET issue_flag=$2, updated_at=now() WHERE id=$1", [orderId, text.slice(0, 300)]);
+  await addEvent(pool, orderId, "issue", actor.type, actor.id, text.slice(0, 300));
+  await notifyAdmins("order_issue", `مشكلة في الطلب ${o.order_no}`, `${actor.type === "captain" ? "من الكابتن" : "من الزبون"}: ${text.slice(0, 200)}`, { order_id: orderId });
+}
+
+export async function listOrderTrail(db: Db, orderId: string) {
+  return q("SELECT lat, lng, recorded_at FROM captain_location_history WHERE order_id=$1 ORDER BY recorded_at", [orderId], db);
+}

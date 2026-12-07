@@ -1,0 +1,35 @@
+import { config } from "../config.js";
+import { one, q } from "../db/pool.js";
+import { hmac, otpCode, safeEqual } from "../lib/crypto.js";
+import { AppError, bad } from "../lib/errors.js";
+import { sendSms } from "./sms.js";
+
+const TTL_MIN = 5;
+const MAX_ATTEMPTS = 5;
+
+export async function requestOtp(phone: string, audience: "customer" | "captain", ip?: string) {
+  const recent = await one<{ last_min: number; last_hour: number }>(
+    `SELECT count(*) FILTER (WHERE created_at > now() - interval '60 seconds')::int AS last_min,
+            count(*) FILTER (WHERE created_at > now() - interval '1 hour')::int AS last_hour
+       FROM otp_codes WHERE phone=$1 AND audience=$2`, [phone, audience]);
+  if ((recent?.last_min ?? 0) >= 1) throw new AppError(429, "otp_too_soon", "يرجى الانتظار دقيقة قبل طلب رمز جديد");
+  if ((recent?.last_hour ?? 0) >= 5) throw new AppError(429, "otp_limit", "تجاوزت عدد المحاولات المسموح. حاول بعد ساعة");
+  const code = otpCode();
+  await q(`INSERT INTO otp_codes(phone, audience, code_hash, expires_at, ip) VALUES ($1,$2,$3, now() + make_interval(mins => $4), $5)`,
+    [phone, audience, hmac(config.otpSecret, `${phone}:${code}`), TTL_MIN, ip ?? null]);
+  await sendSms(phone, `رمز الدخول إلى مركار: ${code}\nصالح لمدة ${TTL_MIN} دقائق. لا تشاركه مع أحد.`);
+  return { expiresInSec: TTL_MIN * 60, devCode: config.otpDevEcho ? code : undefined };
+}
+
+export async function verifyOtp(phone: string, audience: "customer" | "captain", code: string) {
+  const row = await one<{ id: string; code_hash: string; attempts: number }>(
+    `UPDATE otp_codes SET attempts = attempts + 1
+      WHERE id = (SELECT id FROM otp_codes WHERE phone=$1 AND audience=$2 AND consumed_at IS NULL AND expires_at > now()
+                  ORDER BY created_at DESC LIMIT 1)
+      RETURNING id, code_hash, attempts`, [phone, audience]);
+  if (!row) throw bad("otp_expired", "انتهت صلاحية الرمز، اطلب رمزاً جديداً");
+  if (row.attempts > MAX_ATTEMPTS) throw bad("otp_locked", "تجاوزت عدد المحاولات، اطلب رمزاً جديداً");
+  if (!safeEqual(row.code_hash, hmac(config.otpSecret, `${phone}:${String(code).trim()}`))) throw bad("otp_invalid", "الرمز غير صحيح");
+  const consumed = await one("UPDATE otp_codes SET consumed_at=now() WHERE id=$1 AND consumed_at IS NULL RETURNING id", [row.id]);
+  if (!consumed) throw bad("otp_expired", "تم استخدام هذا الرمز مسبقاً");
+}
