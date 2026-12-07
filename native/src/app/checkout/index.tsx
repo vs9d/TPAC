@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
 import { Banknote, CreditCard, MapPin, ShoppingBag } from "lucide-react-native";
@@ -41,6 +41,7 @@ export default function Checkout() {
   const clear = useCart((s) => s.clear);
   const discountCode = useCart((s) => s.discountCode);
   const meta = useMeta();
+  const qc = useQueryClient();
   const addresses = useQuery({
     queryKey: ["addresses", me?.id],
     enabled: signedIn,
@@ -139,6 +140,8 @@ export default function Checkout() {
       });
       if (res.ok && res.order_number) {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+        // the new order, a newly saved address and the club's pending points show at once
+        for (const k of ["addresses", "my-orders", "club"]) void qc.invalidateQueries({ queryKey: [k] });
         if (res.redirect_url) {
           // online payment in the secure in-app browser; the bag is kept until the payment is confirmed
           await WebBrowser.openBrowserAsync(res.redirect_url, { dismissButtonStyle: "done", presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET }).catch(() => undefined);

@@ -12,9 +12,12 @@ import { createClient } from "@/lib/supabase/server";
 import { getMyCreator, getCreatorById } from "@/lib/creators";
 import { getGiftBox } from "@/lib/gift-box";
 import { loadPayableOrder, onlinePaymentAvailable, paymentState, startOnlinePayment, syncOnlinePayment } from "@/lib/payments";
-import { getClubSettings, pointsFor, tierFor } from "@/lib/club";
+import { getClubMember, getClubSettings, pointsFor, tierFor } from "@/lib/club";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { rateLimit } from "@/lib/rate-limit";
+import { signedUrls } from "@/lib/storage";
+import { currentItemImages } from "@/lib/data/ordered-images";
+import type { OrderItem } from "@/lib/types";
 
 /**
  * What the app's screens need in one request, built from the same data functions as the website, so the
@@ -174,4 +177,46 @@ export async function payOrder(orderNumber: unknown) {
   if ((await syncOnlinePayment(order)) !== "pending" || order.status === "cancelled") return { ok: true, url: null };
   const fresh = await loadPayableOrder({ id: order.id });
   return { ok: true, url: await startOnlinePayment(fresh ?? order) };
+}
+
+/**
+ * One of the signed-in person's orders (thetpac.com/account/orders/[id]). The RLS client only returns it
+ * when it belongs to them; custom-design pictures come back as short-lived signed links.
+ */
+export async function orderDetail(id: unknown) {
+  if (typeof id !== "string" || !/^[0-9a-f-]{36}$/.test(id)) return null;
+  const session = await getSession();
+  if (!session) return null;
+  const supabase = await createClient();
+  const { data: order } = await supabase.from("orders").select("id, order_number, status, created_at, customer_name, phone, governorate, city, address_line, delivery_method, payment_method, subtotal, discount_total, discount_code, delivery_fee, total").eq("id", id).maybeSingle<Record<string, unknown>>();
+  if (!order) return null;
+  const [{ data: items }, { data: history }] = await Promise.all([
+    supabase.from("order_items").select("*").eq("order_id", id).returns<OrderItem[]>(),
+    supabase.from("order_status_history").select("to_status, created_at").eq("order_id", id).order("created_at"),
+  ]);
+  const list = items ?? [];
+  const privatePaths = list.filter((i) => i.custom_design_id && i.image_url && !i.image_url.startsWith("/")).map((i) => i.image_url!);
+  const [urls, current] = await Promise.all([signedUrls(privatePaths), currentItemImages(supabase as never, list)]);
+  return {
+    order,
+    items: list.map((it) => ({
+      id: it.id, variant_id: it.variant_id, custom_design_id: it.custom_design_id, name_ar: it.name_ar, name_en: it.name_en,
+      size_code: it.size_code, color_name_ar: it.color_name_ar, color_name_en: it.color_name_en, color_hex: it.color_hex,
+      quantity: it.quantity, line_total: it.line_total, options: it.options ?? null,
+      image: (it.image_url ? (it.image_url.startsWith("/") || it.image_url.startsWith("http") ? it.image_url : urls[it.image_url]) : null) ?? current[it.id] ?? null,
+    })),
+    history: ((history ?? []) as { to_status: string; created_at: string }[]).map((h) => ({ status: h.to_status, at: h.created_at })),
+  };
+}
+
+/** The member's TPAC Club page (thetpac.com/account/club): settings + their own balance, tier, codes and history. */
+export async function clubScreen() {
+  const session = await getSession();
+  if (!session) return null;
+  const s = await getClubSettings();
+  if (!s.enabled) return { enabled: false as const };
+  // welcome bonus, once per account (same as the website)
+  if (s.welcome_bonus > 0) await createAdminClient().rpc("club_welcome", { p_user: session.userId }).then(() => undefined, () => undefined);
+  const member = await getClubMember(session.userId, s);
+  return { enabled: true as const, settings: s, member };
 }

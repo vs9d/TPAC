@@ -106,5 +106,9 @@ export const useSession = create<SessionState>()((set, get) => ({
     await sb?.auth.signOut({ scope: "local" }).catch(() => undefined);
     await kv.remove(ME);
     set({ status: "guest", me: null });
+    // nothing of the account stays on the phone: cached orders, addresses, club, favourites
+    const [{ queryClient }, { useWishlist }] = await Promise.all([import("./query"), import("./wishlist")]);
+    queryClient.clear();
+    useWishlist.setState({ ids: [] });
   },
 }));

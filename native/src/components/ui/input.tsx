@@ -30,6 +30,7 @@ export const Input = forwardRef<TextInputInstance, InputProps>(function Input({ 
         style={[
           s.input,
           { color: c.ink, backgroundColor: c.surface, borderColor: error ? c.danger : focus ? c.pine : c.line, textAlign: Platform.OS === "web" ? (isAr ? "right" : "left") : align, writingDirection: ltr ? "ltr" : isAr ? "rtl" : "ltr" },
+          Platform.OS === "web" && ({ outlineWidth: 0 } as object),
           rest.multiline && { minHeight: 96, paddingTop: 14, textAlignVertical: "top" },
           style,
         ]}
