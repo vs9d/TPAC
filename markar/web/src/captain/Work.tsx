@@ -1,0 +1,286 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { AlertTriangle, Bell, Car, CheckCircle2, Clock, FileWarning, MapPin, Navigation, Phone, Power, ShieldAlert, Sparkles, Wallet, WifiOff, X } from "lucide-react";
+import { useLoad, useNow } from "../shared/hooks";
+import { ago, km, L, mins, money, num, pick } from "../shared/i18n";
+import { MapView, navUrl, wazeUrl, type MapMarker } from "../shared/map";
+import { NotificationsSheet } from "../shared/notifications";
+import { useConnected } from "../shared/socket";
+import { paymentLabel, statusLabel, StatusBadge } from "../shared/status";
+import { Avatar, Badge, Button, ErrorBox, Logo, Sheet, Skeleton, Switch, useConfirm, useToast } from "../shared/ui";
+import { api, sock } from "./ctx";
+import { useCaptain } from "./state";
+import { currentFix, useTracker } from "./tracker";
+
+export function Work() {
+  const { me, order, offer, loading, error, refresh } = useCaptain();
+  const [notif, setNotif] = useState(false);
+  if (loading) return <main className="app-main"><Skeleton h={160} r={26} /><div style={{ height: 14 }} /><Skeleton h={90} r={20} /></main>;
+  if (error && !me) return <main className="app-main"><ErrorBox message={error} onRetry={refresh} /></main>;
+  return (
+    <>
+      <div className="topbar">
+        <Logo size={30} />
+        <div className="grow" />
+        <button className="btn ghost icon" onClick={() => setNotif(true)} aria-label={L("الإشعارات", "Notifications")}><Bell size={20} /></button>
+      </div>
+      <main className="app-main stack">
+        {me.status !== "active" ? <AccountGate me={me} /> : order ? <Job /> : <>
+          <OnlineCard />
+          <Today />
+        </>}
+      </main>
+      {offer && <OfferSheet />}
+      <NotificationsSheet api={api} base="/captain" open={notif} onClose={() => setNotif(false)} />
+    </>
+  );
+}
+
+function AccountGate({ me }: { me: any }) {
+  const pending = me.status === "pending_review";
+  return (
+    <div className="card pad-lg center stack">
+      <div className={`icon-tile ${pending ? "gold" : "danger"}`} style={{ margin: "0 auto", width: 64, height: 64, borderRadius: 20 }}>{pending ? <Clock size={28} /> : <ShieldAlert size={28} />}</div>
+      <h2>{pending ? L("حسابك قيد المراجعة", "Your account is under review") : L("حسابك موقوف", "Your account is suspended")}</h2>
+      <p className="muted small">{pending
+        ? L("أكمل بياناتك وارفع مستنداتك (الهوية، إجازة السوق، سنوية السيارة) لتتم مراجعتها من الإدارة. سنرسل لك إشعاراً عند التفعيل.", "Complete your profile and upload your documents (ID, licence, vehicle registration). We'll notify you once approved.")
+        : (me.status_reason || L("تواصل مع الإدارة لمعرفة التفاصيل.", "Contact operations for details."))}</p>
+      {pending && <div className="stack-sm" style={{ textAlign: "start" }}>
+        {[["national_id", L("الهوية الوطنية", "National ID")], ["driving_license", L("إجازة السوق", "Driving licence")], ["vehicle_registration", L("سنوية السيارة", "Vehicle registration")]].map(([k, label]) => {
+          const d = me.documents.find((x: any) => x.kind === k);
+          return <div key={k} className="row"><span className="grow small">{label}</span>{d ? <Badge tone={d.status === "approved" ? "success" : d.status === "rejected" ? "danger" : "warning"}>{d.status === "approved" ? L("مقبول", "Approved") : d.status === "rejected" ? L("مرفوض", "Rejected") : L("قيد المراجعة", "In review")}</Badge> : <Badge>{L("غير مرفوع", "Missing")}</Badge>}</div>;
+        })}
+      </div>}
+      {pending && <Link to="/profile" className="btn primary block"><FileWarning size={18} />{L("أكمل ملفي", "Complete my profile")}</Link>}
+    </div>
+  );
+}
+
+function OnlineCard() {
+  const { me, setMe } = useCaptain();
+  const t = useTracker();
+  const toast = useToast();
+  const connected = useConnected(sock);
+  const now = useNow(5000);
+  const [busy, setBusy] = useState(false);
+  const on = !!me.is_online;
+
+  const toggle = async (want: boolean) => {
+    setBusy(true);
+    try {
+      let location;
+      if (want) {
+        try { location = await currentFix(); }
+        catch { toast.error(L("فعّل خدمة الموقع (GPS) واسمح للتطبيق باستخدامها — لا يمكن استقبال الطلبات بدون موقعك الحقيقي", "Enable GPS and allow location access — you can't receive orders without your real location")); return; }
+      }
+      const r = await api.post("/captain/availability", { online: want, location: location ? { lat: location.lat, lng: location.lng, heading: location.heading, speed: location.speed, accuracy: location.accuracy, at: location.at } : undefined });
+      setMe({ ...me, is_online: r.online, online_since: r.online ? new Date().toISOString() : null });
+    } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <div className={`online-hero ${on ? "on" : "off"}`}>
+      <div className="row between">
+        <div className="row"><Avatar src={me.photo_url} name={me.name} /><div><div className="bold">{me.name}</div><div className="xs" style={{ opacity: .75 }}>⭐ {Number(me.rating_avg).toFixed(1)} • {num(me.rating_count)} {L("تقييم", "ratings")}</div></div></div>
+        {busy ? <span className="spin" /> : <Switch on={on} onChange={toggle} />}
+      </div>
+      <div style={{ marginTop: 18 }}>
+        <div style={{ fontSize: 24, fontWeight: 700 }}>{on ? L("أنت متاح لاستقبال الطلبات", "You're online") : L("أنت غير متاح", "You're offline")}</div>
+        <div className="small" style={{ opacity: .8, marginTop: 4 }}>{on ? L("سنرسل لك أقرب الطلبات إليك فوراً. أبقِ التطبيق مفتوحاً.", "We'll send you the nearest orders. Keep the app open.") : L("فعّل الزر لبدء استقبال الطلبات القريبة منك", "Switch on to start receiving nearby orders")}</div>
+      </div>
+      {on && (
+        <div className="row wrap" style={{ marginTop: 14, gap: 8 }}>
+          {!connected ? <span className="stale-note"><WifiOff size={13} />{L("لا يوجد اتصال — لن تصلك الطلبات", "Offline — no orders will arrive")}</span>
+            : t.error === "denied" ? <span className="stale-note"><MapPin size={13} />{L("إذن الموقع مرفوض", "Location permission denied")}</span>
+            : t.last ? <span className="live-note"><MapPin size={13} />GPS ±{t.last.accuracy}{L("م", "m")} • {ago(new Date(t.last.at), now)}</span>
+            : <span className="stale-note"><MapPin size={13} />{L("بانتظار إشارة GPS…", "Waiting for GPS…")}</span>}
+          {t.queued > 0 && <span className="stale-note">{L(`${t.queued} مواقع بانتظار الإرسال`, `${t.queued} fixes queued`)}</span>}
+          {t.lowBattery && <span className="stale-note">{L("بطارية منخفضة — تحديث أبطأ للموقع", "Low battery — slower updates")}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Today() {
+  const { data } = useLoad<any>(api, "/captain/stats");
+  const d = data?.today;
+  return (
+    <>
+      <div className="grid-2">
+        <Link to="/stats" className="card tap"><div className="stat"><span className="label"><CheckCircle2 size={14} />{L("غسلات اليوم", "Washes today")}</span><span className="value num">{d ? num(d.completed) : "—"}</span></div></Link>
+        <Link to="/wallet" className="card tap"><div className="stat"><span className="label"><Wallet size={14} />{L("أرباح اليوم", "Earned today")}</span><span className="value num" style={{ fontSize: 20 }}>{d ? money(d.earnings) : "—"}</span></div></Link>
+      </div>
+      {data && <div className="card row between small">
+        <span>{L("نسبة القبول", "Acceptance")} <b className="num">{d.acceptance_rate == null ? "—" : `${d.acceptance_rate}%`}</b></span>
+        <span>{L("ساعات العمل", "Online")} <b className="num">{d.online_hours}</b></span>
+        <span>{L("الترتيب", "Rank")} <b className="num">#{data.rank}</b></span>
+      </div>}
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ offer
+function OfferSheet() {
+  const { offer, setOffer, setOrder, me } = useCaptain();
+  const toast = useToast();
+  const now = useNow(250);
+  const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
+  if (!offer) return null;
+  const o = offer.order;
+  const left = Math.max(0, Math.ceil((new Date(offer.offer.expires_at).getTime() - now) / 1000));
+  const pct = (left / (offer.offer.timeout_sec || 30)) * 100;
+  const c = me?.commission;
+  const est = c ? (c.type === "percent" ? Math.round(o.gross_value * (1 - c.value / 100)) : Math.max(0, o.gross_value - c.value)) : null;
+
+  const accept = async () => {
+    setBusy("accept");
+    try { const r = await api.post(`/captain/offers/${offer.offer.id}/accept`); setOffer(null); setOrder(r); toast.success(L("تم قبول الطلب — انطلق إلى الزبون", "Accepted — head to the customer")); }
+    catch (e: any) { toast.error(e.message); setOffer(null); } finally { setBusy(null); }
+  };
+  const decline = async () => {
+    setBusy("decline");
+    try { await api.post(`/captain/offers/${offer.offer.id}/decline`, {}); } catch { /* expired already */ } finally { setOffer(null); setBusy(null); }
+  };
+
+  return (
+    <div className="overlay" style={{ alignItems: "flex-end" }}>
+      <div className="offer-card" style={{ width: "min(560px, 100%)", margin: 12 }}>
+        <div className="row between">
+          <div><Badge tone="aqua"><Sparkles size={12} />{L("طلب جديد", "New order")}</Badge><h2 style={{ marginTop: 10 }}>{pick(o, "service_name")}</h2>
+            <div className="small" style={{ opacity: .75 }}>{pick(o, "vehicle_type")} • {o.vehicle_snapshot?.make} {o.vehicle_snapshot?.model}</div></div>
+          <div className="offer-ring" style={{ ["--p" as any]: pct }}><span className="num">{left}</span></div>
+        </div>
+        <div className="grid-3" style={{ marginTop: 16 }}>
+          <div><div className="xs" style={{ opacity: .6 }}>{L("المسافة", "Distance")}</div><b className="num">{km(offer.offer.distance_m)}</b></div>
+          <div><div className="xs" style={{ opacity: .6 }}>{L("الوصول", "ETA")}</div><b className="num">{mins(offer.offer.eta_seconds)}</b></div>
+          <div><div className="xs" style={{ opacity: .6 }}>{L("ربحك التقديري", "Est. earning")}</div><b className="num" style={{ color: "var(--aqua-400)" }}>{est == null ? "—" : money(est)}</b></div>
+        </div>
+        {o.items?.length > 1 && <div className="xs" style={{ marginTop: 10, opacity: .8 }}>{L("إضافات", "Add-ons")}: {o.items.filter((i: any) => i.kind === "addon").map((i: any) => pick(i, "name")).join("، ")}</div>}
+        <div className="row small" style={{ marginTop: 10, opacity: .85 }}><MapPin size={14} />{o.address_text || o.zone_name_ar || L("موقع على الخريطة", "Pinned location")}</div>
+        <div className="row small" style={{ marginTop: 6, opacity: .85 }}><Wallet size={14} />{paymentLabel(o.payment_method)}{o.payment_method === "cash" ? ` — ${L("تحصيل", "collect")} ${money(o.total)}` : ""}</div>
+        <div className="row" style={{ marginTop: 18 }}>
+          <Button className="grow" variant="primary" size="lg" loading={busy === "accept"} disabled={!!busy || left === 0} onClick={accept}>{L("قبول الطلب", "Accept")}</Button>
+          <Button variant="secondary" size="lg" loading={busy === "decline"} disabled={!!busy} onClick={decline} style={{ background: "rgba(255,255,255,.08)", color: "#fff", border: 0 }}><X size={18} />{L("رفض", "Decline")}</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// -------------------------------------------------------------------- job
+const NEXT: Record<string, { path: string; ar: string; en: string }> = {
+  accepted: { path: "en-route", ar: "انطلقت إلى الزبون", en: "I'm on my way" },
+  en_route: { path: "arrive", ar: "وصلت إلى الموقع", en: "I've arrived" },
+  arrived: { path: "start", ar: "بدء الغسيل", en: "Start washing" },
+  washing: { path: "complete", ar: "إنهاء الغسيل", en: "Finish wash" },
+};
+
+function Job() {
+  const { order, setOrder } = useCaptain();
+  const t = useTracker();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const [routeLine, setRouteLine] = useState<[number, number][] | null>(null);
+  const [info, setInfo] = useState<{ distanceM: number; durationS: number; source: string } | null>(null);
+  const [issue, setIssue] = useState(false);
+  const me = t.last;
+  const moving = order.status === "accepted" || order.status === "en_route";
+
+  // Road route from the captain's last stored position; refreshed every minute while driving.
+  useEffect(() => {
+    if (!moving) { setRouteLine(null); return; }
+    let stop = false;
+    const load = () => api.get(`/captain/orders/${order.id}/route`).then((r) => { if (!stop && r) { setRouteLine(r.geometry ?? null); setInfo(r); } }).catch(() => {});
+    void load();
+    const i = setInterval(load, 60000);
+    return () => { stop = true; clearInterval(i); };
+  }, [order.id, moving]);
+
+  const markers = useMemo<MapMarker[]>(() => {
+    const m: MapMarker[] = [{ id: "dest", kind: "customer", lat: order.lat, lng: order.lng }];
+    if (me) m.push({ id: "me", kind: "captain", lat: me.lat, lng: me.lng, heading: me.heading, state: "busy" });
+    return m;
+  }, [order.lat, order.lng, me?.lat, me?.lng, me?.heading]);
+  const straight = me ? [[me.lat, me.lng], [order.lat, order.lng]] as [number, number][] : null;
+
+  const next = NEXT[order.status];
+  const act = async () => {
+    if (order.status === "washing") {
+      const ok = await confirm.ask({ title: L("تأكيد إنهاء الغسيل", "Confirm finished wash"),
+        text: order.payment_method === "cash" ? L(`تأكد من استلام ${money(order.total)} نقداً من الزبون قبل الإنهاء.`, `Make sure you collected ${money(order.total)} in cash first.`) : L("سيتم إشعار الزبون وإضافة أرباحك إلى محفظتك.", "The customer is notified and your earnings are added."),
+        confirm: order.payment_method === "cash" ? L("استلمت المبلغ — إنهاء", "Cash collected — finish") : L("إنهاء", "Finish") });
+      if (!ok) return;
+    }
+    setBusy(true);
+    try {
+      const r = await api.post(`/captain/orders/${order.id}/${next.path}`);
+      if (["completed", "closed"].includes(r.status)) { setOrder(null); toast.success(L(`أحسنت! أُضيف ${money(r.captain_earning)} إلى أرباحك`, `Well done! ${money(r.captain_earning)} added to your earnings`)); }
+      else setOrder(r);
+    } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <>
+      <div className="card" style={{ padding: 0, overflow: "hidden" }}>
+        <div style={{ height: 300, position: "relative" }}>
+          <MapView center={{ lat: order.lat, lng: order.lng }} zoom={15} markers={markers} fit fitKey={`${order.status}-${!!me}`}
+            lines={routeLine ? [{ id: "route", points: routeLine, color: "#12b5cb", weight: 5 }] : straight && moving ? [{ id: "line", points: straight, dashed: true, color: "#0b1220" }] : []} />
+          <div style={{ position: "absolute", top: 10, insetInlineStart: 10, zIndex: 600 }}><StatusBadge status={order.status} /></div>
+        </div>
+        {moving && <div className="row between" style={{ padding: "12px 16px" }}>
+          <div className="small"><b className="num">{info ? mins(info.durationS) : mins(order.eta_seconds)}</b> • <span className="num">{info ? km(info.distanceM) : km(order.distance_m)}</span>
+            {info?.source === "estimate" && <span className="xs faint"> ({L("تقديري", "estimated")})</span>}</div>
+          <div className="row" style={{ gap: 6 }}>
+            <a className="btn sm primary" href={navUrl(order.lat, order.lng)} target="_blank" rel="noreferrer"><Navigation size={14} />Google</a>
+            <a className="btn sm secondary" href={wazeUrl(order.lat, order.lng)} target="_blank" rel="noreferrer">Waze</a>
+          </div>
+        </div>}
+      </div>
+
+      <div className="card">
+        <div className="row between"><span className="xs faint num">{order.order_no}</span><span className="small bold">{statusLabel(order.status)}</span></div>
+        <div className="row" style={{ marginTop: 10 }}>
+          <Avatar name={order.customer_name} />
+          <div className="grow"><div className="bold">{order.customer_name || L("زبون", "Customer")}</div>
+            <div className="xs muted">{order.address_text || L("موقع على الخريطة", "Pinned location")}</div></div>
+          {order.customer_phone && <a className="btn primary icon" href={`tel:${order.customer_phone}`} aria-label={L("اتصال", "Call")}><Phone size={18} /></a>}
+        </div>
+        {order.notes && <div className="card flat small" style={{ marginTop: 10, background: "var(--warning-bg)" }}>📝 {order.notes}</div>}
+      </div>
+
+      <div className="card">
+        <div className="row"><div className="icon-tile"><Car size={18} /></div><div className="grow"><div className="bold small">{order.vehicle_snapshot?.make} {order.vehicle_snapshot?.model} {order.vehicle_snapshot?.year ?? ""}</div>
+          <div className="xs muted">{pick(order, "vehicle_type")}{order.vehicle_snapshot?.color ? ` • ${order.vehicle_snapshot.color}` : ""}{order.vehicle_snapshot?.plate ? ` • ${order.vehicle_snapshot.plate}` : ""}</div></div></div>
+        <div style={{ marginTop: 10 }}>
+          {order.items?.map((i: any) => <div key={i.serviceId} className="price-row"><span>{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
+          <div className="price-row total"><span>{order.payment_method === "cash" ? L("المطلوب تحصيله نقداً", "Collect in cash") : L("مدفوع", "Paid")} — {paymentLabel(order.payment_method)}</span><span className="num">{money(order.payment_method === "cash" ? order.total : order.total)}</span></div>
+        </div>
+      </div>
+
+      {next && <div className="job-action"><Button variant="primary" size="lg" block loading={busy} onClick={act}>{L(next.ar, next.en)}</Button></div>}
+      <Button variant="ghost" block icon={<AlertTriangle size={16} />} onClick={() => setIssue(true)}>{L("الإبلاغ عن مشكلة", "Report a problem")}</Button>
+      <IssueSheet open={issue} onClose={() => setIssue(false)} orderId={order.id} />
+      {confirm.node}
+    </>
+  );
+}
+
+function IssueSheet({ open, onClose, orderId }: { open: boolean; onClose: () => void; orderId: string }) {
+  const [text, setText] = useState("");
+  const toast = useToast();
+  const quick = [L("لا أستطيع الوصول للموقع", "Can't reach the location"), L("الزبون لا يرد", "Customer not answering"), L("السيارة غير موجودة", "Car not there"), L("عطل في المعدات", "Equipment problem")];
+  return (
+    <Sheet open={open} onClose={onClose} title={L("الإبلاغ عن مشكلة", "Report a problem")}>
+      <div className="stack">
+        <div className="row wrap">{quick.map((q) => <button key={q} className={`chip ${text === q ? "on" : ""}`} onClick={() => setText(q)}>{q}</button>)}</div>
+        <textarea className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={L("تفاصيل إضافية", "More details")} />
+        <Button variant="primary" block disabled={text.trim().length < 3} onClick={async () => {
+          try { await api.post(`/captain/orders/${orderId}/issue`, { text }); toast.success(L("وصل البلاغ لغرفة العمليات", "Operations has been notified")); setText(""); onClose(); }
+          catch (e: any) { toast.error(e.message); }
+        }}>{L("إرسال للعمليات", "Send to operations")}</Button>
+      </div>
+    </Sheet>
+  );
+}
