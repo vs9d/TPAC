@@ -475,7 +475,14 @@ export function Designer({ garments, locations, colors, fonts, options, tiers, s
     try {
       c.discardActiveObject();
       for (const o of design()) c.remove(o);
-      const objs = (await F.util.enlivenObjects(JSON.parse(json))) as Tagged[];
+      // a design made in the phone app names its font by label: use this page's font family for it
+      const raw = (JSON.parse(json) as Record<string, unknown>[]).map((o) => {
+        const f = typeof o.tpacFontLabel === "string" ? fonts.find((x) => x.label === o.tpacFontLabel) : undefined;
+        return f && o.fontFamily !== f.family ? { ...o, fontFamily: f.family } : o;
+      });
+      await Promise.all([...new Set(raw.map((o) => (typeof o.tpacFontLabel === "string" ? fonts.find((x) => x.label === o.tpacFontLabel) : undefined)).filter(Boolean))]
+        .map((f) => document.fonts.load(`400 40px ${f!.family}`).catch(() => undefined)));
+      const objs = (await F.util.enlivenObjects(raw)) as Tagged[];
       for (const o of objs) {
         if (o.tpacLocation && !garment.print_locations.includes(o.tpacLocation)) continue;
         o.setControlsVisibility({ mt: false, mb: false, ml: false, mr: false });

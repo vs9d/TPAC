@@ -6,7 +6,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import {
-  HeartHandshake, ImagePlus, Layers, Lightbulb, Lock, QrCode, Redo2, Repeat2, Shapes, ShoppingBag, Sparkles, Type, Undo2, type LucideProps,
+  HeartHandshake, ImagePlus, Layers, Lightbulb, Lock, QrCode, Redo2, Repeat2, Send, Shapes, Share2, ShoppingBag, Sparkles, Type, Undo2, type LucideProps,
 } from "lucide-react-native";
 import { resolveOptions, type OptionLite } from "@site/design-pricing";
 import { rpc, rpcPublic } from "@/lib/api";
@@ -20,7 +20,7 @@ import { uploadFile, uploadError } from "@/lib/uploads";
 import { useStudio } from "@/lib/studio/store";
 import { codeSvg, makeImage, makeShape, makeText, templateItems, TEMPLATES } from "@/lib/studio/build";
 import {
-  autoInk, focusOf, fromFabric, podArea, toPayload, viewOf, type GarmentType, type Obj, type PrintLocation, type StudioData, type StudioView,
+  autoInk, focusOf, fromFabric, podArea, toFabric, toPayload, viewOf, type GarmentType, type Obj, type PrintLocation, type StudioData, type StudioView,
 } from "@/lib/studio/model";
 import { T } from "@/components/ui/text";
 import { Pressy } from "@/components/ui/pressy";
@@ -37,9 +37,13 @@ import { ExportStage, type ExportHandle } from "@/components/studio/export-stage
 import { Inspector } from "@/components/studio/inspector";
 import { OrderSheet, usePrice } from "@/components/studio/order-sheet";
 import { CodeSheet, IdeasSheet, LayersSheet, ShapesSheet, TextSheet } from "@/components/studio/tool-sheets";
+import { emptyReference, PublishSheet, ReferenceCard, ShareBanner, ShareSheet, type PublishForm, type ReferenceState } from "@/components/studio/extras";
+import type { PieceState } from "@/lib/studio/store";
 
 type Sheet = null | "text" | "shapes" | "ideas" | "code" | "layers" | "order";
 type Saved = { ok: true; batch_id: string; lines: { design_id: string; size: string; quantity: number }[]; unit_price: number; options_price: number; print_locations: string[] } | { ok: false; error: string };
+type SharedPiece = { objects: Record<string, unknown>[]; colorId: string; sizes: Record<string, number> };
+type ShareView = { ok: true; garment_type: GarmentType; pieces: SharedPiece[]; partner_done_at: string | null; from_name: string | null } | { ok: false; error: string };
 interface Community { id: string; title: string; designer_name: string; garment_type: GarmentType; color_id: string | null; objects: Record<string, unknown>[] }
 
 function ToolButton({ icon: I, label, onPress, testID, busy }: { icon: ComponentType<LucideProps>; label: string; onPress: () => void; testID?: string; busy?: boolean }) {
@@ -60,7 +64,7 @@ function ToolButton({ icon: I, label, onPress, testID, busy }: { icon: Component
  * previews the website makes, straight into the bag.
  */
 export default function DesignTab() {
-  const params = useLocalSearchParams<{ garment?: string; color?: string; community?: string; couple?: string }>();
+  const params = useLocalSearchParams<{ garment?: string; color?: string; community?: string; couple?: string; share?: string; as?: string }>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { c } = useTheme();
@@ -73,6 +77,10 @@ export default function DesignTab() {
   const [view, setView] = useState<StudioView>("front");
   const [busy, setBusy] = useState<null | "upload" | "code" | "save">(null);
   const [editTick, setEditTick] = useState(0);
+  const [reference, setReference] = useState<ReferenceState>(emptyReference);
+  const [publish, setPublish] = useState<null | { front?: string; back?: string }>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [sent, setSent] = useState(false);
 
   const q = useQuery({ queryKey: ["designer"], staleTime: 10 * 60_000, queryFn: () => rpcPublic<StudioData>("app.designer") });
   const d = q.data;
@@ -99,7 +107,14 @@ export default function DesignTab() {
   const area = useCallback((l: PrintLocation) => podArea(tpl, (garment?.code ?? "tshirt") as GarmentType, l), [tpl, garment]);
   const optionLite = useMemo<OptionLite[]>(() => (d?.options ?? []).map((o) => ({ id: o.id, group_code: o.group_code, code: o.code, price: o.price, is_default: o.is_default })), [d]);
   const choice = useMemo(() => resolveOptions(optionLite, st.choice).choice, [optionLite, st.choice]);
-  const used = useMemo(() => [...new Set(piece.objs.filter((o) => !o.hidden).map((o) => o.location))], [piece.objs]);
+  // placements picked for a "make it like this photo" request count like designed ones (same price per placement)
+  const refOn = reference.items.length > 0;
+  const refLocs = useMemo<PrintLocation[]>(() => {
+    if (!refOn) return [];
+    const ok = reference.locations.filter((l) => allowed.includes(l));
+    return ok.length ? ok : allowed.includes("front") ? ["front"] : allowed.slice(0, 1);
+  }, [refOn, reference.locations, allowed]);
+  const used = useMemo(() => [...new Set([...piece.objs.filter((o) => !o.hidden).map((o) => o.location), ...refLocs])], [piece.objs, refLocs]);
   const qty = Object.values(piece.sizes).reduce((a, b) => a + b, 0);
   const price = usePrice(garment, d?.locations ?? [], used, d?.options ?? [], choice, d?.tiers ?? [], qty);
   const locName = (l: string) => { const x = d?.locations.find((y) => y.code === l); return x ? (isAr ? x.name_ar : x.name_en) : t.designer.locations[l] ?? l; };
@@ -130,6 +145,53 @@ export default function DesignTab() {
     setView("front");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [community?.id, d]);
+
+  // ---- a couple design shared by link: the owner (?share=…) or the partner (?share=…&as=partner)
+  const share = st.share;
+  const fromShared = (p: SharedPiece | undefined, g: GarmentType): PieceState => {
+    const gm = d?.garments.find((x) => x.code === g);
+    const sizes = Object.fromEntries(Object.entries(p?.sizes ?? {}).filter(([k, n]) => (gm?.sizes ?? []).includes(k) && n > 0));
+    return { objs: fromFabric(p?.objects ?? [], SITE_URL), colorId: p?.colorId ?? "", sizes };
+  };
+  const shareLoaded = useRef<string | null>(null);
+  useEffect(() => {
+    const token = params.share;
+    if (!token || !d || shareLoaded.current === token) return;
+    shareLoaded.current = token;
+    void (async () => {
+      const r = await rpcPublic<ShareView>("share.getDesignShare", token).catch((): ShareView => ({ ok: false, error: "network" }));
+      if (!r.ok || r.pieces.length !== 2) {
+        toast.error(r.ok || r.error === "not_found" ? tr("الرابط منتهي أو غير صحيح — تكدر تبدي تصميم جديد", "This link has expired or is wrong — you can start a new design") : t.common.somethingWrong);
+        return;
+      }
+      const role = params.as === "partner" ? "partner" : "owner";
+      st.setGarment(r.garment_type);
+      st.setCouple(true);
+      st.setPieceData(0, fromShared(r.pieces[0], r.garment_type));
+      st.setPieceData(1, fromShared(r.pieces[1], r.garment_type));
+      st.setPiece(role === "partner" ? 1 : 0);
+      st.setShare({ token, role, from: r.from_name, partnerDone: r.partner_done_at });
+      setSent(false);
+      toast.info(role === "partner" ? tr("صمّم القطعة 2 — وبعدها اضغط «إرسال لشريكك»", "Design piece 2 — then press “Send to your partner”") : tr("هذا تصميمكم المشترك", "This is your shared design"));
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.share, params.as, d]);
+  // the owner waits for the partner's piece (checked every few seconds while the studio is open)
+  useEffect(() => {
+    if (!share || share.role !== "owner" || !d) return;
+    const id = setInterval(() => {
+      void rpcPublic<ShareView>("share.getDesignShare", share.token).then((r) => {
+        const cur = useStudio.getState().share;
+        if (!r.ok || !r.partner_done_at || !cur || r.partner_done_at === cur.partnerDone) return;
+        st.setPieceData(1, fromShared(r.pieces[1], r.garment_type));
+        st.setShare({ ...cur, partnerDone: r.partner_done_at });
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+        toast.success(tr("وصل تصميم شريكك للقطعة 2 💞", "Your partner's piece 2 has arrived 💞"), { label: tr("شوفه", "See it"), onPress: () => st.setPiece(1) });
+      }).catch(() => undefined);
+    }, 6000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [share?.token, share?.role, d]);
 
   // the view follows the placement being edited
   useEffect(() => { setView(viewOf(tpl, location)); }, [tpl, location]);
@@ -216,10 +278,10 @@ export default function DesignTab() {
     save_failed: tr("تعذّر حفظ التصميم — حاول بعد قليل", "Couldn't save the design — try again shortly"),
   };
   const openOrder = () => {
-    if (!piece.objs.some((o) => !o.hidden)) return toast.error(t.designer.emptyDesign);
+    if (!refOn && !piece.objs.some((o) => !o.hidden)) return toast.error(t.designer.emptyDesign);
     if (st.couple) {
       const other = st.pieces[st.piece === 0 ? 1 : 0];
-      if (!other.objs.some((o) => !o.hidden)) { toast.error(tr(`صمّم القطعة ${st.piece === 0 ? 2 : 1} كمان`, `Design piece ${st.piece === 0 ? 2 : 1} too`)); return st.setPiece(st.piece === 0 ? 1 : 0); }
+      if (!refOn && !other.objs.some((o) => !o.hidden)) { toast.error(tr(`صمّم القطعة ${st.piece === 0 ? 2 : 1} كمان`, `Design piece ${st.piece === 0 ? 2 : 1} too`)); return st.setPiece(st.piece === 0 ? 1 : 0); }
     }
     st.select(null);
     setSheet("order");
@@ -246,6 +308,7 @@ export default function DesignTab() {
           options: choice, notes: st.notes.trim() || undefined,
           box_text: st.boxText.trim() && choice.package && d.options.some((o) => o.group_code === "package" && o.code === choice.package && o.price > 0) ? st.boxText.trim() : undefined,
           community_design_id: community?.id,
+          reference: refOn ? { artwork_ids: reference.items.map((x) => x.id), note: reference.note.trim() || undefined, locations: refLocs } : undefined,
           preview_front: shots.shots.front, preview_back: shots.shots.back,
           preview_sides: sideViews.length ? Object.fromEntries(sideViews.map((v) => [v, shots.shots[v]])) : undefined,
           objects: toPayload(pc.objs),
@@ -269,6 +332,7 @@ export default function DesignTab() {
       }
       setBusy(null);
       setSheet(null);
+      setReference(emptyReference());
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       toast.success(t.designer.added, { label: tr("السلة", "Bag"), onPress: () => router.push("/cart") });
     } catch (e) {
@@ -277,6 +341,65 @@ export default function DesignTab() {
       toast.error(tr("تعذّر تجهيز المعاينة — حاول مرة ثانية", "Couldn't prepare the preview — try again"));
     }
   };
+
+  // ---------------------------------------------------------------- couples link + community
+  const piecesNow = (): SharedPiece[] => ([0, 1] as const).map((i) => {
+    const p = useStudio.getState().pieces[i];
+    return { objects: toFabric(p.objs), colorId: p.colorId || color?.id || "", sizes: Object.keys(p.sizes).length ? p.sizes : { L: 1 } };
+  });
+  const shareHref = share ? `${SITE_URL}/${locale}/design?share=${share.token}&as=partner` : "";
+  const invitePartner = async () => {
+    if (share?.role === "owner") return setShareOpen(true);
+    if (!garment) return;
+    setBusy("save");
+    const r = await rpc<{ ok: true; token: string } | { ok: false; error: string }>("share.createDesignShare", { garment_type: garment.code, pieces: piecesNow() })
+      .catch(() => ({ ok: false as const, error: "network" }));
+    setBusy(null);
+    if (!r.ok) return toast.error(r.error === "too_large" ? tr("التصميم كبير — احذف صورة وحاول مرة ثانية", "The design is too large — remove an image and try again") : errorText[r.error] ?? t.common.somethingWrong);
+    st.setShare({ token: r.token, role: "owner", from: null, partnerDone: null });
+    setShareOpen(true);
+  };
+  const sendToOwner = async () => {
+    if (!share) return;
+    const p1 = piecesNow()[1]!;
+    if (!useStudio.getState().pieces[1].objs.some((o) => !o.hidden)) {
+      if (st.piece !== 1) st.setPiece(1);
+      return toast.error(tr("صمّم القطعة 2 قبل الإرسال", "Design piece 2 before sending"));
+    }
+    setBusy("save");
+    const r = await rpc<{ ok: true } | { ok: false; error: string }>("share.savePartnerPiece", share.token, p1).catch(() => ({ ok: false as const, error: "network" }));
+    setBusy(null);
+    if (!r.ok) return toast.error(r.error === "not_found" ? tr("الرابط منتهي", "This link has expired") : r.error === "too_large" ? tr("التصميم كبير — احذف صورة وحاول مرة ثانية", "The design is too large — remove an image and try again") : t.common.somethingWrong);
+    setSent(true);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    toast.success(tr("وصل تصميمك لشريكك 💞", "Your design is on its way to your partner 💞"));
+  };
+  const leaveShare = () => { st.setShare(null); st.setCouple(false); st.setPiece(0); setSent(false); };
+  const openPublish = async () => {
+    if (!garment || !exporter.current) return;
+    if (!piece.objs.some((o) => !o.hidden)) return toast.error(t.designer.emptyDesign);
+    st.select(null);
+    setPublish({});
+    try {
+      const shots = await exporter.current.capture({ garment: garment.code, colorHex: hex, colorId: color?.id ?? "", template: tpl, objs: piece.objs.filter((o) => !o.hidden) }, ["front", "back"]);
+      setPublish({ front: shots.shots.front, back: shots.shots.back });
+    } catch {
+      setPublish(null);
+      toast.error(errorText.invalid_preview!);
+    }
+  };
+  const sendPublish = async (f: PublishForm): Promise<boolean> => {
+    if (!publish?.front || !publish.back || !garment) return false;
+    const r = await rpc<{ ok: true } | { ok: false; error: string }>("community.publishCommunityDesign", {
+      garment_type: garment.code, color_id: color?.id, fabric: toFabric(piece.objs.filter((o) => !o.hidden)),
+      preview_front: publish.front, preview_back: publish.back,
+      title: f.title.trim(), designer_name: f.name.trim(), designer_phone: f.phone.trim() || undefined,
+    }).catch(() => null);
+    if (r?.ok) return true;
+    toast.error(r?.error === "rate_limited" ? errorText.rate_limited! : r?.error === "artwork" ? tr("وحدة من الصور ما تنفع للنشر — ارفعها مرة ثانية", "One of the images can't be published — upload it again") : r?.error === "validation" && f.phone.trim() ? tr("تأكد من رقم الهاتف", "Check the phone number") : t.common.somethingWrong);
+    return false;
+  };
+  const partner = share?.role === "partner";
 
   // ---------------------------------------------------------------- render
   const boardW = Math.min(width - 32, 520);
@@ -318,6 +441,8 @@ export default function DesignTab() {
           </Animated.View>
         ) : null}
 
+        {share && st.couple && !locked ? <ShareBanner role={share.role} from={share.from} partnerDone={!!share.partnerDone} sent={sent} onOpen={() => setShareOpen(true)} /> : null}
+
         {/* couples: two pieces designed together */}
         {st.couple && !locked ? (
           <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, marginTop: 12 }}>
@@ -327,7 +452,11 @@ export default function DesignTab() {
                 <T v="label" style={{ color: st.piece === i ? c.bg : c.ink }}>{tr(`القطعة ${i + 1}`, `Piece ${i + 1}`)}</T>
               </Pressy>
             ))}
-            <Pressy accessibilityLabel={tr("قطعة وحدة", "Single piece")} onPress={() => { st.setCouple(false); st.setPiece(0); }} style={{ paddingHorizontal: 12, height: 44, borderRadius: radius.pill, borderWidth: 1, borderColor: c.line, justifyContent: "center" }}><T v="caption">{tr("وحدة", "Single")}</T></Pressy>
+            {!partner ? (
+              <Pressy testID="share-partner" accessibilityLabel={tr("خلّي شريكك يصمّم القطعة 2", "Let your partner design piece 2")} onPress={() => void invitePartner()} disabled={busy === "save"}
+                style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: c.pineSoft }}><Share2 size={19} color={c.pine} /></Pressy>
+            ) : null}
+            <Pressy accessibilityLabel={tr("قطعة وحدة", "Single piece")} onPress={share ? leaveShare : () => { st.setCouple(false); st.setPiece(0); }} style={{ paddingHorizontal: 12, height: 44, borderRadius: radius.pill, borderWidth: 1, borderColor: c.line, justifyContent: "center" }}><T v="caption">{share ? tr("إنهاء", "Leave") : tr("وحدة", "Single")}</T></Pressy>
           </View>
         ) : null}
 
@@ -419,6 +548,19 @@ export default function DesignTab() {
             </Animated.View>
           )}
         </View>
+
+        {!locked && !selected && !partner ? (
+          <View style={{ marginTop: 18, gap: 10 }}>
+            <ReferenceCard value={reference} onChange={setReference} locations={allowed} names={names} />
+            {/* the community page: its own action, separate from ordering */}
+            {!st.couple && piece.objs.some((o) => !o.hidden) ? (
+              <Pressy testID="publish-open" onPress={() => void openPublish()} style={{ marginHorizontal: 16, height: 48, borderRadius: radius.lg, borderWidth: 1, borderColor: c.amber, backgroundColor: c.amberSoft, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                <Sparkles size={17} color={c.amberDeep} />
+                <T v="label">{tr("انشر تصميمك بصفحة «تصاميم الزبائن»", "Publish on “Customer designs”")}</T>
+              </Pressy>
+            ) : null}
+          </View>
+        ) : null}
       </ScrollView>
 
       {/* sticky order bar, above the tab bar */}
@@ -427,7 +569,11 @@ export default function DesignTab() {
           <T v="caption" color="mute">{tr("سعر القطعة مع الطباعة", "Per piece with printing")}</T>
           <T v="title" testID="studio-price">{formatIQD(price.unitAfter, locale)}</T>
         </View>
-        <Button testID="studio-order" icon={ShoppingBag} title={st.couple ? tr("اطلب القطعتين", "Order both") : tr("اطلب", "Order")} onPress={openOrder} />
+        {partner ? (
+          <Button testID="partner-send" icon={sent ? undefined : Send} title={sent ? tr("انرسل ✓ — أرسل التعديل", "Sent ✓ — send changes") : tr("إرسال لشريكك", "Send to your partner")} loading={busy === "save"} onPress={() => void sendToOwner()} />
+        ) : (
+          <Button testID="studio-order" icon={ShoppingBag} title={st.couple ? tr("اطلب القطعتين", "Order both") : tr("اطلب", "Order")} onPress={openOrder} />
+        )}
       </View>
 
       <TextSheet open={sheet === "text"} onClose={() => setSheet(null)} onAdd={(txt, p) => void onText(txt, p)} />
@@ -441,6 +587,8 @@ export default function DesignTab() {
         options={d.options} choice={choice} setChoice={st.setChoice} locations={d.locations} used={used} tiers={d.tiers} settings={d.settings}
         name={st.name} setName={(v) => st.setText("name", v)} notes={st.notes} setNotes={(v) => st.setText("notes", v)} boxText={st.boxText} setBoxText={(v) => st.setText("boxText", v)}
         busy={busy === "save"} onAdd={() => void addAll()} pieceLabel={st.couple ? tr(`القطعة ${st.piece + 1} من ٢`, `Piece ${st.piece + 1} of 2`) : undefined} />
+      <PublishSheet open={!!publish} onClose={() => setPublish(null)} front={publish?.front} back={publish?.back} onSubmit={sendPublish} />
+      <ShareSheet open={shareOpen && !!shareHref} onClose={() => setShareOpen(false)} href={shareHref} />
       <ExportStage ref={exporter} />
     </View>
   );

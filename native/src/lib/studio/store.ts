@@ -23,6 +23,8 @@ interface Studio {
   boxText: string;
   past: Obj[][];
   future: Obj[][];
+  /** a couple design shared by link: the owner waits for piece 2, the partner designs it */
+  share: ShareState | null;
   /** the design before the gesture in progress started (what undo returns to) */
   pending: Obj[] | null;
   // ---- piece shortcuts (the one on the canvas)
@@ -48,12 +50,16 @@ interface Studio {
   setChoice: (c: Choice) => void;
   setText: (k: "name" | "notes" | "boxText", v: string) => void;
   reset: () => void;
+  setShare: (s: ShareState | null) => void;
+  /** puts a stored piece (from a share link) in place, keeping the other one */
+  setPieceData: (i: 0 | 1, p: PieceState) => void;
 }
+export interface ShareState { token: string; role: "owner" | "partner"; from: string | null; partnerDone: string | null }
 
 const empty = (): PieceState => ({ objs: [], colorId: "", sizes: {} });
 const initial = {
   garment: null, location: "front" as PrintLocation, piece: 0 as 0 | 1, couple: false, pieces: [empty(), empty()] as [PieceState, PieceState],
-  selected: null, choice: { addons: [] } as Choice, name: "", notes: "", boxText: "", past: [] as Obj[][], future: [] as Obj[][], pending: null as Obj[] | null,
+  selected: null, choice: { addons: [] } as Choice, name: "", notes: "", boxText: "", past: [] as Obj[][], future: [] as Obj[][], pending: null as Obj[] | null, share: null as ShareState | null,
 };
 
 export const useStudio = create<Studio>()(
@@ -129,6 +135,8 @@ export const useStudio = create<Studio>()(
         setChoice: (choice) => set({ choice }),
         setText: (k, v) => set({ [k]: v } as Partial<Studio>),
         reset: () => set({ ...initial, pieces: [empty(), empty()] }),
+        setShare: (share) => set({ share }),
+        setPieceData: (i, p) => set((s) => { const pieces = [...s.pieces] as [PieceState, PieceState]; pieces[i] = p; return { pieces, ...(i === s.piece ? { past: [], future: [], selected: null } : {}) }; }),
       };
     },
     {
@@ -136,7 +144,7 @@ export const useStudio = create<Studio>()(
       version: 1,
       storage: createJSONStorage(() => AsyncStorage),
       // the draft survives leaving the tab or closing the app; history doesn't need to
-      partialize: (s) => ({ garment: s.garment, location: s.location, piece: s.piece, couple: s.couple, pieces: s.pieces, choice: s.choice, name: s.name, notes: s.notes, boxText: s.boxText }),
+      partialize: (s) => ({ garment: s.garment, location: s.location, piece: s.piece, couple: s.couple, pieces: s.pieces, choice: s.choice, name: s.name, notes: s.notes, boxText: s.boxText, share: s.share }),
     },
   ),
 );
