@@ -6,6 +6,10 @@ import { creatorShowcase, showcaseCreators } from "@/lib/data/creators";
 import { getPortfolio } from "@/lib/data/portfolio";
 import { inWindow } from "@/lib/format";
 import type { HomepageSection } from "@/lib/types";
+import { publicEnv } from "@/lib/env";
+import { getSession, isStaffRole } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { getMyCreator } from "@/lib/creators";
 
 /**
  * What the app's screens need in one request, built from the same data functions as the website, so the
@@ -64,4 +68,29 @@ export async function catalogMeta() {
     getCategories(), getCollections(), getColors(), getSizes(), getDeliveryZones(), getSettings(),
   ]);
   return { categories, collections, colors, sizes, zones, checkout: settings.checkout, currency: settings.currency, contact: settings.contact };
+}
+
+/** Public connection details for the app's Supabase client (the same values every web page ships). */
+export async function appConfig() {
+  return { supabaseUrl: publicEnv.supabaseUrl, supabaseAnonKey: publicEnv.supabaseAnonKey, minVersion: process.env.TPAC_APP_MIN_VERSION ?? "1.0.0" };
+}
+
+/** Who is signed in: profile, role, creator status and unread counts (all from the session, never from the app). */
+export async function me() {
+  const session = await getSession();
+  if (!session) return null;
+  const supabase = await createClient();
+  const [creator, unread] = await Promise.all([
+    getMyCreator().catch(() => null),
+    supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", session.userId).eq("audience", "customer").is("read_at", null),
+  ]);
+  return {
+    id: session.userId,
+    email: session.email,
+    profile: session.profile,
+    role: session.profile?.role ?? "customer",
+    isStaff: isStaffRole(session.profile?.role),
+    creator: creator ? { status: creator.status, username: creator.username, display_name: creator.display_name, avatar_url: creator.avatar_url } : null,
+    unread: unread.count ?? 0,
+  };
 }
