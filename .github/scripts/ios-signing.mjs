@@ -2,7 +2,7 @@
 // Creates an "Apple Distribution" certificate (key made here, never leaves the runner) and an App Store profile
 // for the bundle id, then writes the .p12 and the profile for the build to use.
 // Env: ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID, BUNDLE_ID, OUT_DIR, P12_PASS, RUN (build number)
-// Prints: PROFILE_NAME=…, PROFILE_UUID=…, P12=… (append to $GITHUB_ENV)
+// Prints shell lines PROFILE_NAME='…' PROFILE_UUID='…' P12='…' to `source`
 import { createPrivateKey, sign } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -103,6 +103,7 @@ for (const dir of [join(homedir(), "Library/MobileDevice/Provisioning Profiles")
   writeFileSync(join(dir, `${uuid}.mobileprovision`), content);
 }
 
-console.log(`PROFILE_NAME=${name}`);
-console.log(`PROFILE_UUID=${uuid}`);
-console.log(`P12=${p12}`);
+const q = (v) => `'${String(v).replace(/'/g, "'\\''")}'`; // shell-quoted, for `source`
+console.log(`PROFILE_NAME=${q(name)}`);
+console.log(`PROFILE_UUID=${q(uuid)}`);
+console.log(`P12=${q(p12)}`);
