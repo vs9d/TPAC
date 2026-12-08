@@ -12,8 +12,8 @@ workflows:
         distribution_type: app_store
         bundle_identifier: iq.mrcar.app
       vars:
-        # The mrcar server the app opens (baked in: the store app never asks for an address).
-        MRCAR_URL: ""
+        # MRCAR_URL (the mrcar server the app opens, baked in so the store app never asks for an address)
+        # is set in Codemagic → the app → Environment variables, or added here once known.
         XCODE_PROJECT: markar/mobile/ios/App/App.xcodeproj
         XCODE_SCHEME: App
       node: 24
@@ -25,7 +25,7 @@ workflows:
       - name: Bake in the server address
         working_directory: markar/mobile
         script: |
-          URL="${MRCAR_URL%/}"
+          URL="${MRCAR_URL:-}"; URL="${URL%/}"
           if [ -z "$URL" ]; then echo "MRCAR_URL is empty: the app will ask for the server address on first launch"; fi
           printf 'window.MRCAR = { app: "customer", path: "/", title: "مركار", url: "%s", locked: %s };\n' "$URL" "$([ -n "$URL" ] && echo true || echo false)" > www/flavor.js
           cat www/flavor.js
