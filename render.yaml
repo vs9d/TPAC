@@ -1,0 +1,43 @@
+# One-click free demo of mrcar on Render (Blueprint).
+# Render → New → Blueprint → this repository (branch with this file) → fill ADMIN_EMAIL / ADMIN_PASSWORD → Apply.
+# DEMO: no SMS provider is configured, so the login code is shown on screen and the sandbox payment gateway is on.
+services:
+  - type: web
+    name: mrcar
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: markar
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node server/dist/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mrcar-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: OTP_SECRET
+        generateValue: true
+      - key: OTP_DEV_ECHO
+        value: "true"
+      - key: SMS_PROVIDER
+        value: console
+      - key: WEB_DIST
+        value: web/dist
+      - key: UPLOAD_DIR
+        value: /tmp/mrcar-uploads
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+
+databases:
+  - name: mrcar-db
+    plan: free
+    region: frankfurt
+    databaseName: markar
+    user: markar

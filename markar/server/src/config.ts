@@ -10,6 +10,8 @@ function env(name: string, fallback?: string): string {
 }
 
 const nodeEnv = process.env.NODE_ENV ?? "development";
+// On Render the service's public https URL is provided; use it when PUBLIC_URL etc. are not set.
+const hostUrl = process.env.RENDER_EXTERNAL_URL || "";
 const isProd = nodeEnv === "production";
 
 export const config = {
@@ -26,9 +28,9 @@ export const config = {
   smsProvider: env("SMS_PROVIDER", isProd ? "http" : "console"),
   smsHttpUrl: process.env.SMS_HTTP_URL || "",
   smsHttpToken: process.env.SMS_HTTP_TOKEN || "",
-  publicUrl: env("PUBLIC_URL", "http://localhost:5173"),
-  apiPublicUrl: env("API_PUBLIC_URL", "http://localhost:4000"),
-  corsOrigins: (process.env.CORS_ORIGINS || "http://localhost:5173").split(",").map((s) => s.trim()),
+  publicUrl: env("PUBLIC_URL", hostUrl || "http://localhost:5173"),
+  apiPublicUrl: env("API_PUBLIC_URL", hostUrl || "http://localhost:4000"),
+  corsOrigins: (process.env.CORS_ORIGINS || hostUrl || "http://localhost:5173").split(",").map((s) => s.trim()),
   uploadDir: env("UPLOAD_DIR", "./uploads"),
   osrmUrl: process.env.OSRM_URL ?? "https://router.project-osrm.org",
   vapidPublic: process.env.VAPID_PUBLIC_KEY || "",

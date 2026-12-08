@@ -61,11 +61,13 @@
   function open(origin) {
     $("setup").hidden = true; $("loading").hidden = false; $("status").hidden = false; $("change").hidden = false;
     $("status").textContent = "جاري الاتصال بـ " + origin.replace(/^https?:\/\//, "");
-    var ctrl = new AbortController(); var t = setTimeout(function () { ctrl.abort(); }, 12000);
+    // Free hosts sleep when idle and need up to a minute to wake: wait 90 s and say so.
+    var ctrl = new AbortController(); var t = setTimeout(function () { ctrl.abort(); }, 90000);
+    var slow = setTimeout(function () { $("status").textContent = "الخادم يستيقظ… قد يستغرق ذلك دقيقة في أول فتح"; }, 6000);
     // no-cors: the server's CORS list need not include the app; an opaque answer still proves it is reachable.
     fetch(origin + "/api/health", { signal: ctrl.signal, cache: "no-store", mode: "no-cors" })
-      .then(function () { clearTimeout(t); location.replace(origin + cfg.path); })
-      .catch(function () { clearTimeout(t); showSetup("تعذّر الوصول إلى الخادم. تأكد من العنوان ومن اتصال الإنترنت."); });
+      .then(function () { clearTimeout(t); clearTimeout(slow); location.replace(origin + cfg.path); })
+      .catch(function () { clearTimeout(t); clearTimeout(slow); showSetup("تعذّر الوصول إلى الخادم. تأكد من العنوان ومن اتصال الإنترنت."); });
   }
   $("setup").addEventListener("submit", function (e) {
     e.preventDefault();
