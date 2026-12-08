@@ -49,7 +49,7 @@ export function OrderFlow() {
   return (
     <Page title={titles[step]}>
       <div className="steps" style={{ marginBottom: 18 }}>{STEPS.map((s, i) => <span key={s} className={i <= idx ? "on" : ""} />)}</div>
-      {step === "vehicle" && <VehicleStep vehicles={vehicles} vehicleId={vehicleId} setVehicleId={setVehicleId} onNext={() => setStep(serviceId ? "location" : "service")} />}
+      {step === "vehicle" && <VehicleStep vehicles={vehicles} vehicleId={vehicleId} setVehicleId={setVehicleId} onNext={() => setStep("service")} />}
       {step === "service" && vehicle && <ServiceStep vehicle={vehicle} serviceId={serviceId} setServiceId={setServiceId} addons={addons} setAddons={setAddons} onNext={() => setStep("location")} />}
       {step === "location" && <LocationStep spot={spot} setSpot={setSpot} addressText={addressText} setAddressText={setAddressText} notes={notes} setNotes={setNotes}
         onNext={() => { setPlace({ lat: spot.lat, lng: spot.lng, title: addressText || L("الموقع المحدد", "Pinned location"), addressText, notes }); setStep("payment"); }} />}
@@ -141,7 +141,7 @@ function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNe
       {mains.map((s, i) => (
         <button key={s.id} className={`tile ${s.id === serviceId ? "on" : ""}`} style={{ padding: 10, borderRadius: 26 }} onClick={() => setServiceId(s.id)}>
           <div className="row" style={{ alignItems: "stretch", gap: 12 }}>
-            <div style={{ width: 96, minHeight: 96, borderRadius: 20, overflow: "hidden", flex: "none", position: "relative" }}><ServiceArt k={s.key} index={i} /></div>
+            <div style={{ width: 96, minHeight: 96, borderRadius: 20, overflow: "hidden", flex: "none", position: "relative" }}><ServiceArt k={s.key} src={s.image_url} index={i} /></div>
             <div className="grow" style={{ padding: "4px 0" }}>
               <div className="row between"><b>{pick(s, "name")}</b><span className="tick">{s.id === serviceId && <Check size={14} />}</span></div>
               {s.badge_ar && <span className="chip-s tone-sky" style={{ padding: "2px 9px", fontSize: 11, marginTop: 4 }}>{pick(s, "badge")}</span>}
@@ -157,8 +157,8 @@ function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNe
           {extras.map((s, i) => {
             const on = addons.includes(s.id);
             return (
-              <label key={s.id} className="soft-row" style={{ cursor: "pointer", boxShadow: on ? "0 0 0 2px var(--aqua-500), var(--sh-1)" : undefined }}>
-                <div className="thumb"><ServiceArt k={s.key} index={i} /></div>
+              <label key={s.id} className="soft-row" style={{ cursor: "pointer", boxShadow: on ? "0 0 0 2px var(--sun-500), var(--sh-1)" : undefined, background: on ? "var(--sun-50)" : undefined }}>
+                <div className="thumb"><ServiceArt k={s.key} src={s.image_url} index={i} /></div>
                 <div className="grow"><div className="bold small">{pick(s, "name")}</div><div className="xs muted">{pick(s, "description")}</div></div>
                 <span className="small num bold">+{money(priceOf(s, vt))}</span>
                 <input type="checkbox" checked={on} style={{ width: 20, height: 20, accentColor: "var(--aqua-600)" }} onChange={() => setAddons(on ? addons.filter((a: number) => a !== s.id) : [...addons, s.id])} />
@@ -180,7 +180,8 @@ function LocationStep({ spot, setSpot, addressText, setAddressText, notes, setNo
   const toast = useToast();
   const [coverage, setCoverage] = useState<any>(null);
   const [checking, setChecking] = useState(false);
-  const [saveAs, setSaveAs] = useState<"" | "home" | "work">("");
+  const [saveAs, setSaveAs] = useState<"" | "home" | "work" | "other">("");
+  const [otherName, setOtherName] = useState("");
   const [mapKey, setMapKey] = useState("init");
   const t = useRef<any>(null);
 
@@ -197,7 +198,7 @@ function LocationStep({ spot, setSpot, addressText, setAddressText, notes, setNo
   }
   const next = async () => {
     if (saveAs) {
-      await api.post("/customer/addresses", { label: saveAs, title: saveAs === "home" ? L("المنزل", "Home") : L("العمل", "Work"), lat: spot.lat, lng: spot.lng, addressText, notes })
+      await api.post("/customer/addresses", { label: saveAs, title: saveAs === "home" ? L("البيت", "Home") : saveAs === "work" ? L("العمل", "Work") : (otherName.trim() || L("مكان آخر", "Other place")), lat: spot.lat, lng: spot.lng, addressText, notes })
         .catch((e) => toast.error(e.message));
     }
     onNext();
@@ -206,7 +207,7 @@ function LocationStep({ spot, setSpot, addressText, setAddressText, notes, setNo
     <div className="stack">
       <div style={{ position: "relative", height: 320, borderRadius: 22, overflow: "hidden", border: "1px solid var(--border)" }}>
         <MapView key={mapKey} center={spot} zoom={16} onMove={(c) => setSpot(c)} />
-        <div className="map-center-pin"><svg width="38" height="50" viewBox="0 0 34 44"><path d="M17 1C8.2 1 1 8 1 16.7 1 28.5 17 43 17 43s16-14.5 16-26.3C33 8 25.8 1 17 1z" fill="#0b1220" stroke="white" strokeWidth="2" /><circle cx="17" cy="16.5" r="6" fill="#3ccfe0" /></svg></div>
+        <div className="map-center-pin"><svg width="38" height="50" viewBox="0 0 34 44"><path d="M17 1C8.2 1 1 8 1 16.7 1 28.5 17 43 17 43s16-14.5 16-26.3C33 8 25.8 1 17 1z" fill="#151517" stroke="white" strokeWidth="2" /><circle cx="17" cy="16.5" r="6" fill="#feca02" /></svg></div>
         <button className="btn secondary sm" style={{ position: "absolute", bottom: 12, insetInlineEnd: 12, zIndex: 600, boxShadow: "var(--sh-2)" }} onClick={findMe}><Crosshair size={16} />{L("موقعي", "My location")}</button>
       </div>
       <div className="small muted center">{L("حرّك الخريطة لوضع الدبوس فوق سيارتك تماماً", "Move the map so the pin sits on your car")}</div>
@@ -219,12 +220,13 @@ function LocationStep({ spot, setSpot, addressText, setAddressText, notes, setNo
       )}
       <Field label={L("العنوان (اختياري)", "Address (optional)")}><input className="input" placeholder={L("مثال: الكرادة، قرب جامع…", "e.g. street, nearby landmark")} value={addressText} onChange={(e) => setAddressText(e.target.value)} /></Field>
       <Field label={L("ملاحظات للكابتن", "Notes for the captain")}><textarea className="input" placeholder={L("مثال: السيارة في الكراج، الباب الأزرق", "e.g. car is in the garage, blue gate")} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-      <div className="row">
-        <span className="small muted grow">{L("احفظ هذا الموقع", "Save this place")}</span>
-        <div className="seg" style={{ width: 230 }}>
-          {(["", "home", "work"] as const).map((k) => <button key={k} className={saveAs === k ? "on" : ""} onClick={() => setSaveAs(k)}>{k === "" ? L("لا", "No") : k === "home" ? L("المنزل", "Home") : L("العمل", "Work")}</button>)}
+      <Field label={L("احفظ هذا الموقع باسم", "Save this place as")}>
+        <div className="row wrap" style={{ gap: 8 }}>
+          {([["home", L("البيت", "Home"), <HomeIcon size={16} />], ["work", L("العمل", "Work"), <Briefcase size={16} />], ["other", L("أخرى", "Other"), <MapPin size={16} />]] as const).map(([k, label, icon]) =>
+            <button key={k} type="button" className={`chip ${saveAs === k ? "on" : ""}`} style={{ padding: "9px 15px" }} onClick={() => setSaveAs(saveAs === k ? "" : k)}>{icon}{label}</button>)}
         </div>
-      </div>
+        {saveAs === "other" && <input className="input" style={{ marginTop: 8 }} maxLength={40} placeholder={L("مثال: بيت أهلي، النادي…", "e.g. parents' house, gym…")} value={otherName} onChange={(e) => setOtherName(e.target.value)} />}
+      </Field>
       <Button variant="primary" size="lg" block loading={checking && !coverage} disabled={!coverage?.ok} onClick={next}>{L("تأكيد الموقع", "Confirm location")}</Button>
     </div>
   );

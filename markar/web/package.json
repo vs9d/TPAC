@@ -18,7 +18,8 @@
     "vite": "^8.4.1"
   },
   "dependencies": {
-    "@fontsource-variable/readex-pro": "^5.3.1",
+    "@fontsource-variable/alexandria": "^5.3.1",
+    "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.88.0",
     "react": "^19.3.1",

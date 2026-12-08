@@ -34,7 +34,7 @@ export function ServiceDetail() {
   return (
     <div className="app">
       <div className="detail-hero">
-        <ServiceArt k={s.key} index={index} />
+        <ServiceArt k={s.key} src={s.image_url} index={index} eager />
         <div className="float-ctl">
           <button className="btn round glass" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))} aria-label={L("رجوع", "Back")}><Back size={22} /></button>
           {s.badge_ar && <span className="chip-w" style={{ alignSelf: "center" }}><Sparkles size={13} />{pick(s, "badge")}</span>}
@@ -83,7 +83,7 @@ export function ServiceDetail() {
             <div className="soft-list">
               {addons.map((a, i) => (
                 <div key={a.id} className="soft-row">
-                  <div className="thumb"><ServiceArt k={a.key} index={i} /></div>
+                  <div className="thumb"><ServiceArt k={a.key} src={a.image_url} index={i} /></div>
                   <div className="grow"><div className="small bold">{pick(a, "name")}</div><div className="xs muted ellipsis">{pick(a, "description")}</div></div>
                   {typeId && a.prices?.[typeId] != null && <span className="chip-s tone-sky num" style={{ fontSize: 12 }}>+{money(a.prices[typeId])}</span>}
                 </div>

@@ -134,7 +134,7 @@ function Today() {
           {days.map((x, i) => (
             <div key={x.key}>
               <div className={`d ${i === 6 ? "today" : ""}`}>{x.label}</div>
-              <div className="n"><Ring value={x.orders / maxDay} size={38} stroke={4} color={i === 6 ? "var(--aqua-500)" : "var(--lav)"}><b className="num" style={{ fontSize: 13 }}>{x.orders}</b></Ring></div>
+              <div className="n"><Ring value={x.orders / maxDay} size={38} stroke={4} color={i === 6 ? "var(--sun-500)" : "var(--aqua-500)"}><b className="num" style={{ fontSize: 13 }}>{x.orders}</b></Ring></div>
             </div>
           ))}
         </div>
@@ -196,7 +196,7 @@ function OfferSheet() {
         <div className="grid-3" style={{ marginTop: 16 }}>
           <div><div className="xs" style={{ opacity: .6 }}>{L("المسافة", "Distance")}</div><b className="num">{km(offer.offer.distance_m)}</b></div>
           <div><div className="xs" style={{ opacity: .6 }}>{L("الوصول", "ETA")}</div><b className="num">{mins(offer.offer.eta_seconds)}</b></div>
-          <div><div className="xs" style={{ opacity: .6 }}>{L("ربحك التقديري", "Est. earning")}</div><b className="num" style={{ color: "var(--aqua-400)" }}>{est == null ? "—" : money(est)}</b></div>
+          <div><div className="xs" style={{ opacity: .6 }}>{L("ربحك التقديري", "Est. earning")}</div><b className="num" style={{ color: "var(--sun-500)" }}>{est == null ? "—" : money(est)}</b></div>
         </div>
         {o.items?.length > 1 && <div className="xs" style={{ marginTop: 10, opacity: .8 }}>{L("إضافات", "Add-ons")}: {o.items.filter((i: any) => i.kind === "addon").map((i: any) => pick(i, "name")).join("، ")}</div>}
         <div className="row small" style={{ marginTop: 10, opacity: .85 }}><MapPin size={14} />{o.address_text || o.zone_name_ar || L("موقع على الخريطة", "Pinned location")}</div>
@@ -268,7 +268,7 @@ function Job() {
       <div className="card" style={{ padding: 0, overflow: "hidden" }}>
         <div style={{ height: 300, position: "relative" }}>
           <MapView center={{ lat: order.lat, lng: order.lng }} zoom={15} markers={markers} fit fitKey={`${order.status}-${!!me}`}
-            lines={routeLine ? [{ id: "route", points: routeLine, color: "#12b5cb", weight: 5 }] : straight && moving ? [{ id: "line", points: straight, dashed: true, color: "#0b1220" }] : []} />
+            lines={routeLine ? [{ id: "route", points: routeLine, color: "#05a4b5", weight: 5 }] : straight && moving ? [{ id: "line", points: straight, dashed: true, color: "#151517" }] : []} />
           <div style={{ position: "absolute", top: 10, insetInlineStart: 10, zIndex: 600 }}><StatusBadge status={order.status} /></div>
         </div>
         {moving && <div className="row between" style={{ padding: "12px 16px" }}>

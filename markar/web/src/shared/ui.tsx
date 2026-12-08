@@ -5,16 +5,9 @@ import { L } from "./i18n";
 // ---------------------------------------------------------------- Brand
 export function Logo({ size = 34, light = false, word = true }: { size?: number; light?: boolean; word?: boolean }) {
   return (
-    <span className="brand" style={{ color: light ? "#fff" : "var(--ink-900)" }}>
-      <svg width={size} height={size} viewBox="0 0 512 512" aria-hidden>
-        <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3CCFE0" /><stop offset="1" stopColor="#0E97AA" /></linearGradient></defs>
-        <rect width="512" height="512" rx="128" fill={light ? "rgba(255,255,255,.08)" : "#0B1220"} />
-        <path d="M256 72c64 76 124 152 124 224a124 124 0 0 1-248 0c0-72 60-148 124-224z" fill="url(#lg)" />
-        <path d="M176 338h160a14 14 0 0 0 14-14v-20a18 18 0 0 0-12-17l-26-9-24-34a20 20 0 0 0-16-8h-58a20 20 0 0 0-16 8l-24 34-26 9a18 18 0 0 0-12 17v20a14 14 0 0 0 14 14z" fill="#0B1220" />
-        <path d="M222 252h68l18 26H204z" fill="#3CCFE0" opacity=".55" />
-        <circle cx="206" cy="340" r="19" fill="#0B1220" stroke="#1BB3C6" strokeWidth="7" /><circle cx="306" cy="340" r="19" fill="#0B1220" stroke="#1BB3C6" strokeWidth="7" />
-      </svg>
-      {word && <span className="word">{L("مركار", "Markar")}</span>}
+    <span className="brand" aria-label={L("مركار", "mrcar")}>
+      <img src="/img/logo-icon-192.png" width={size} height={size} alt="" style={{ borderRadius: size * 0.24 }} />
+      {word && <img src={light ? "/img/wordmark-white.png" : "/img/wordmark.png"} alt={L("مركار", "mrcar")} style={{ height: Math.round(size * 0.6), width: "auto" }} />}
     </span>
   );
 }
@@ -182,7 +175,7 @@ export function Ring({ value, size = 74, stroke = 7, color = "var(--aqua-500)", 
 }
 
 /** Segmented half-circle gauge (fills right-to-left in Arabic). `value` is 0..1. */
-export function Gauge({ value, width = 250, segments = 12, thickness = 30, colors = ["#8be6ef", "#12b5cb", "#0b7f90"], children }:
+export function Gauge({ value, width = 250, segments = 12, thickness = 30, colors = ["#2fc0cf", "#05a4b5", "#feca02"], children }:
   { value: number; width?: number; segments?: number; thickness?: number; colors?: string[]; children?: ReactNode }) {
   const cx = width / 2, rOut = width / 2 - 5, rIn = rOut - thickness, h = width / 2 + 4, cy = h - 2;
   const filled = Math.round(Math.max(0, Math.min(1, value)) * segments);
@@ -196,7 +189,7 @@ export function Gauge({ value, width = 250, segments = 12, thickness = 30, color
       <svg width={width} height={h} aria-hidden style={{ transform: rtl ? "scaleX(-1)" : undefined, overflow: "visible" }}>
         {Array.from({ length: segments }).map((_, i) => {
           const a0 = 180 - i * (span + gapDeg), a1 = a0 - span;
-          const col = i < filled ? mix(i) : "#e6eaf1";
+          const col = i < filled ? mix(i) : "#ececea";
           return <path key={i} d={`M${at(rOut, a0)}A${rOut} ${rOut} 0 0 1 ${at(rOut, a1)}L${at(rIn, a1)}A${rIn} ${rIn} 0 0 0 ${at(rIn, a0)}Z`}
             fill={col} stroke={col} strokeWidth={5} strokeLinejoin="round" style={{ transition: `fill .4s ${i * 45}ms, stroke .4s ${i * 45}ms` }} />;
         })}

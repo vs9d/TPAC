@@ -35,12 +35,12 @@ function App() {
           <Route path="orders" element={<Orders />} />
           <Route path="wallet" element={<Wallet />} />
           <Route path="profile" element={<Profile />} />
+          <Route path="subscriptions" element={<Subscriptions />} />
+          <Route path="gifts" element={<Gifts />} />
         </Route>
         <Route path="order" element={<OrderFlow />} />
         <Route path="service/:id" element={<ServiceDetail />} />
         <Route path="orders/:id" element={<Tracking />} />
-        <Route path="subscriptions" element={<Subscriptions />} />
-        <Route path="gifts" element={<Gifts />} />
         <Route path="loyalty" element={<Loyalty />} />
         <Route path="page/:key" element={<ContentPage />} />
         <Route path="pay/return" element={<PayReturn />} />

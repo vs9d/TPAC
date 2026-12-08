@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Droplets, MapPin, Phone, ShieldCheck, Sparkles, Wallet } from "lucide-react";
-import { HeroArt } from "./art";
+import { ArrowLeft, ArrowRight, Phone, ShieldCheck } from "lucide-react";
+import { PHOTOS } from "./art";
 import type { Api } from "./api";
 import { isRtl, L, useI18n } from "./i18n";
 import { Button, ErrorBox, Field, Logo } from "./ui";
@@ -50,27 +50,17 @@ export function OtpLogin({ api, audience, title, subtitle, askName = true, refer
   ];
   const [slide, setSlide] = useState(0);
   useEffect(() => { const t = setInterval(() => setSlide((x) => (x + 1) % 3), 5000); return () => clearInterval(t); }, []);
-  const chips = audience === "captain" ? [
-    { text: L("طلبات قريبة", "Nearby jobs"), icon: <MapPin size={14} color="var(--lav)" />, pos: { top: "26%", insetInlineStart: "7%" } },
-    { text: L("أرباح يومية", "Daily earnings"), icon: <Wallet size={14} color="var(--lime)" />, pos: { top: "40%", insetInlineEnd: "8%" } },
-    { text: L("مكافآت", "Bonuses"), icon: <Sparkles size={14} color="var(--peach)" />, pos: { bottom: "16%", insetInlineStart: "10%" } },
-  ] : [
-    { text: L("رغوة كثيفة", "Rich foam"), icon: <Droplets size={14} color="var(--aqua-600)" />, pos: { top: "26%", insetInlineStart: "7%" } },
-    { text: L("تلميع ولمعان", "Shine & polish"), icon: <Sparkles size={14} color="var(--peach)" />, pos: { top: "40%", insetInlineEnd: "8%" } },
-    { text: L("حتى باب بيتك", "Right to your door"), icon: <MapPin size={14} color="var(--lav)" />, pos: { bottom: "16%", insetInlineStart: "10%" } },
-  ];
+  // Real mrcar photography, one per slide (cross-faded).
+  const photos = audience === "captain" ? [PHOTOS.gift, PHOTOS.rider, PHOTOS.interior] : [PHOTOS.hero, PHOTOS.rider, PHOTOS.foam];
 
   return (
     <div className="app onb">
       <div className="onb-art">
-        <HeroArt tone={audience === "captain" ? "lav" : "sky"} />
+        {photos.map((src, i) => <img key={src} className="photo" src={src} alt="" style={{ opacity: i === slide ? 1 : 0, transition: "opacity .8s ease", transform: i === slide ? "scale(1.04)" : "scale(1)", transitionProperty: "opacity, transform", transitionDuration: ".8s, 6s" }} />)}
         <div className="onb-top">
           <span className="glass" style={{ borderRadius: 18, padding: "6px 10px 6px 6px", display: "inline-flex" }}><Logo size={30} /></span>
           <button className="btn sm glass" style={{ borderRadius: 999, color: "var(--text)" }} onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? "English" : "العربية"}</button>
         </div>
-        {chips.map((c, i) => (
-          <span key={i} className="float chip-w" style={{ ...c.pos, padding: "8px 13px", fontSize: 13 }}>{c.icon}{c.text}</span>
-        ))}
       </div>
       <div className="onb-copy" aria-live="polite">
         <h1 key={`t${slide}`} className="rise">{slides[slide].t}</h1>

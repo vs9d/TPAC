@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Bell, ChevronLeft, ChevronRight, Clock, Crown, Droplet, Droplets, Gift, LayoutGrid, MapPin, RefreshCw, Sparkles, Ticket, Wallet as WalletIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, CalendarCheck, Check, ChevronLeft, ChevronRight, Clock, CreditCard, Crown, Droplet, Droplets, Gift, MapPin, RefreshCw, Ticket } from "lucide-react";
 import { useLoad } from "../shared/hooks";
 import { isRtl, L, money, num, pick, date } from "../shared/i18n";
 import { locate } from "../shared/map";
 import { NotificationsSheet } from "../shared/notifications";
 import { useSocketEvent } from "../shared/socket";
 import { CUSTOMER_STEPS, StatusBadge } from "../shared/status";
-import { ServiceArt } from "../shared/art";
-import { Button, ErrorBox, Gauge, Ring, Skeleton } from "../shared/ui";
+import { PHOTOS, ServiceArt } from "../shared/art";
+import { Button, ErrorBox, Gauge, Logo, Ring, Skeleton } from "../shared/ui";
 import { api, priceOf, sock, useData } from "./ctx";
 
 export type PickedPlace = { lat: number; lng: number; title: string; addressText?: string | null; notes?: string | null };
@@ -28,8 +28,11 @@ export function Home() {
   const [place, setP] = useState<PickedPlace | null>(getPlace());
   const [coverage, setCoverage] = useState<{ ok: boolean; message?: string; zone?: any } | null>(null);
   const [notif, setNotif] = useState(false);
-  const [cat, setCat] = useState<string>("all");
+  const vehicles = useLoad<any[]>(api, "/customer/vehicles");
+  const [size, setSize] = useState<number | null>(null);
+  const [pickId, setPickId] = useState<number | null>(null);
   const Chevron = isRtl() ? ChevronLeft : ChevronRight;
+  const Arrow = isRtl() ? ArrowLeft : ArrowRight;
 
   useSocketEvent(sock, "order:update", () => void reload());
   useSocketEvent(sock, "notification", () => void reload());
@@ -44,8 +47,12 @@ export function Home() {
   const services = catalog?.services ?? [];
   const mains = services.filter((s) => s.kind === "main");
   const addons = services.filter((s) => s.kind === "addon");
-  const shown = cat === "all" ? services : cat === "addons" ? addons : services.filter((s) => String(s.id) === cat);
   const sedan = catalog?.vehicleTypes[0]?.id;
+  // Car size for the price list: the customer's default car, else the first type (they can switch).
+  const myType = (vehicles.data?.find((v) => v.is_default) ?? vehicles.data?.[0])?.vehicle_type_id;
+  const vt = size ?? myType ?? sedan;
+  const sizeMains = mains.filter((s) => vt == null || priceOf(s, vt) != null);
+  const chosen = pickId ?? sizeMains[0]?.id;
   const subs: any[] = data?.subscriptions ?? [];
   const sub = subs[0];
   const washesLeft = subs.reduce((a, x) => a + (x.remaining ?? 0), 0) + (data?.credits ?? 0);
@@ -61,13 +68,16 @@ export function Home() {
           <div className="greet">
             <div className="avatar">{(firstName || "م").slice(0, 1)}</div>
             <div>
-              <div className="small muted">{greeting()} 👋</div>
+              <div className="small muted">{greeting()}</div>
               {me ? <h1>{firstName || L("أهلاً بك", "Welcome")}</h1> : <Skeleton h={26} w={130} />}
             </div>
           </div>
-          <button className="btn round" onClick={() => setNotif(true)} aria-label={L("الإشعارات", "Notifications")}>
-            <Bell size={20} />{data?.unread > 0 && <span className="dot-badge" />}
-          </button>
+          <div className="row" style={{ gap: 8 }}>
+            <Logo size={30} word={false} />
+            <button className="btn round" onClick={() => setNotif(true)} aria-label={L("الإشعارات", "Notifications")}>
+              <Bell size={20} />{data?.unread > 0 && <span className="dot-badge" />}
+            </button>
+          </div>
         </div>
         <button className="loc-pill glass" onClick={() => nav("/order?step=location")}>
           <span className="ic"><MapPin size={17} /></span>
@@ -79,41 +89,24 @@ export function Home() {
           <span className="xs muted" style={{ paddingInlineEnd: 6 }}>{L("تغيير", "Change")}</span>
         </button>
 
-        <div className="card rise" style={{ marginTop: 16, borderRadius: 30, padding: "18px 16px 16px", textAlign: "center" }}>
-          <div className="row between" style={{ marginBottom: 6 }}>
-            <span className="chip-s tone-sky"><Droplets size={14} />{L("لمعان سيارتك", "Your car's shine")}</span>
-            <span className="xs faint">{data?.washesDone ? L(`${num(data.washesDone)} غسلة مكتملة`, `${num(data.washesDone)} washes done`) : ""}</span>
-          </div>
-          <div style={{ display: "flex", justifyContent: "center" }}>
-            <Gauge value={shine} width={248}>
-              {loading && !data ? <Skeleton h={34} w={80} style={{ margin: "0 auto" }} /> : <>
-                <b className="num">{days == null ? "—" : `${Math.round(shine * 100)}%`}</b>
-                <span className="small muted">{days == null ? L("لم تغسل سيارتك معنا بعد", "No wash with us yet")
-                  : days < 1 ? L("غُسلت اليوم ✨", "Washed today ✨") : L(`آخر غسلة قبل ${Math.floor(days)} يوم`, `Last wash ${Math.floor(days)} days ago`)}</span>
-              </>}
-            </Gauge>
-          </div>
-          <Button variant="dark" size="lg" block style={{ marginTop: 14 }} icon={<Sparkles size={20} />} onClick={() => nav("/order")}>{L("اطلب غسلة الآن", "Order a wash now")}</Button>
-        </div>
+        <button className="book-hero rise" style={{ marginTop: 14 }} onClick={() => nav(chosen ? `/order?service=${chosen}` : "/order")}>
+          <img className="photo" src={PHOTOS.book} alt="" />
+          <span className="copy">
+            <b>{L("احجز غسلة بمكانك", "Book a wash where you are")}</b>
+            <span className="small" style={{ opacity: .9 }}>{L("كابتن مركار يوصلك وين ما تكون", "An mrcar captain comes to you")}</span>
+            <span className="go"><Arrow size={22} /></span>
+          </span>
+        </button>
       </section>
 
       <main className="app-main v2">
         {error && <ErrorBox message={error} onRetry={reload} />}
 
-        <div className="stat-tiles rise d1">
-          <Link to="/wallet" className="stat-tile"><div className="dot-ic tone-sky"><WalletIcon size={22} /></div><span className="k">{L("المحفظة", "Wallet")}</span>
-            <span className="v num">{me ? money(me.wallet_balance) : <Skeleton h={18} w={70} />}</span></Link>
-          <Link to="/loyalty" className="stat-tile"><div className="dot-ic tone-gold"><Crown size={22} /></div><span className="k">{me?.tier_name_ar ? pick(me, "tier_name") : L("النقاط", "Points")}</span>
-            <span className="v num">{me ? num(me.points_balance) : <Skeleton h={18} w={50} />}</span></Link>
-          <Link to="/subscriptions" className="stat-tile"><div className="dot-ic tone-lav"><Ticket size={22} /></div><span className="k">{L("غسلات متاحة", "Washes left")}</span>
-            <span className="v num">{data ? num(washesLeft) : <Skeleton h={18} w={30} />}</span></Link>
-        </div>
-
         {data?.activeOrders?.map((o: any) => {
           const idx = Math.max(0, CUSTOMER_STEPS.indexOf(o.status));
           return (
-            <Link key={o.id} to={`/orders/${o.id}`} className="card tap ink rise" style={{ display: "flex", gap: 14, alignItems: "center", marginTop: 14, borderRadius: 28 }}>
-              <Ring value={(idx + 1) / CUSTOMER_STEPS.length} size={66} stroke={7} color="var(--aqua-400)" track="rgba(255,255,255,.12)">
+            <Link key={o.id} to={`/orders/${o.id}`} className="card tap ink rise" style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 14, borderRadius: 28 }}>
+              <Ring value={(idx + 1) / CUSTOMER_STEPS.length} size={66} stroke={7} color="var(--sun-500)" track="rgba(255,255,255,.12)">
                 <b style={{ fontSize: 15 }} className="num">{idx + 1}/{CUSTOMER_STEPS.length}</b>
               </Ring>
               <div className="grow">
@@ -126,43 +119,94 @@ export function Home() {
           );
         })}
 
-        <div className="section-title"><h2>{L("خدماتنا", "Our services")}</h2><span className="xs faint">{L("الأسعار حسب فئة سيارتك", "Prices by car type")}</span></div>
-        <div className="cat-row">
-          <CatChip on={cat === "all"} onClick={() => setCat("all")} label={L("الكل", "All")} icon={<LayoutGrid size={24} />} />
-          {mains.map((s, i) => <CatChip key={s.id} on={cat === String(s.id)} onClick={() => setCat(String(s.id))} label={pick(s, "name")} art={<ServiceArt k={s.key} index={i} />} />)}
-          {addons.length > 0 && <CatChip on={cat === "addons"} onClick={() => setCat("addons")} label={L("الإضافات", "Extras")} icon={<Sparkles size={24} />} />}
+        <div className="section-title" style={{ marginTop: 6 }}><h2>{L("حجم سيارتك", "Your car size")}</h2><span className="xs faint">{L("الأسعار حسب الحجم", "Prices by size")}</span></div>
+        <div className="size-row">
+          {!catalog ? [1, 2, 3, 4].map((i) => <Skeleton key={i} h={70} r={18} />) : catalog.vehicleTypes.map((t) => (
+            <button key={t.id} className={`size ${vt === t.id ? "on" : ""}`} onClick={() => { setSize(t.id); setPickId(null); }}>
+              <SizeCar k={t.key} />{pick(t, "name")}
+            </button>
+          ))}
         </div>
-        <div className="art-grid" style={{ marginTop: 14 }}>
-          {services.length === 0 ? [1, 2, 3, 4].map((i) => <Skeleton key={i} h={196} r={26} />) : shown.map((s, i) => {
-            const from = Math.min(...Object.values<number>(s.prices ?? {}));
+
+        <div className="section-title"><h2>{L("اختر الغسلة", "Choose your wash")}</h2></div>
+        <div className="svc-rows">
+          {services.length === 0 ? [1, 2].map((i) => <Skeleton key={i} h={78} r={22} />) : sizeMains.map((s, i) => {
+            const on = s.id === chosen;
             return (
-              <button key={s.id} className="art-card" onClick={() => nav(`/service/${s.id}`)}>
-                <div className="art">
-                  <ServiceArt k={s.key} index={i} />
-                  <div className="top">
-                    <span className="chip-g"><Clock size={12} />{s.duration_min} {L("د", "min")}</span>
-                    {s.badge_ar && <span className="chip-w" style={{ fontSize: 11 }}>{pick(s, "badge")}</span>}
+              <div key={s.id} className={`svc-row ${on ? "on" : ""}`} role="radio" aria-checked={on} tabIndex={0}
+                onClick={() => setPickId(s.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setPickId(s.id); }}>
+                <div className="thumb"><ServiceArt k={s.key} src={s.image_url} index={i} /></div>
+                <div className="grow">
+                  <div className="bold">{pick(s, "name")}</div>
+                  <div className="xs muted ellipsis">{pick(s, "description")}</div>
+                  <div className="row" style={{ gap: 10, marginTop: 4 }}>
+                    <span className="p num">{vt != null ? money(priceOf(s, vt)) : ""}</span>
+                    <span className="xs muted row" style={{ gap: 3 }}><Clock size={12} />{s.duration_min} {L("د", "min")}</span>
                   </div>
                 </div>
-                <div className="body">
-                  <h3>{pick(s, "name")}</h3>
-                  {Number.isFinite(from) && <span className="price"><Droplet size={13} fill="currentColor" />{s.kind === "addon" ? "+" : L("من ", "from ")}<span className="num">{money(from)}</span></span>}
-                </div>
-              </button>
+                <button className="btn round" style={{ width: 36, minHeight: 36 }} aria-label={L("التفاصيل", "Details")} onClick={(e) => { e.stopPropagation(); nav(`/service/${s.id}`); }}><Chevron size={16} /></button>
+                <span className="radio">{on && <Check size={15} strokeWidth={3} />}</span>
+              </div>
             );
           })}
         </div>
+        <Button variant="primary" size="lg" block style={{ marginTop: 14 }} icon={<CalendarCheck size={20} />} disabled={!chosen} onClick={() => nav(`/order?service=${chosen}`)}>{L("احجز الآن", "Book now")}</Button>
+
+        <div className="feat-grid" style={{ marginTop: 22 }}>
+          <Feature to="/gifts" icon={<Gift size={24} />} label={L("إهداء غسلة أو اشتراك", "Gift a wash")} badge={data?.pendingGifts} />
+          <Feature to="/subscriptions" icon={<CalendarCheck size={24} />} label={L("اشتراكات شهرية", "Monthly plans")} badge={data?.credits} />
+          <Feature to="/loyalty" icon={<Crown size={24} />} label={L("برنامج الولاء", "Loyalty")} />
+          <Feature to="/wallet" icon={<CreditCard size={24} />} label={L("المحفظة والدفع", "Wallet & pay")} />
+        </div>
+
+        <div className="card rise" style={{ marginTop: 22, borderRadius: 30, padding: "18px 16px 16px", textAlign: "center" }}>
+          <div className="row between" style={{ marginBottom: 6 }}>
+            <span className="chip-s tone-sky"><Droplets size={14} />{L("لمعان سيارتك", "Your car's shine")}</span>
+            <span className="xs faint">{data?.washesDone ? L(`${num(data.washesDone)} غسلة مكتملة`, `${num(data.washesDone)} washes done`) : ""}</span>
+          </div>
+          <div style={{ display: "flex", justifyContent: "center" }}>
+            <Gauge value={shine} width={232} colors={["#05a4b5", "#2fc0cf", "#feca02", "#ffd83d"]}>
+              {loading && !data ? <Skeleton h={34} w={80} style={{ margin: "0 auto" }} /> : <>
+                <b className="num">{days == null ? "—" : `${Math.round(shine * 100)}%`}</b>
+                <span className="small muted">{days == null ? L("لم تغسل سيارتك معنا بعد", "No wash with us yet")
+                  : days < 1 ? L("غُسلت اليوم ✨", "Washed today ✨") : L(`آخر غسلة قبل ${Math.floor(days)} يوم`, `Last wash ${Math.floor(days)} days ago`)}</span>
+              </>}
+            </Gauge>
+          </div>
+          <div className="row" style={{ justifyContent: "center", gap: 18, marginTop: 10 }}>
+            <Link to="/wallet" className="small"><span className="muted">{L("المحفظة", "Wallet")} </span><b className="num">{me ? money(me.wallet_balance) : "—"}</b></Link>
+            <Link to="/subscriptions" className="small"><span className="muted">{L("غسلات متاحة", "Washes left")} </span><b className="num">{data ? num(washesLeft) : "—"}</b></Link>
+          </div>
+        </div>
+
+        {addons.length > 0 && <>
+          <div className="section-title"><h2>{L("خدمات إضافية", "Extras")}</h2><span className="xs faint">{L("تُضاف مع غسلتك", "Add to your wash")}</span></div>
+          <div className="hscroll">
+            {addons.map((s, i) => (
+              <button key={s.id} className="art-card" style={{ width: 168 }} onClick={() => nav(`/service/${s.id}`)}>
+                <div className="art" style={{ height: 110 }}>
+                  <ServiceArt k={s.key} src={s.image_url} index={i} />
+                  <div className="top"><span className="chip-g"><Clock size={12} />{s.duration_min} {L("د", "min")}</span></div>
+                </div>
+                <div className="body">
+                  <h3 style={{ fontSize: 14.5 }}>{pick(s, "name")}</h3>
+                  {vt != null && priceOf(s, vt) != null && <span className="price"><Droplet size={13} fill="currentColor" />+<span className="num">{money(priceOf(s, vt))}</span></span>}
+                </div>
+              </button>
+            ))}
+          </div>
+        </>}
 
         <div className="section-title"><h2>{L("الاشتراكات الشهرية", "Monthly plans")}</h2><Link to="/subscriptions" className="link">{L("عرض الكل", "See all")}</Link></div>
         {sub ? (
           <Link to="/subscriptions" className="card tap" style={{ display: "flex", alignItems: "center", gap: 16, borderRadius: 28 }}>
-            <Ring value={sub.remaining / sub.washes_total} size={84} stroke={9} color="var(--lav)">
+            <Ring value={sub.remaining / sub.washes_total} size={84} stroke={9} color="var(--sun-500)">
               <b className="num" style={{ fontSize: 22 }}>{sub.remaining}</b><small>{L(`من ${sub.washes_total}`, `of ${sub.washes_total}`)}</small>
             </Ring>
             <div className="grow">
               <div className="bold">{pick(sub.plan_snapshot, "name")}</div>
               <div className="small muted">{L("غسلات متبقية في اشتراكك", "washes left on your plan")}</div>
-              <div className="chip-s tone-lav" style={{ marginTop: 8, padding: "4px 10px", fontSize: 12 }}>{L("حتى", "until")} {date(sub.expires_at)}</div>
+              <div className="badge sun" style={{ marginTop: 8 }}>{L("حتى", "until")} {date(sub.expires_at)}</div>
             </div>
           </Link>
         ) : (
@@ -170,16 +214,16 @@ export function Home() {
             {(catalog?.plans ?? []).slice(0, 4).map((p, i) => {
               const base = sedan ? priceOf(catalog?.services.find((s) => s.id === p.service_ids[0]), sedan) : undefined;
               const save = base ? Math.max(0, Math.round(100 - (p.price / p.washes / base) * 100)) : 0;
-              const tone = (["tone-lav", "tone-peach", "tone-lime", "tone-sky"] as const)[i % 4];
+              const dark = i % 2 === 1;
               return (
-                <Link key={p.id} to="/subscriptions" className={`card tap ${tone}`} style={{ width: 220, borderRadius: 28, border: 0, color: "var(--text)" }}>
+                <Link key={p.id} to="/subscriptions" className="card tap" style={{ width: 220, borderRadius: 28, border: 0, background: dark ? "var(--ink-950)" : "var(--sun-500)", color: dark ? "#fff" : "var(--ink-950)" }}>
                   <div className="row between">
-                    <Ring value={1} size={58} stroke={6} color="currentColor" track="rgba(255,255,255,.6)"><b className="num">{p.washes}</b></Ring>
+                    <Ring value={1} size={58} stroke={6} color={dark ? "var(--sun-500)" : "var(--ink-950)"} track="rgba(255,255,255,.25)"><b className="num">{p.washes}</b></Ring>
                     {p.is_featured ? <span className="chip-w">{L("الأوفر", "Best value")}</span> : save > 0 ? <span className="chip-w">−{save}%</span> : null}
                   </div>
-                  <h3 style={{ marginTop: 12, color: "var(--text)" }}>{pick(p, "name")}</h3>
-                  <div className="small" style={{ color: "var(--text-2)" }}>{L(`${p.washes} غسلات • ${p.duration_days} يوم`, `${p.washes} washes • ${p.duration_days} days`)}</div>
-                  <div className="num" style={{ fontSize: 20, fontWeight: 750, marginTop: 8, color: "var(--text)" }}>{money(p.price)}</div>
+                  <h3 style={{ marginTop: 12 }}>{pick(p, "name")}</h3>
+                  <div className="small" style={{ opacity: .75 }}>{L(`${p.washes} غسلات • ${p.duration_days} يوم`, `${p.washes} washes • ${p.duration_days} days`)}</div>
+                  <div className="num display" style={{ fontSize: 20, fontWeight: 750, marginTop: 8 }}>{money(p.price)}</div>
                 </Link>
               );
             })}
@@ -189,22 +233,16 @@ export function Home() {
         {(catalog?.banners?.length ?? 0) > 0 && <>
           <div className="section-title"><h2>{L("العروض", "Offers")}</h2></div>
           <div className="hscroll">
-            {catalog!.banners.map((b) => (
-              <button key={b.id} className={`banner ${b.theme}`} style={{ width: 300, border: 0, textAlign: "start", cursor: "pointer", borderRadius: 28, backgroundImage: b.image_url ? `linear-gradient(0deg, rgba(0,0,0,.55), transparent), url(${b.image_url})` : undefined }}
-                onClick={() => b.link && nav(b.link)}>
-                <b style={{ fontSize: 18 }}>{pick(b, "title")}</b>
-                {b.subtitle_ar && <span className="small" style={{ opacity: .85 }}>{pick(b, "subtitle")}</span>}
-                {b.promo_code && <span className="badge" style={{ alignSelf: "flex-start", background: "rgba(255,255,255,.2)", color: "inherit" }}><Ticket size={12} /> <span className="ltr">{b.promo_code}</span></span>}
+            {catalog!.banners.map((b, i) => (
+              <button key={b.id} className="promo-photo" style={{ width: 300 }} onClick={() => b.link && nav(b.link)}>
+                <img className="photo" src={b.image_url || [PHOTOS.foam, PHOTOS.wheel, PHOTOS.hero][i % 3]} alt="" loading="lazy" />
+                <b className="display" style={{ fontSize: 18 }}>{pick(b, "title")}</b>
+                {b.subtitle_ar && <span className="small" style={{ opacity: .9 }}>{pick(b, "subtitle")}</span>}
+                {b.promo_code && <span className="badge sun" style={{ alignSelf: "flex-start" }}><Ticket size={12} /> <span className="ltr">{b.promo_code}</span></span>}
               </button>
             ))}
           </div>
         </>}
-
-        <div className="grid-3" style={{ marginTop: 20 }}>
-          <QuickLink to="/gifts" tone="tone-pink" icon={<Gift size={22} />} label={L("الهدايا", "Gifts")} badge={data?.pendingGifts} />
-          <QuickLink to="/loyalty" tone="tone-gold" icon={<Crown size={22} />} label={L("المكافآت", "Rewards")} />
-          <QuickLink to="/subscriptions" tone="tone-lime" icon={<Ticket size={22} />} label={L("اشتراكاتي", "Plans")} badge={data?.credits} />
-        </div>
 
         <div className="section-title"><h2>{L("آخر الطلبات", "Recent orders")}</h2><Link to="/orders" className="link">{L("الكل", "All")}</Link></div>
         {loading && !data ? <Skeleton h={70} r={22} /> : !data?.recent?.length ? (
@@ -235,16 +273,13 @@ export function Home() {
   );
 }
 
-function CatChip({ on, onClick, label, icon, art }: { on: boolean; onClick: () => void; label: string; icon?: React.ReactNode; art?: React.ReactNode }) {
-  return <button className={`cat ${on ? "on" : ""}`} onClick={onClick}>
-    <span className="tile-ic" style={art && on ? { boxShadow: "0 0 0 3px var(--ink-900)" } : undefined}>{art ?? icon}</span>
-    <span style={{ maxWidth: 76 }} className="ellipsis">{label}</span>
-  </button>;
+function Feature({ to, icon, label, badge }: { to: string; icon: React.ReactNode; label: string; badge?: number }) {
+  return <Link to={to} className="feat"><span className="ic">{icon}</span>{label}{badge ? <span className="badge ink">{badge}</span> : null}</Link>;
 }
 
-function QuickLink({ to, icon, label, badge, tone }: { to: string; icon: React.ReactNode; label: string; badge?: number; tone: string }) {
-  return <Link to={to} className="stat-tile" style={{ position: "relative" }}>
-    <div className={`dot-ic ${tone}`}>{icon}</div><div className="small bold">{label}</div>
-    {badge ? <span className="badge ink" style={{ position: "absolute", top: 8, insetInlineEnd: 8 }}>{badge}</span> : null}
-  </Link>;
+/** Side-view car silhouettes sized by vehicle class (small → large). */
+function SizeCar({ k }: { k?: string }) {
+  const big = /suv|jeep|large|big|pickup|van/i.test(k ?? ""), small = /small|compact|hatch|mini/i.test(k ?? "");
+  const body = big ? "M3 20v-6l3-6h14l3 6h4l2 2v4z" : small ? "M5 20v-4l4-6h10l4 6h2v4z" : "M2 20v-4l5-6h12l5 6h4v4z";
+  return <svg viewBox="0 0 32 26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d={body} fill="currentColor" fillOpacity=".12" /><circle cx="9" cy="20" r="2.6" fill="#fff" /><circle cx="23" cy="20" r="2.6" fill="#fff" /></svg>;
 }

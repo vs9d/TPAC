@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Phone, Radio, RefreshCw, Search, Star, WifiOff, X } from "lucide-react";
+import { AlertTriangle, Car, Check, CheckCircle2, ChevronLeft, ChevronRight, Home as HomeIcon, MapPin, Phone, Radio, RefreshCw, Search, Sparkles, Star, WifiOff, X } from "lucide-react";
 import { useNow } from "../shared/hooks";
 import { ago, isRtl, km, L, mins, money, pick, time } from "../shared/i18n";
 import { MapView, type MapMarker } from "../shared/map";
@@ -85,7 +85,7 @@ export function Tracking() {
     <div className="app">
       <div className="track-map" style={{ height: tracking ? undefined : 300, minHeight: tracking ? undefined : 300 }}>
         <MapView center={{ lat: order.lat, lng: order.lng }} zoom={15} markers={markers}
-          lines={tracking && trail.length > 1 ? [{ id: "trail", points: trail, color: "#12b5cb" }] : []}
+          lines={tracking && trail.length > 1 ? [{ id: "trail", points: trail, color: "#05a4b5" }] : []}
           fit fitKey={`${order.status}-${!!live}`} />
         <div className="map-top">
           <button className="btn round glass" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))} aria-label={L("رجوع", "Back")}>{isRtl() ? <ChevronRight size={22} /> : <ChevronLeft size={22} />}</button>
@@ -99,7 +99,7 @@ export function Tracking() {
       <div className="track-sheet stack">
         <div className="grab" />
         <div className="status-card rise">
-          <Ring value={ringValue} size={92} stroke={9} color={order.status === "cancelled" ? "var(--danger)" : "var(--aqua-500)"}>
+          <Ring value={ringValue} size={92} stroke={9} color={order.status === "cancelled" ? "var(--danger)" : "var(--sun-500)"}>
             {movingLive ? <><b className="num" style={{ fontSize: 17 }}>{mins(live!.eta_seconds ?? order.eta_seconds)}</b><small>{L("للوصول", "to arrive")}</small></>
               : <b className="num" style={{ fontSize: 18 }}>{Math.round(ringValue * 100)}%</b>}
           </Ring>
@@ -131,16 +131,28 @@ export function Tracking() {
         )}
 
         <div className="card">
-          <h3 style={{ marginBottom: 14 }}>{L("مراحل الطلب", "Progress")}</h3>
-          {order.status === "cancelled" ? <div className="row"><X size={18} color="var(--danger)" /><span>{L("أُلغي الطلب", "Cancelled")}{order.cancel_reason ? ` — ${order.cancel_reason}` : ""}</span></div> : (
-            <div className="timeline">
-              {CUSTOMER_STEPS.map((s, i) => (
-                <div key={s} className={`tl-step ${i < stepIdx || order.status === "closed" ? "done" : i === stepIdx ? "now" : ""}`}>
-                  <div className="tl-dot">{(i < stepIdx || order.status === "closed") && <Check size={12} strokeWidth={3} />}</div>
-                  <div className="tl-text grow row between"><span className="small">{statusLabel(s)}</span><span className="xs faint">{eventAt(s) ? time(eventAt(s)) : ""}</span></div>
-                </div>
-              ))}
+          <div className="car-strip">
+            <div className="grow">
+              <div className="bold">{order.vehicle_snapshot?.make} {order.vehicle_snapshot?.model}</div>
+              <div className="xs muted">{[order.vehicle_snapshot?.color, order.vehicle_snapshot?.plate].filter(Boolean).join(" • ") || pick(order, "service_name")}</div>
             </div>
+            <Car size={30} color="var(--ink-900)" />
+          </div>
+          {order.status === "cancelled" ? <div className="row" style={{ marginTop: 14 }}><X size={18} color="var(--danger)" /><span>{L("أُلغي الطلب", "Cancelled")}{order.cancel_reason ? ` — ${order.cancel_reason}` : ""}</span></div> : (
+            <HSteps status={order.status} near={movingLive && order.status === "en_route" && ((live!.eta_seconds ?? Infinity) <= 300 || (live!.distance_m ?? Infinity) <= 800)} />
+          )}
+          {order.status !== "cancelled" && (
+            <details style={{ marginTop: 10 }}>
+              <summary className="small link" style={{ cursor: "pointer", listStyle: "none" }}>{L("تفاصيل المراحل والأوقات", "Step details & times")}</summary>
+              <div className="timeline" style={{ marginTop: 12 }}>
+                {CUSTOMER_STEPS.map((s, i) => (
+                  <div key={s} className={`tl-step ${i < stepIdx || order.status === "closed" ? "done" : i === stepIdx ? "now" : ""}`}>
+                    <div className="tl-dot">{(i < stepIdx || order.status === "closed") && <Check size={12} strokeWidth={3} />}</div>
+                    <div className="tl-text grow row between"><span className="small">{statusLabel(s)}</span><span className="xs faint">{eventAt(s) ? time(eventAt(s)) : ""}</span></div>
+                  </div>
+                ))}
+              </div>
+            </details>
           )}
         </div>
 
@@ -173,6 +185,25 @@ export function Tracking() {
       <RateSheet open={rateOpen} onClose={() => setRateOpen(false)} order={order} onDone={() => { setRateOpen(false); void load(); }} />
       <IssueSheet open={issueOpen} onClose={() => setIssueOpen(false)} orderId={order.id} />
       {confirm.node}
+    </div>
+  );
+}
+
+const ORDER_RANK: Record<string, number> = { awaiting_payment: 0, received: 0, searching: 0, no_captain: 0, accepted: 1, en_route: 2, arrived: 3, washing: 4, completed: 5, closed: 5 };
+
+/** Horizontal tracker: confirmed → on the way → almost there → arrived → washed. "Almost there" lights up from live GPS (≤5 min or ≤800 m). */
+function HSteps({ status, near }: { status: string; near: boolean }) {
+  const r = ORDER_RANK[status] ?? 0;
+  const steps: { label: string; icon: React.ReactNode; done: boolean; now: boolean }[] = [
+    { label: L("تم تأكيد الطلب", "Confirmed"), icon: <CheckCircle2 size={19} />, done: r >= 1, now: r === 0 },
+    { label: L("في الطريق", "On the way"), icon: <Car size={19} />, done: r >= 3 || (r === 2 && near), now: r === 2 && !near },
+    { label: L("قريباً عندك", "Almost there"), icon: <MapPin size={19} />, done: r >= 3, now: r === 2 && near },
+    { label: L("وصل", "Arrived"), icon: <HomeIcon size={19} />, done: r >= 4, now: r === 3 },
+    { label: L("تم الغسيل", "Washed"), icon: <Sparkles size={19} />, done: r >= 5, now: r === 4 },
+  ];
+  return (
+    <div className="hsteps" role="list">
+      {steps.map((s, i) => <div key={i} role="listitem" className={`hstep ${s.done ? "done" : s.now ? "now" : ""}`}><span className="b">{s.done ? <Check size={18} strokeWidth={3} /> : s.icon}</span><span>{s.label}</span></div>)}
     </div>
   );
 }

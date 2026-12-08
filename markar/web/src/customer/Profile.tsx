@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Bell, Briefcase, Car, ChevronLeft, ChevronRight, FileText, Globe, Home as HomeIcon, LogOut, MapPin, MessageCircle, Monitor, Pencil, Phone, Plus, Shield, Trash2, HelpCircle } from "lucide-react";
+import { Bell, Briefcase, CalendarCheck, Car, Crown, ChevronLeft, ChevronRight, FileText, Globe, Home as HomeIcon, LogOut, MapPin, MessageCircle, Monitor, Pencil, Phone, Plus, Shield, Trash2, HelpCircle, Wallet as WalletIcon } from "lucide-react";
 import { useLoad } from "../shared/hooks";
-import { ago, isRtl, L, pick, useI18n } from "../shared/i18n";
+import { ago, isRtl, L, money, num, pick, useI18n } from "../shared/i18n";
 import { enablePush } from "../shared/push";
 import { Badge, Button, Empty, ErrorBox, Field, Sheet, Skeleton, useConfirm, useToast } from "../shared/ui";
 import { api, useData } from "./ctx";
@@ -42,6 +42,15 @@ export function Profile() {
           </div>
         )}
 
+        <div className="stat-tiles">
+          <Link to="/wallet" className="stat-tile"><div className="dot-ic tone-sky"><WalletIcon size={22} /></div><span className="k">{L("المحفظة", "Wallet")}</span>
+            <span className="v num">{me.data ? money(me.data.wallet_balance) : <Skeleton h={18} w={60} />}</span></Link>
+          <Link to="/loyalty" className="stat-tile"><div className="dot-ic tone-gold"><Crown size={22} /></div><span className="k">{L("نقاط الولاء", "Points")}</span>
+            <span className="v num">{me.data ? num(me.data.points_balance) : <Skeleton h={18} w={40} />}</span></Link>
+          <Link to="/subscriptions" className="stat-tile"><div className="dot-ic tone-lime"><CalendarCheck size={22} /></div><span className="k">{L("اشتراكاتي", "My plans")}</span>
+            <span className="v" style={{ fontSize: 13 }}>{L("عرض", "View")}</span></Link>
+        </div>
+
         <div className="card">
           <div className="card-title"><h3>{L("سياراتي", "My cars")}</h3><Button size="sm" variant="secondary" icon={<Plus size={14} />} onClick={() => setVehicle(null)}>{L("إضافة", "Add")}</Button></div>
           {!vehicles.data ? <Skeleton h={50} /> : !vehicles.data.length ? <div className="small muted">{L("لم تضف سيارة بعد", "No cars yet")}</div> : (
@@ -63,11 +72,11 @@ export function Profile() {
 
         <div className="card">
           <div className="card-title"><h3>{L("عناويني المحفوظة", "Saved places")}</h3><Link to="/order?step=location" className="link small">{L("أضف من الخريطة", "Add from map")}</Link></div>
-          {!addresses.data ? <Skeleton h={50} /> : !addresses.data.length ? <div className="small muted">{L("احفظ المنزل والعمل عند اختيار الموقع لطلب أسرع", "Save home & work when picking a location")}</div> : (
+          {!addresses.data ? <Skeleton h={50} /> : !addresses.data.length ? <div className="small muted">{L("احفظ البيت والعمل وأماكن أخرى عند اختيار الموقع لطلب أسرع", "Save home, work and other places when picking a location")}</div> : (
             <div className="list">{addresses.data.map((a) => (
               <div key={a.id} className="list-row">
                 <div className="icon-tile aqua">{a.label === "home" ? <HomeIcon size={18} /> : a.label === "work" ? <Briefcase size={18} /> : <MapPin size={18} />}</div>
-                <div className="grow"><div className="bold small">{a.title}</div><div className="xs muted">{a.address_text || `${a.lat.toFixed(4)}, ${a.lng.toFixed(4)}`}</div></div>
+                <div className="grow"><div className="bold small">{a.title} <Badge tone={a.label === "other" ? "" : "aqua"}>{a.label === "home" ? L("البيت", "Home") : a.label === "work" ? L("العمل", "Work") : L("أخرى", "Other")}</Badge></div><div className="xs muted">{a.address_text || `${a.lat.toFixed(4)}, ${a.lng.toFixed(4)}`}</div></div>
                 <button className="btn ghost icon sm" aria-label={L("حذف", "Delete")} onClick={async () => {
                   try { await api.del(`/customer/addresses/${a.id}`); void addresses.reload(); } catch (e: any) { toast.error(e.message); }
                 }}><Trash2 size={16} /></button>
@@ -77,6 +86,8 @@ export function Profile() {
 
         <div className="card" style={{ padding: "4px 16px" }}>
           <div className="list">
+            <Link to="/wallet" className="list-row tap"><div className="icon-tile aqua"><WalletIcon size={18} /></div><span className="grow small bold">{L("المحفظة والدفع", "Wallet & payments")}</span><Chevron size={16} className="faint" /></Link>
+            <Link to="/loyalty" className="list-row tap"><div className="icon-tile sun"><Crown size={18} /></div><span className="grow small bold">{L("برنامج الولاء والدعوات", "Loyalty & invites")}</span><Chevron size={16} className="faint" /></Link>
             <Row icon={<Globe size={18} />} label={L("اللغة", "Language")} onClick={() => setLocale(locale === "ar" ? "en" : "ar")} end={<span className="small muted">{locale === "ar" ? "العربية" : "English"}</span>} />
             <Row icon={<Bell size={18} />} label={L("تفعيل الإشعارات", "Enable notifications")} onClick={async () => {
               try {

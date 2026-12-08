@@ -128,7 +128,7 @@ export function OrderDetail() {
           <div className="card" style={{ padding: 0, overflow: "hidden" }}>
             <div style={{ height: 320 }}>
               <MapView center={{ lat: o.lat, lng: o.lng }} zoom={14} markers={markers} fit fitKey={`${o.status}`}
-                lines={data.trail.length > 1 ? [{ id: "t", points: data.trail.map((p: any) => [p.lat, p.lng]), color: "#12b5cb", weight: 4 }] : []} />
+                lines={data.trail.length > 1 ? [{ id: "t", points: data.trail.map((p: any) => [p.lat, p.lng]), color: "#05a4b5", weight: 4 }] : []} />
             </div>
             {ACTIVE.includes(o.status) && <div className="row between small" style={{ padding: "10px 14px" }}>
               {capPos ? (stale ? <span className="stale-note">{L(`آخر موقع معروف ${ago(capPos.at, now)}`, `Last known ${ago(capPos.at, now)}`)}</span> : <span className="live-note"><span className="pulse">●</span>{L("مباشر", "Live")}</span>) : <span className="stale-note">{L("لا يوجد موقع للكابتن", "No captain position")}</span>}

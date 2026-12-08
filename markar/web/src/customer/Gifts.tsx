@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Gift, Send } from "lucide-react";
+import { Banknote, CarFront, Crown, Gift, Send } from "lucide-react";
 import { useLoad } from "../shared/hooks";
 import { date, L, money, num, pick } from "../shared/i18n";
 import { useSocketEvent } from "../shared/socket";
-import { Badge, Button, Empty, ErrorBox, Field, Segmented, SkeletonCards, Tabs, useToast } from "../shared/ui";
+import { PHOTOS } from "../shared/art";
+import { Badge, Button, Empty, ErrorBox, Field, SkeletonCards, Tabs, useToast } from "../shared/ui";
 import { api, sock, useData } from "./ctx";
 import { Page } from "./Shell";
 
@@ -23,6 +24,11 @@ export function Gifts() {
 
   return (
     <Page title={L("الهدايا", "Gifts")}>
+      <div className="promo-photo" style={{ minHeight: 170, marginBottom: 14, cursor: "default" }}>
+        <img className="photo" src={PHOTOS.gift} alt="" />
+        <b className="display" style={{ fontSize: 22 }}>{L("خاصية الإهداء", "Send a gift")}</b>
+        <span className="small" style={{ opacity: .9 }}>{L("تميّز بحبك واشعرهم بالتقدير — أهدِ غسلة أو اشتراكاً أو رصيداً", "Show you care — gift a wash, a plan or balance")}</span>
+      </div>
       <Tabs value={tab} onChange={setTab} options={[
         { value: "send", label: L("أرسل هدية", "Send a gift") },
         { value: "received", label: <>{L("المستلمة", "Received")}{pending ? <span className="badge ink" style={{ marginInlineStart: 6 }}>{pending}</span> : null}</> },
@@ -46,7 +52,7 @@ function GiftList({ items, received, onChange }: { items: any[]; received: boole
         const st = GIFT_STATUS[g.status] ?? [g.status, g.status, ""];
         return (
           <div key={g.id} className={`card ${received && g.status === "pending" ? "ink" : ""}`}>
-            <div className="row between"><div className="row"><Gift size={18} color="var(--aqua-500)" /><b>{g.label}</b></div><Badge tone={st[2]}>{L(st[0], st[1])}</Badge></div>
+            <div className="row between"><div className="row"><Gift size={18} color="var(--aqua-600)" /><b>{g.label}</b></div><Badge tone={st[2]}>{L(st[0], st[1])}</Badge></div>
             <div className="small muted" style={{ marginTop: 6 }}>
               {received ? L(`من ${g.sender_name || "صديق"}`, `From ${g.sender_name || "a friend"}`) : <>{L("إلى", "To")} <span className="ltr num">{g.recipient_phone}</span></>}
               {" • "}{date(g.created_at)}{g.status === "pending" ? ` • ${L("صالحة حتى", "valid until")} ${date(g.expires_at)}` : ""}
@@ -70,11 +76,14 @@ function GiftList({ items, received, onChange }: { items: any[]; received: boole
   );
 }
 
+const BALANCE_PRESETS = [25000, 50000, 100000];
+
 function SendGift({ onSent }: { onSent: () => void }) {
   const { catalog, config } = useData();
   const toast = useToast();
   const nav = useNavigate();
-  const [kind, setKind] = useState<Kind>("wash");
+  // "washes" covers a single wash (kind=wash) and a package of 2–20 washes (kind=package).
+  const [what, setWhat] = useState<"washes" | "subscription" | "balance">("washes");
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
   const mains = catalog?.services.filter((s) => s.kind === "main") ?? [];
@@ -82,11 +91,13 @@ function SendGift({ onSent }: { onSent: () => void }) {
   const [serviceId, setServiceId] = useState<number | undefined>();
   const [vehicleTypeId, setVehicleTypeId] = useState<number | undefined>();
   const [planId, setPlanId] = useState<number | undefined>();
-  const [quantity, setQuantity] = useState(4);
-  const [amount, setAmount] = useState(25000);
+  const [quantity, setQuantity] = useState(1);
+  const [amount, setAmount] = useState(50000);
+  const [custom, setCustom] = useState(false);
   const [price, setPrice] = useState<{ amount: number; error?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const me = useLoad<any>(api, "/customer/me");
+  const kind: Kind = what === "balance" ? "balance" : what === "subscription" ? "subscription" : quantity > 1 ? "package" : "wash";
 
   useEffect(() => { if (!serviceId && mains[0]) setServiceId(mains[0].id); if (!vehicleTypeId && catalog?.vehicleTypes[0]) setVehicleTypeId(catalog.vehicleTypes[0].id); if (!planId && plans[0]) setPlanId(plans[0].id); }, [catalog]);
   const body = { kind, serviceId, vehicleTypeId, planId, quantity, amount, message: message || null };
@@ -99,49 +110,68 @@ function SendGift({ onSent }: { onSent: () => void }) {
 
   const balance = me.data?.wallet_balance ?? 0;
   const short = price && !price.error && price.amount > balance;
+  const svc = mains.find((s) => s.id === serviceId);
+  const plan = plans.find((p) => p.id === planId);
+  const cardLabel = what === "balance" ? L("رصيد في المحفظة", "Wallet balance") : what === "subscription" ? (plan ? pick(plan, "name") : "") :
+    quantity > 1 ? L(`${quantity} غسلات ${svc ? pick(svc, "name") : ""}`, `${quantity} × ${svc ? pick(svc, "name") : ""}`) : (svc ? pick(svc, "name") : "");
 
   return (
     <div className="stack">
-      <div className="card aqua row"><Gift size={26} /><div className="small">{L("أهدِ غسلة أو اشتراكاً أو رصيداً لمن تحب. يصله إشعار ويستلمها بعد التحقق من رقمه.", "Gift a wash, plan or balance. They're notified and claim it after verifying their number.")}</div></div>
-      <Segmented value={kind} onChange={setKind} options={[
-        { value: "wash", label: L("غسلة", "Wash") }, { value: "package", label: L("باقة", "Package") },
-        ...(plans.length ? [{ value: "subscription" as Kind, label: L("اشتراك", "Plan") }] : []), { value: "balance", label: L("رصيد", "Balance") }]} />
+      <h3>{L("ماذا تريد أن تهدي؟", "What would you like to gift?")}</h3>
+      <div className="row wrap" style={{ gap: 8 }}>
+        <button className={`chip ${what === "washes" ? "on" : ""}`} style={{ padding: "10px 16px" }} onClick={() => setWhat("washes")}><CarFront size={18} />{L("غسلات", "Washes")}</button>
+        <button className={`chip ${what === "balance" ? "on" : ""}`} style={{ padding: "10px 16px" }} onClick={() => setWhat("balance")}><Banknote size={18} />{L("رصيد", "Balance")}</button>
+        {plans.length > 0 && <button className={`chip ${what === "subscription" ? "on" : ""}`} style={{ padding: "10px 16px" }} onClick={() => setWhat("subscription")}><Crown size={18} />{L("اشتراك", "Plan")}</button>}
+      </div>
 
-      {(kind === "wash" || kind === "package") && <>
+      {what === "washes" && <>
+        <Field label={L("عدد الغسلات", "Number of washes")}>
+          <div className="row wrap">{[1, 2, 4, 6, 8].map((n) => <button key={n} className={`chip ${quantity === n ? "on" : ""}`} style={{ minWidth: 52, justifyContent: "center" }} onClick={() => setQuantity(n)}><span className="num">{n}</span></button>)}</div>
+        </Field>
         <Field label={L("نوع الغسيل", "Wash type")}>
           <div className="row wrap">{mains.map((s) => <button key={s.id} className={`chip ${serviceId === s.id ? "on" : ""}`} onClick={() => setServiceId(s.id)}>{pick(s, "name")}</button>)}</div>
         </Field>
-        <Field label={L("نوع السيارة", "Vehicle type")}>
+        <Field label={L("حجم سيارته", "Their car size")}>
           <div className="row wrap">{catalog?.vehicleTypes.map((t) => <button key={t.id} className={`chip ${vehicleTypeId === t.id ? "on" : ""}`} onClick={() => setVehicleTypeId(t.id)}>{pick(t, "name")}</button>)}</div>
         </Field>
-        {kind === "package" && <Field label={L("عدد الغسلات", "Number of washes")}>
-          <div className="row wrap">{[2, 4, 6, 8, 10].map((n) => <button key={n} className={`chip ${quantity === n ? "on" : ""}`} onClick={() => setQuantity(n)}><span className="num">{n}</span></button>)}</div>
-        </Field>}
       </>}
-      {kind === "subscription" && <Field label={L("الباقة", "Plan")}>
+      {what === "subscription" && <Field label={L("الباقة", "Plan")}>
         <div className="stack-sm">{plans.map((p) => (
-          <button key={p.id} className={`tile ${planId === p.id ? "on" : ""}`} style={{ width: "100%" }} onClick={() => setPlanId(p.id)}>
+          <button key={p.id} className={`tile row ${planId === p.id ? "on" : ""}`} style={{ width: "100%" }} onClick={() => setPlanId(p.id)}>
             <span className="grow" style={{ textAlign: "start" }}><b>{pick(p, "name")}</b><div className="xs muted">{L(`${p.washes} غسلات • ${p.duration_days} يوم`, `${p.washes} washes • ${p.duration_days} days`)}</div></span>
             <b className="num">{money(p.price)}</b><span className="tick" />
           </button>))}</div>
       </Field>}
-      {kind === "balance" && <Field label={L("المبلغ", "Amount")} hint={L(`الحد الأقصى ${num(config?.gifts?.max_balance_gift ?? 0)} د.ع`, `Max ${num(config?.gifts?.max_balance_gift ?? 0)} IQD`)}>
-        <input className="input ltr num" inputMode="numeric" value={amount || ""} onChange={(e) => setAmount(Number(e.target.value.replace(/\D/g, "")))} />
+      {what === "balance" && <Field label={L("المبلغ", "Amount")} hint={L(`من 1,000 حتى ${num(config?.gifts?.max_balance_gift ?? 0)} د.ع`, `1,000 – ${num(config?.gifts?.max_balance_gift ?? 0)} IQD`)}>
+        <div className="grid-3" style={{ gap: 8 }}>
+          {BALANCE_PRESETS.map((v) => <button key={v} className={`chip ${!custom && amount === v ? "on" : ""}`} style={{ justifyContent: "center", padding: "12px 6px" }} onClick={() => { setCustom(false); setAmount(v); }}><span className="num">{num(v)}</span> {L("د.ع", "IQD")}</button>)}
+        </div>
+        <button className={`chip ${custom ? "on" : ""}`} style={{ justifyContent: "center", padding: "10px", marginTop: 8 }} onClick={() => setCustom(true)}>{L("مبلغ آخر", "Other amount")}</button>
+        {custom && <input className="input ltr num" style={{ marginTop: 8 }} inputMode="numeric" autoFocus value={amount || ""} onChange={(e) => setAmount(Number(e.target.value.replace(/\D/g, "")))} />}
       </Field>}
+
+      <div className="gift-card">
+        <div className="row between"><img src="/img/wordmark-white.png" alt="mrcar" style={{ height: 22 }} /><Gift size={22} /></div>
+        <div style={{ marginTop: 28 }}>
+          <div className="display" style={{ fontSize: 19, fontWeight: 700 }}>{message || L("هدية من القلب", "A gift for you")}</div>
+          <div className="small" style={{ opacity: .9 }}>{cardLabel}</div>
+        </div>
+        <span className="amt num" style={{ marginTop: 12 }}>{price?.error ? "—" : money(price?.amount)}</span>
+      </div>
 
       <Field label={L("رقم هاتف المستلم", "Recipient's phone")}>
         <div className="input-group"><span className="addon ltr">+964</span><input className="input ltr" inputMode="tel" placeholder="07XX XXX XXXX" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
       </Field>
-      <Field label={L("رسالة (اختياري)", "Message (optional)")}><textarea className="input" maxLength={300} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={L("كل عام وأنت بخير 💚", "Enjoy! 💚")} /></Field>
+      <Field label={L("الرسالة", "Message")}><textarea className="input" maxLength={300} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={L("اكتب رسالتك الخاصة هنا…", "Write your message…")} /></Field>
 
       <div className="card">
-        <div className="price-row total" style={{ borderTop: 0, paddingTop: 0 }}><span>{L("قيمة الهدية", "Gift value")}</span><span className="num">{price?.error ? "—" : money(price?.amount)}</span></div>
+        <div className="price-row total" style={{ borderTop: 0, paddingTop: 0, marginTop: 0 }}><span>{L("قيمة الهدية", "Gift value")}</span><span className="num">{price?.error ? "—" : money(price?.amount)}</span></div>
         {price?.error && <div className="small" style={{ color: "var(--danger)" }}>{price.error}</div>}
         <div className="price-row"><span className="muted">{L("تُدفع من المحفظة — الرصيد", "Paid from wallet — balance")}</span><span className="num">{money(balance)}</span></div>
         {short && <div className="row" style={{ marginTop: 8 }}><span className="small grow" style={{ color: "var(--warning)" }}>{L("رصيدك غير كافٍ", "Insufficient balance")}</span>
           <Button size="sm" onClick={() => { sessionStorage.setItem("markar.afterTopup", "/gifts"); nav("/wallet?topup=1"); }}>{L("اشحن", "Top up")}</Button></div>}
       </div>
-      <p className="xs muted">{L(`إن لم تُستلم الهدية خلال ${config?.gifts?.expiry_days ?? 30} يوماً تعود قيمتها لمحفظتك تلقائياً.`, `Unclaimed gifts return to your wallet after ${config?.gifts?.expiry_days ?? 30} days.`)}</p>
+      <p className="xs muted">{L(`يصل المستلم إشعار ويستلمها بعد التحقق من رقمه. إن لم تُستلم خلال ${config?.gifts?.expiry_days ?? 30} يوماً تعود قيمتها لمحفظتك تلقائياً.`, `They're notified and claim it after verifying their number. Unclaimed gifts return to your wallet after ${config?.gifts?.expiry_days ?? 30} days.`)}</p>
       <Button variant="primary" size="lg" block icon={<Send size={18} />} loading={busy} disabled={!phone || !price || !!price.error || !!short} onClick={async () => {
         setBusy(true);
         try { await api.post("/customer/gifts", { ...body, recipientPhone: phone }); toast.success(L("أُرسلت الهدية 🎁", "Gift sent 🎁")); setPhone(""); setMessage(""); void me.reload(); onSent(); }

@@ -28,7 +28,7 @@ function icon(m: MapMarker) {
       html: `<div class="mk-captain ${m.state ?? ""}"><div class="car" style="transform:rotate(${rot}deg)">${carSvg}</div></div>` });
   }
   if (m.kind === "me") return L.divIcon({ className: "", iconSize: [20, 20], iconAnchor: [10, 10], html: `<div class="mk-pulse"></div>` });
-  const color = m.kind === "order" ? (m.state === "offer" ? "#d98a00" : "#e0464c") : "#0b1220";
+  const color = m.kind === "order" ? (m.state === "offer" ? "#d98a00" : "#e0464c") : "#151517";
   return L.divIcon({ className: "", iconSize: [34, 44], iconAnchor: [17, 42],
     html: `<svg class="mk-pin" viewBox="0 0 34 44"><path d="M17 1C8.2 1 1 8 1 16.7 1 28.5 17 43 17 43s16-14.5 16-26.3C33 8 25.8 1 17 1z" fill="${color}" stroke="white" stroke-width="2"/><circle cx="17" cy="16.5" r="6" fill="white"/></svg>` });
 }
@@ -107,7 +107,7 @@ export function MapView({
       seen.add(ln.id);
       const ex = layers.current.lines.get(ln.id);
       if (ex) ex.setLatLngs(ln.points);
-      else layers.current.lines.set(ln.id, L.polyline(ln.points, { color: ln.color ?? "#12b5cb", weight: ln.weight ?? 5, opacity: 0.9, dashArray: ln.dashed ? "6 10" : undefined, lineCap: "round" }).addTo(m));
+      else layers.current.lines.set(ln.id, L.polyline(ln.points, { color: ln.color ?? "#05a4b5", weight: ln.weight ?? 5, opacity: 0.9, dashArray: ln.dashed ? "6 10" : undefined, lineCap: "round" }).addTo(m));
     }
     for (const [id, l] of layers.current.lines) if (!seen.has(id)) { l.remove(); layers.current.lines.delete(id); }
   }, [lines]);
@@ -119,7 +119,7 @@ export function MapView({
     layers.current.polys.clear();
     for (const z of polygons) {
       if (z.points.length < 3) continue;
-      const color = z.blocked ? "#e0464c" : z.color ?? "#12b5cb";
+      const color = z.blocked ? "#e0464c" : z.color ?? "#05a4b5";
       const poly = L.polygon(z.points, { color, weight: 2, fillOpacity: z.blocked ? 0.18 : 0.08, dashArray: z.blocked ? "5 6" : undefined }).addTo(m);
       if (z.label) poly.bindTooltip(z.label, { sticky: true });
       if (z.onClick) poly.on("click", z.onClick);

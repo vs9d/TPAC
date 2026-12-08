@@ -76,9 +76,9 @@ async function otpLogin(page, phone, name) {
     step("customer logs in and orders");
     await cus.goto(`${BASE}/`);
     await otpLogin(cus, CUST_PHONE, "زبون الاختبار");
-    await cus.getByText("اطلب غسلة الآن").waitFor({ timeout: 15000 });
+    await cus.getByText("احجز الآن", { exact: true }).waitFor({ timeout: 15000 });
     await shot(cus, "customer-home");
-    await cus.getByText("اطلب غسلة الآن").click();
+    await cus.getByText("احجز الآن", { exact: true }).click();
     await cus.getByRole("button", { name: /إضافة سيارة/ }).first().click();
     const sheet = cus.locator(".sheet").last();
     await sheet.getByPlaceholder("تويوتا").fill("تويوتا");
