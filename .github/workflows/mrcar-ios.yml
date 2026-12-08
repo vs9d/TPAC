@@ -1,0 +1,93 @@
+# mrcar customer app for iPhone (Capacitor project in markar/mobile/ios), built on a Mac in the cloud and sent to TestFlight.
+# Runs on every push to the mrcar branch that touches the iPhone app, or from GitHub → Actions → "mrcar · iPhone".
+# Uses the same Apple secrets as "App · iPhone" (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8): Xcode signs
+# automatically with the App Store Connect key (cloud-managed certificate), so no certificate or profile is set up by hand.
+# Optional repository variable MRCAR_URL bakes the server address in (otherwise the app asks for it once).
+name: mrcar · iPhone
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version shown in the App Store (e.g. 1.0)"
+        default: "1.0"
+        required: true
+  push:
+    branches: [claude/inspiring-dirac-xsfsr1]
+    paths: ["markar/mobile/**", ".github/workflows/mrcar-ios.yml"]
+
+concurrency:
+  group: mrcar-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ inputs.version || '1.0' }}
+      BUILD: ${{ github.run_number }}
+      MRCAR_URL: ${{ vars.MRCAR_URL }}
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY: ${{ secrets.ASC_KEY_P8 }}
+      PROJECT: markar/mobile/ios/App/App.xcodeproj
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: "markar/mobile/package-lock.json" }
+      - name: Install Capacitor
+        working-directory: markar/mobile
+        run: npm ci --no-audit --no-fund
+      - name: Bake in the server address
+        working-directory: markar/mobile
+        run: |
+          URL="${MRCAR_URL%/}"
+          LOCKED=false; [ -n "$URL" ] && LOCKED=true
+          printf 'window.MRCAR = { app: "customer", path: "/", title: "مركار", url: "%s", locked: %s };\n' "$URL" "$LOCKED" > www/flavor.js
+          cat www/flavor.js
+      - name: Copy the web shell into the iOS project
+        working-directory: markar/mobile
+        run: npx cap sync ios
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version
+
+      - name: Check the build (no signing)
+        if: env.TEAM == '' || env.ASC_KEY == ''
+        run: |
+          xcodebuild -project "$PROJECT" -scheme App -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -40
+          exit "${PIPESTATUS[0]}"
+
+      - name: Sign and send to TestFlight
+        if: env.TEAM != '' && env.ASC_KEY != ''
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/keys"
+          KEY="$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+          if printf '%s' "$ASC_KEY" | grep -q "BEGIN PRIVATE KEY"; then printf '%s\n' "$ASC_KEY" > "$KEY"; else echo "$ASC_KEY" | base64 -d > "$KEY"; fi
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild -project "$PROJECT" -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/mrcar.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+            "${AUTH[@]}" archive | tail -60
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/mrcar.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" "${AUTH[@]}" | tail -60
+          echo "### mrcar sent to App Store Connect ✓ — version $VERSION ($BUILD). It shows in TestFlight in ~10–30 minutes." >> "$GITHUB_STEP_SUMMARY"
