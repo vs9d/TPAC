@@ -25,6 +25,8 @@ export const config = {
   otpSecret: env("OTP_SECRET", isProd ? undefined : "dev-only-otp-secret-change-me"),
   // Returns the OTP in the API response. Refused in production (see assert below).
   otpDevEcho: process.env.OTP_DEV_ECHO === "true",
+  // Public demo deployments (no SMS provider yet): explicitly allows OTP echo even with NODE_ENV=production.
+  demoMode: process.env.DEMO_MODE === "true",
   smsProvider: env("SMS_PROVIDER", isProd ? "http" : "console"),
   smsHttpUrl: process.env.SMS_HTTP_URL || "",
   smsHttpToken: process.env.SMS_HTTP_TOKEN || "",
@@ -49,6 +51,7 @@ export const config = {
   tz: "Asia/Baghdad",
 };
 
-if (config.isProd && config.otpDevEcho) {
-  throw new Error("OTP_DEV_ECHO must never be enabled in production");
+if (config.isProd && config.otpDevEcho && !config.demoMode) {
+  throw new Error("OTP_DEV_ECHO must never be enabled in production (set DEMO_MODE=true only for a public demo)");
 }
+if (config.demoMode) console.warn("⚠ DEMO_MODE: login codes are returned on screen — do not use with real customers");

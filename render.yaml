@@ -22,7 +22,12 @@ services:
         generateValue: true
       - key: OTP_SECRET
         generateValue: true
+      # Render runs with NODE_ENV=production; DEMO_MODE explicitly allows the on-screen login code and sandbox payments.
+      - key: DEMO_MODE
+        value: "true"
       - key: OTP_DEV_ECHO
+        value: "true"
+      - key: ALLOW_SANDBOX_GATEWAY
         value: "true"
       - key: SMS_PROVIDER
         value: console

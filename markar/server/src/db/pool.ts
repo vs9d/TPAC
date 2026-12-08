@@ -5,7 +5,10 @@ import { config } from "../config.js";
 pg.types.setTypeParser(20, (v) => Number(v));
 pg.types.setTypeParser(1700, (v) => Number(v));
 
-export const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 20 });
+export const pool = new pg.Pool({ connectionString: config.databaseUrl, max: Number(process.env.PG_POOL_MAX || 20) });
+// An idle connection dropped by the database (restart, maintenance, failover) must not crash the process:
+// the pool discards it and opens a new one on the next query.
+pool.on("error", (e) => console.error("postgres idle client error:", e.message));
 
 export type Db = pg.Pool | pg.PoolClient;
 
