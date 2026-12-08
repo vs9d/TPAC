@@ -28,7 +28,7 @@ jobs:
     env:
       VERSION: ${{ inputs.version || '1.0' }}
       BUILD: ${{ github.run_number }}
-      MRCAR_URL: ${{ vars.MRCAR_URL }}
+      MRCAR_URL: ${{ vars.MRCAR_URL || 'https://mrcar-27v9.onrender.com' }}
       TEAM: ${{ secrets.APPLE_TEAM_ID }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

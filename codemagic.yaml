@@ -12,8 +12,8 @@ workflows:
         distribution_type: app_store
         bundle_identifier: iq.mrcar.app
       vars:
-        # MRCAR_URL (the mrcar server the app opens, baked in so the store app never asks for an address)
-        # is set in Codemagic → the app → Environment variables, or added here once known.
+        # The mrcar server the app opens (baked in so the store app never asks for an address).
+        MRCAR_URL: https://mrcar-27v9.onrender.com
         XCODE_PROJECT: markar/mobile/ios/App/App.xcodeproj
         XCODE_SCHEME: App
       node: 24
