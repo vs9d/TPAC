@@ -127,6 +127,21 @@ export function Profile() {
           if (staff.loggedIn) { await staff.post("/admin/logout").catch(() => {}); staff.setTokens(null); }
           api.setTokens(null);
         }}>{L("تسجيل الخروج", "Sign out")}</Button>
+        <button type="button" className="btn ghost sm" style={{ alignSelf: "center", color: "var(--danger)" }} onClick={async () => {
+          const bal = Number(me.data?.wallet_balance ?? 0);
+          if (!(await confirm.ask({
+            title: L("حذف الحساب نهائياً؟", "Delete your account permanently?"), danger: true, confirm: L("حذف حسابي", "Delete my account"),
+            text: L(`ستُحذف بياناتك وسياراتك وعناوينك ولا يمكن التراجع.${bal > 0 ? ` رصيد محفظتك (${money(bal)}) والنقاط والاشتراكات ستُفقد.` : ""} طلباتك السابقة تبقى بدون اسمك لأغراض المحاسبة.`,
+              `Your details, cars and places will be erased and this can't be undone.${bal > 0 ? ` Your wallet balance (${money(bal)}), points and plans will be lost.` : ""} Past orders are kept without your name for accounting.`),
+          }))) return;
+          try {
+            await api.post("/customer/me/delete");
+            const staff = staffApi();
+            if (staff.loggedIn) { await staff.post("/admin/logout").catch(() => {}); staff.setTokens(null); }
+            toast.success(L("تم حذف حسابك", "Your account was deleted"));
+            api.setTokens(null);
+          } catch (e: any) { toast.error(e.message); }
+        }}>{L("حذف الحساب", "Delete account")}</button>
       </main>
 
       <EditMe open={editMe} me={me.data} onClose={() => setEditMe(false)} onSaved={(m) => { me.setData(m); setEditMe(false); }} />

@@ -202,6 +202,8 @@ adminRouter.post("/customers/:id/subscription", requirePerm("customers.manage"),
 adminRouter.post("/customers/:id/status", requirePerm("customers.manage"), async (req, res) => {
   const b = parse(z.object({ status: z.enum(["active", "suspended"]), reason: z.string().trim().min(3).max(300) }), req.body);
   const before = await one("SELECT status FROM users WHERE id=$1", [String(req.params.id)]);
+  if (!before) throw notFound();
+  if (before.status === "deleted") throw bad("deleted", "حذف الزبون حسابه ولا يمكن إعادة تفعيله");
   await q("UPDATE users SET status=$2, suspended_reason=$3 WHERE id=$1", [String(req.params.id), b.status, b.status === "suspended" ? b.reason : null]);
   if (b.status === "suspended") await q("UPDATE sessions SET revoked_at=now() WHERE subject_type='customer' AND subject_id=$1 AND revoked_at IS NULL", [String(req.params.id)]);
   await audit(pool, req, "customer.status", "customer", String(req.params.id), before, { status: b.status }, b.reason);

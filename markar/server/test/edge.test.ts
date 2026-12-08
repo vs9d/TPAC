@@ -421,3 +421,32 @@ describe("in-app control panel", () => {
     expect((await boss.api.post("/customer/ctl/unlock", { password: "phone-staff-pass" })).status).toBe(400);
   });
 });
+
+describe("account deletion", () => {
+  it("erases personal data, ends every session and frees the phone number", async () => {
+    const phone = newPhone();
+    const c = await loginCustomer(ctx.base, "زبون سيحذف", phone);
+    await addVehicle(c.api);
+    expect((await c.api.post("/customer/me/delete")).status).toBe(200);
+    expect((await c.api.get("/customer/me")).status).toBe(401);
+    const row = await one("SELECT status, name, phone FROM users WHERE id=$1", [c.id]);
+    expect(row).toMatchObject({ status: "deleted", name: null });
+    expect(row.phone).not.toContain(phone.slice(1));
+    expect((await one("SELECT count(*)::int n FROM customer_vehicles WHERE user_id=$1 AND deleted_at IS NULL", [c.id])).n).toBe(0);
+    expect((await admin.post(`/admin/customers/${c.id}/status`, { status: "active", reason: "إعادة تفعيل" })).status).toBe(400);
+    // the same number can sign up again as a brand-new customer
+    const again = await loginCustomer(ctx.base, "زبون جديد", phone);
+    expect(again.id).not.toBe(c.id);
+  });
+
+  it("refuses while an order is still in progress", async () => {
+    const c = await customerWithMoney();
+    const p = near(150, 150);
+    await onlineCaptain(ctx.base, admin, "كابتن الحذف", p.lat, p.lng);
+    const o = await order(c);
+    expect(o.status).toBe(201);
+    const r = await c.api.post("/customer/me/delete");
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe("active_order");
+  });
+});

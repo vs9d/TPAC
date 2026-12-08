@@ -54,7 +54,7 @@ export function CustomerDetail() {
   const u = data.customer;
   return (
     <div className="stack">
-      <PageHead title={u.name || u.phone} sub={<span className="ltr">{u.phone}</span>} actions={<>
+      <PageHead title={u.status === "deleted" ? L("حساب محذوف", "Deleted account") : (u.name || u.phone)} sub={u.status === "deleted" ? undefined : <span className="ltr">{u.phone}</span>} actions={u.status === "deleted" ? undefined : <>
         {can("wallets.adjust") && <Button size="sm" variant="secondary" onClick={() => setAdjust("wallet")}>{L("تعديل المحفظة", "Adjust wallet")}</Button>}
         {can("customers.manage") && <Button size="sm" variant="secondary" onClick={() => setAdjust("points")}>{L("تعديل النقاط", "Adjust points")}</Button>}
         {can("customers.manage") && <Button size="sm" variant="secondary" onClick={() => setAdjust("sub")}>{L("منح اشتراك", "Grant plan")}</Button>}
@@ -66,6 +66,7 @@ export function CustomerDetail() {
           try { await api.post(`/admin/customers/${id}/status`, { status: next, reason: r }); toast.success(L("تم", "Done")); void reload(); } catch (e: any) { toast.error(e.message); }
         }}>{u.status === "active" ? L("إيقاف الحساب", "Suspend") : L("تفعيل الحساب", "Activate")}</Button>}
       </>} />
+      {u.status === "deleted" && <div className="card" style={{ background: "var(--danger-bg)", color: "var(--danger)" }}>{L("حذف الزبون حسابه من التطبيق — بياناته الشخصية مُسحت وبقيت طلباته للمحاسبة.", "The customer deleted their account; personal data erased, orders kept for accounting.")}</div>}
       {u.status === "suspended" && <div className="card" style={{ background: "var(--danger-bg)", color: "var(--danger)" }}>{L("الحساب موقوف", "Suspended")}: {u.suspended_reason}</div>}
       <div className="kpis">
         <div className="card"><div className="stat"><span className="label">{L("رصيد المحفظة", "Wallet")}</span><span className="value num">{money(data.wallet_balance)}</span></div></div>

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { one, pool, q } from "../db/pool.js";
+import { one, pool, q, tx } from "../db/pool.js";
 import rateLimit from "express-rate-limit";
 import { config } from "../config.js";
 import { issueSession, requireAuth } from "../lib/auth.js";
@@ -45,6 +45,25 @@ customerRouter.post("/ctl/unlock", ctlLimiter, async (req, res) => {
   await q("UPDATE admins SET last_login_at=now() WHERE id=$1", [a.id]);
   await q(`INSERT INTO audit_log(admin_id, action, entity, entity_id, ip) VALUES ($1,'staff.login_app','admins',$2,$3)`, [a.id, String(a.id), req.ip ?? null]);
   res.json(tokens);
+});
+
+/** Deletes the account: personal data is erased and the phone number is freed; past orders stay for accounting, unnamed. */
+customerRouter.post("/me/delete", async (req, res) => {
+  const id = uid(req);
+  await tx(async (c) => {
+    const u = await one("SELECT id FROM users WHERE id=$1 AND status<>'deleted' FOR UPDATE", [id], c);
+    if (!u) throw notFound();
+    const busy = await one("SELECT 1 FROM orders WHERE user_id=$1 AND status NOT IN ('closed','cancelled') LIMIT 1", [id], c);
+    if (busy) throw bad("active_order", "لديك طلب جارٍ. يمكنك حذف الحساب بعد انتهائه أو إلغائه.");
+    await q(`UPDATE users SET status='deleted', deleted_at=now(), phone='deleted:' || id::text, name=NULL, email=NULL,
+                    referral_code='X' || replace(id::text, '-', '') WHERE id=$1`, [id], c);
+    await q("UPDATE customer_vehicles SET deleted_at=now(), is_default=false, plate=NULL WHERE user_id=$1 AND deleted_at IS NULL", [id], c);
+    await q("UPDATE addresses SET deleted_at=now() WHERE user_id=$1 AND deleted_at IS NULL", [id], c);
+    await q("DELETE FROM push_subscriptions WHERE subject_type='customer' AND subject_id=$1", [id], c);
+    await q("UPDATE customer_subscriptions SET auto_renew=false WHERE user_id=$1", [id], c);
+    await q("UPDATE sessions SET revoked_at=now() WHERE subject_type='customer' AND subject_id=$1 AND revoked_at IS NULL", [id], c);
+  });
+  res.json({ ok: true });
 });
 
 customerRouter.patch("/me", async (req, res) => {

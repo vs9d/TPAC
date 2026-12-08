@@ -2,14 +2,16 @@
   "name": "@markar/mobile",
   "private": true,
   "version": "1.0.0",
-  "description": "Android shells (Capacitor) for the mrcar customer and captain apps",
+  "description": "Native shells (Capacitor) for the mrcar apps: Android customer + captain, iOS customer",
   "scripts": {
     "sync": "cap sync android",
-    "apk": "node build-apk.cjs"
+    "apk": "node build-apk.cjs",
+    "sync:ios": "cap sync ios"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.1",
-    "@capacitor/core": "^9.1.1"
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/ios": "^9.1.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.1.1"

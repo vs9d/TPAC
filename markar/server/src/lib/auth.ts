@@ -47,7 +47,7 @@ export async function revokeSession(sid: string) {
 async function assertSubjectActive(type: SubjectType, id: string): Promise<{ perms?: string[]; name?: string }> {
   if (type === "customer") {
     const u = await one("SELECT status FROM users WHERE id=$1", [id]);
-    if (!u) throw unauthorized();
+    if (!u || u.status === "deleted") throw unauthorized();
     if (u.status !== "active") throw new AppError(403, "account_suspended", "تم إيقاف حسابك. تواصل مع خدمة العملاء.");
     return {};
   }

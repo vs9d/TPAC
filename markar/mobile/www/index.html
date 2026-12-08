@@ -38,6 +38,7 @@
     <button type="submit">متابعة</button>
   </form>
   <button class="link" id="change" hidden>تغيير الخادم</button>
+  <button id="retry" hidden style="padding: 0 34px">إعادة المحاولة</button>
 </main>
 <script>
 (function () {
@@ -52,18 +53,26 @@
     if (!/^https?:\/\//i.test(u)) u = "https://" + u;
     try { var x = new URL(u); return x.origin; } catch (e) { return ""; }
   }
+  // Store builds bake the server address in (cfg.locked): never ask for it, just retry when offline.
+  function showRetry() {
+    $("loading").hidden = true; $("setup").hidden = true; $("change").hidden = true;
+    $("status").hidden = false; $("status").textContent = "تعذّر الاتصال. تأكد من اتصال الإنترنت ثم حاول مجدداً.";
+    $("retry").hidden = false;
+  }
   function showSetup(msg) {
+    if (cfg.locked && cfg.url) { showRetry(); return; }
     $("loading").hidden = true; $("status").hidden = true; $("change").hidden = true;
     $("setup").hidden = false; $("err").textContent = msg || "";
     $("url").value = localStorage.getItem(KEY) || cfg.url || "";
   }
   // Check the server answers before leaving this page, so a wrong address never strands the user on a WebView error.
   function open(origin) {
-    $("setup").hidden = true; $("loading").hidden = false; $("status").hidden = false; $("change").hidden = false;
+    $("setup").hidden = true; $("retry").hidden = true; $("loading").hidden = false;
+    $("status").hidden = !!cfg.locked; $("change").hidden = !!cfg.locked;
     $("status").textContent = "جاري الاتصال بـ " + origin.replace(/^https?:\/\//, "");
     // Free hosts sleep when idle and need up to a minute to wake: wait 90 s and say so.
     var ctrl = new AbortController(); var t = setTimeout(function () { ctrl.abort(); }, 90000);
-    var slow = setTimeout(function () { $("status").textContent = "الخادم يستيقظ… قد يستغرق ذلك دقيقة في أول فتح"; }, 6000);
+    var slow = setTimeout(function () { $("status").hidden = false; $("status").textContent = "الاتصال بطيء… لحظات من فضلك"; }, 6000);
     // no-cors: the server's CORS list need not include the app; an opaque answer still proves it is reachable.
     fetch(origin + "/api/health", { signal: ctrl.signal, cache: "no-store", mode: "no-cors" })
       .then(function () { clearTimeout(t); clearTimeout(slow); location.replace(origin + cfg.path); })
@@ -77,7 +86,8 @@
     localStorage.setItem(KEY, o); open(o);
   });
   $("change").addEventListener("click", function () { showSetup(""); });
-  var saved = clean(localStorage.getItem(KEY) || cfg.url);
+  $("retry").addEventListener("click", function () { open(clean(cfg.url)); });
+  var saved = clean(cfg.locked ? cfg.url : (localStorage.getItem(KEY) || cfg.url));
   if (saved) open(saved); else showSetup("");
 })();
 </script>

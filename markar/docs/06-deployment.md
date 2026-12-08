@@ -61,9 +61,30 @@ python3 make-assets.py                                # أيقونات وشاش�
 ANDROID_HOME=/path/to/android-sdk MRCAR_URL=https://app.example.iq npm run apk
 ```
 
-`MRCAR_URL` اختياري: إن ضُبط يُملأ عنوان الخادم مسبقاً ولا تظهر شاشة الإدخال.
+`MRCAR_URL` اختياري: إن ضُبط يُثبَّت عنوان الخادم داخل التطبيق فلا تظهر شاشة الإدخال أبداً (وعند انقطاع الإنترنت يظهر زر «إعادة المحاولة» فقط).
 
 **حدود الإصدار الحالي (صراحةً):** موقّع بشهادة تطوير (debug) — يصلح للتثبيت المباشر والتجربة، أما Google Play فيحتاج توقيع إصدار بمفتاح دائم تحفظه أنت. الإشعارات تصل والتطبيق مفتوح (Socket.IO)؛ إشعارات الهاتف والتطبيق مغلق تحتاج Firebase (FCM)، وGPS الكابتن والشاشة مطفأة يحتاج إضافة الموقع في الخلفية.
+
+## نسخة الآيفون (TestFlight / App Store)
+
+`mobile/ios/` مشروع Xcode لتطبيق الزبون (`iq.mrcar.app`، الاسم «مركار»، آيفون فقط، عمودي). يُبنى في السحابة على Codemagic بالملف `codemagic.yaml` في جذر المستودع ويُرفع تلقائياً إلى TestFlight — لا حاجة لجهاز Mac.
+
+ما فيه: أيقونة 1024 بلا شفافية وشاشة بداية صفراء (`python3 make-assets.py`)، عنوان الخادم مثبّت من `MRCAR_URL`، روابط الخرائط وWaze وWhatsApp تفتح تطبيقاتها (`ExternalLinksPlugin` في `CapacitorView.swift`)، نصوص طلب الموقع والكاميرا والصور بالعربي والإنكليزي، و`ITSAppUsesNonExemptEncryption=false` (لا يُسأل عن التشفير في كل رفع). «حذف الحساب» موجود في «حسابي» كما تشترط Apple.
+
+إعداد مرة واحدة (كله من متصفح الهاتف):
+1. **developer.apple.com ← Certificates, Identifiers & Profiles ← Identifiers ← (+) ← App IDs ← App**: الوصف `mrcar`، Bundle ID «Explicit» = `iq.mrcar.app`، ثم Register.
+2. **appstoreconnect.apple.com ← Apps ← (+) New App**: iOS، الاسم «مركار» (أو «mrcar مركار» إن كان محجوزاً)، اللغة العربية، Bundle ID `iq.mrcar.app`، SKU مثل `mrcar-ios`.
+3. **App Store Connect ← Users and Access ← Integrations ← App Store Connect API ← (+)**: الاسم `codemagic`، الصلاحية **App Manager**، ثم نزّل ملف المفتاح `.p8` (يُنزَّل مرة واحدة فقط) واحفظ **Issuer ID** و**Key ID**.
+4. **codemagic.io**: سجّل بحساب GitHub واسمح بالوصول للمستودع، ثم **Team settings ← Team integrations ← Developer Portal ← Connect**: اسم المفتاح `mrcar` (نفس الاسم في `codemagic.yaml`)، الصق Issuer ID وKey ID وارفع ملف `.p8`.
+5. **Team settings ← codemagic.yaml settings ← Code signing identities**:
+   - تبويب **iOS certificates ← Generate certificate**: النوع **Apple Distribution**، أي اسم.
+   - ثم في **developer.apple.com ← Profiles ← (+) ← App Store Connect**: اختر `iq.mrcar.app` والشهادة التي أنشأها Codemagic، الاسم `mrcar appstore`.
+   - تبويب **iOS provisioning profiles ← Fetch profiles**: اختر `mrcar appstore` واحفظه.
+6. اكتب رابط الخادم في `MRCAR_URL` داخل `codemagic.yaml` (مثل `https://mrcar-xxxx.onrender.com`).
+
+كل بناء: **Codemagic ← التطبيق ← Start new build ← الفرع ← `mrcar-ios`**. بعد ~20 دقيقة تظهر النسخة في **App Store Connect ← TestFlight** (معالجة Apple تأخذ 5–30 دقيقة). أضف نفسك في **Internal Testing** وثبّت تطبيق **TestFlight** على الآيفون لتنزيلها. رقم البناء يزيد تلقائياً، ورقم الإصدار (1.0) يتغير من `MARKETING_VERSION` في مشروع Xcode.
+
+قبل إرساله لمراجعة App Store (ليس لازماً لـ TestFlight الداخلي): حساب تجريبي للمراجِع، صور الشاشات، رابط سياسة الخصوصية (`/page/privacy`)، وذكر لوحة الموظفين في ملاحظات المراجعة.
 
 ## ما يلزم قبل الإطلاق الفعلي (بصراحة)
 

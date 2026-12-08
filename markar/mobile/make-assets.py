@@ -34,3 +34,20 @@ for path in glob.glob(os.path.join(RES, "drawable*", "splash.png")):
     sp.alpha_composite(rounded.resize((s, s), Image.LANCZOS), ((w - s) // 2, (h - s) // 2))
     sp.convert("RGB").save(path)
 print("icons and splash screens written")
+
+# ---- iOS: App Store icon (1024, square, no transparency: iOS applies its own mask) and launch images.
+IOS = os.path.join("ios", "App", "App", "Assets.xcassets")
+if os.path.isdir(IOS):
+    full = Image.open(os.path.join(IMG, "logo-icon.png")).convert("RGBA")
+    d = 34  # trim the artwork's own dark rim; the corners left transparent are filled with the neighbouring brand colour
+    full = full.crop((d, d, full.width - d, full.height - d)).resize((1024, 1024), Image.LANCZOS)
+    icon = Image.new("RGBA", (1024, 1024), YELLOW)
+    icon.paste((6, 166, 179, 255), (0, 620, 1024, 1024))
+    icon.alpha_composite(full)
+    icon.convert("RGB").save(os.path.join(IOS, "AppIcon.appiconset", "AppIcon-512@2x.png"))
+    for path in glob.glob(os.path.join(IOS, "Splash.imageset", "*.png")):
+        sp = Image.new("RGBA", (2732, 2732), YELLOW)
+        s = 520
+        sp.alpha_composite(rounded.resize((s, s), Image.LANCZOS), ((2732 - s) // 2, (2732 - s) // 2))
+        sp.convert("RGB").save(path)
+    print("iOS icon and launch images written")
