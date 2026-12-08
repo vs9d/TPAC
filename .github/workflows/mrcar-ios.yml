@@ -1,8 +1,8 @@
 # mrcar customer app for iPhone (Capacitor project in markar/mobile/ios), built on a Mac in the cloud and sent to TestFlight.
 # Runs on every push to the mrcar branch that touches the iPhone app, or from GitHub → Actions → "mrcar · iPhone".
-# Uses the same Apple secrets as "App · iPhone" (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8): Xcode signs
-# automatically with the App Store Connect key (cloud-managed distribution certificate + App Store profile, so no
-# registered device is needed), and no certificate or profile is set up by hand.
+# Uses the same Apple secrets as "App · iPhone" (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8): each run makes an
+# App Store certificate and profile through the API (markar/mobile/ios-signing.mjs), so no device, Mac or manual
+# certificate/profile is needed.
 # Optional repository variable MRCAR_URL bakes the server address in (otherwise the app asks for it once).
 name: mrcar · iPhone
 
@@ -54,29 +54,75 @@ jobs:
       - name: Copy the web shell into the iOS project
         working-directory: markar/mobile
         run: npx cap sync ios
-      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version
+      - name: Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version
+          # xb: runs xcodebuild into a log; on failure prints the real errors, not just the summary
+          cat > "$RUNNER_TEMP/xb" <<'SH'
+          #!/bin/bash
+          log="$RUNNER_TEMP/xcodebuild-$(date +%s).log"
+          if xcodebuild "$@" > "$log" 2>&1; then tail -15 "$log"; exit 0; fi
+          echo "::group::errors"; grep -nE "error:|error -|fatal|failed|Error:|\*\* .* FAILED" "$log" | grep -v "^.*note:" | head -150; echo "::endgroup::"
+          tail -60 "$log"; exit 65
+          SH
+          chmod +x "$RUNNER_TEMP/xb"
 
       - name: Check the build (no signing)
         if: env.TEAM == '' || env.ASC_KEY == ''
         run: |
-          xcodebuild -project "$PROJECT" -scheme App -configuration Release \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build | tail -40
-          exit "${PIPESTATUS[0]}"
+          "$RUNNER_TEMP/xb" -project "$PROJECT" -scheme App -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 
       - name: Sign and send to TestFlight
         if: env.TEAM != '' && env.ASC_KEY != ''
         run: |
-          set -o pipefail
           mkdir -p "$RUNNER_TEMP/keys"
           KEY="$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
           if printf '%s' "$ASC_KEY" | grep -q "BEGIN PRIVATE KEY"; then printf '%s\n' "$ASC_KEY" > "$KEY"; else echo "$ASC_KEY" | base64 -d > "$KEY"; fi
-          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
-          xcodebuild -project "$PROJECT" -scheme App -configuration Release \
+          AUTH=(-authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          PASS="$(openssl rand -hex 16)"; echo "::add-mask::$PASS"
+
+          # 1. App Store certificate + profile from the API (no registered device needed)
+          ASC_KEY_PATH="$KEY" BUNDLE_ID=iq.mrcar.app OUT_DIR="$RUNNER_TEMP/sign" P12_PASS="$PASS" RUN="$BUILD" \
+            node markar/mobile/ios-signing.mjs > "$RUNNER_TEMP/sign.env"
+          source "$RUNNER_TEMP/sign.env"
+          echo "Profile: $PROFILE_NAME ($PROFILE_UUID)"
+
+          # 2. a keychain for this run with the certificate
+          KC="$RUNNER_TEMP/ci.keychain-db"
+          security create-keychain -p "$PASS" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$PASS" "$KC"
+          curl -fsSL -o "$RUNNER_TEMP/wwdr.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer && security import "$RUNNER_TEMP/wwdr.cer" -k "$KC" -T /usr/bin/codesign || true
+          security import "$P12" -k "$KC" -P "$PASS" -f pkcs12 -A -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PASS" "$KC" > /dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$KC"
+
+          # 3. manual signing on the app target only (Swift packages stay unsigned)
+          TEAM="$TEAM" PROFILE_NAME="$PROFILE_NAME" ruby -e '
+            require "xcodeproj"
+            pr = Xcodeproj::Project.open(ENV["PROJECT"])
+            pr.targets.select { |t| t.respond_to?(:product_type) && t.product_type == "com.apple.product-type.application" }.each do |t|
+              t.build_configurations.each do |c|
+                s = c.build_settings
+                s["CODE_SIGN_STYLE"] = "Manual"
+                s["DEVELOPMENT_TEAM"] = ENV["TEAM"]
+                s["CODE_SIGN_IDENTITY"] = "Apple Distribution"
+                s["CODE_SIGN_IDENTITY[sdk=iphoneos*]"] = "Apple Distribution"
+                s["PROVISIONING_PROFILE_SPECIFIER"] = ENV["PROFILE_NAME"]
+                s.delete("PROVISIONING_PROFILE")
+              end
+              (pr.root_object.attributes["TargetAttributes"] ||= {})[t.uuid] = { "ProvisioningStyle" => "Manual", "DevelopmentTeam" => ENV["TEAM"] }
+              puts "signing #{t.name}: Manual / Apple Distribution / #{ENV["PROFILE_NAME"]}"
+            end
+            pr.save'
+
+          # 4. archive, then sign for the App Store and upload
+          "$RUNNER_TEMP/xb" -project "$PROJECT" -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/mrcar.xcarchive" \
-            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Distribution" \
-            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
-            "${AUTH[@]}" archive | tail -60
+            OTHER_CODE_SIGN_FLAGS="--keychain $KC" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" archive
           cat > "$RUNNER_TEMP/export.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -84,11 +130,17 @@ jobs:
             <key>method</key><string>app-store-connect</string>
             <key>destination</key><string>upload</string>
             <key>teamID</key><string>$TEAM</string>
-            <key>signingStyle</key><string>automatic</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict><key>iq.mrcar.app</key><string>$PROFILE_NAME</string></dict>
             <key>uploadSymbols</key><true/>
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>
           PLIST
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/mrcar.xcarchive" \
-            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" "${AUTH[@]}" | tail -60
+          "$RUNNER_TEMP/xb" -exportArchive -archivePath "$RUNNER_TEMP/mrcar.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" "${AUTH[@]}"
           echo "### mrcar sent to App Store Connect ✓ — version $VERSION ($BUILD). It shows in TestFlight in ~10–30 minutes." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up the keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/ci.keychain-db" 2>/dev/null || true
