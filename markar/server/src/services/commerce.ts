@@ -270,7 +270,7 @@ export async function adminAdjustWallet(db: pg.PoolClient, ownerType: "customer"
   if (!reason || reason.trim().length < 3) throw bad("reason_required", "سبب العملية إلزامي");
   const { accountId } = await import("./ledger.js");
   const acc = await accountId(db, ownerType, ownerId, ownerType === "customer" ? "wallet" : "available");
-  return post(db, { kind: amount > 0 ? "admin_credit" : "admin_debit", key, description: amount > 0 ? "إضافة رصيد من الإدارة" : "خصم من الإدارة",
+  return post(db, { kind: amount > 0 ? "admin_credit" : "admin_debit", key, description: amount > 0 ? "إضافة رصيد من فريق مركار" : "خصم من فريق مركار",
     reason, actorType: "admin", actorId: adminId,
     entries: [{ account: acc, amount }, { account: await sys(db, "adjustments"), amount: -amount }] });
 }

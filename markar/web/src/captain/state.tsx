@@ -51,7 +51,7 @@ export function CaptainProvider({ children }: { children: ReactNode }) {
   useSocketEvent(sock, "order:cancelled", (p: any) => {
     setOrder((cur: any) => {
       if (cur?.id !== p.order_id) return cur;
-      toast.error(p.reason === "reassigned" ? L("حوّلت الإدارة هذا الطلب لكابتن آخر", "Operations reassigned this order") : L("أُلغي الطلب", "The order was cancelled"));
+      toast.error(p.reason === "reassigned" ? L("حُوّل هذا الطلب لكابتن آخر", "Operations reassigned this order") : L("أُلغي الطلب", "The order was cancelled"));
       return null;
     });
   });

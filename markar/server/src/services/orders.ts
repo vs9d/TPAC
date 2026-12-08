@@ -409,11 +409,11 @@ export async function adminReassign(orderId: string, adminId: string, targetCapt
       }
       await addEvent(c, orderId, "accepted", "admin", adminId, `تعيين يدوي: ${cap.name}`);
       fx.add(() => notify({ to: { type: "captain", id: targetCaptainId }, kind: "assigned", title: "تم إسناد طلب إليك",
-        body: `أسندت الإدارة الطلب ${o.order_no} إليك`, data: { order_id: orderId } }));
+        body: `أُسند إليك الطلب ${o.order_no}`, data: { order_id: orderId } }));
     }
     if (prev) fx.add(async () => {
       emit(rooms.captain(prev), "order:cancelled", { order_id: orderId, reason: "reassigned" });
-      await notify({ to: { type: "captain", id: prev }, kind: "order_reassigned", title: "تم تحويل الطلب", body: `حوّلت الإدارة الطلب ${o.order_no} إلى كابتن آخر`, data: {} });
+      await notify({ to: { type: "captain", id: prev }, kind: "order_reassigned", title: "تم تحويل الطلب", body: `حُوّل الطلب ${o.order_no} إلى كابتن آخر`, data: {} });
     });
   });
   await fx.flush();

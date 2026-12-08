@@ -107,7 +107,7 @@ publicRouter.post("/auth/otp/verify", authLimiter, async (req, res) => {
       isNew = true;
       k = await one("INSERT INTO captains(phone, name) VALUES ($1,$2) RETURNING *", [phone, b.name ?? ""], c);
     }
-    if (k.status === "suspended") throw bad("account_suspended", "تم إيقاف حسابك. تواصل مع الإدارة");
+    if (k.status === "suspended") throw bad("account_suspended", "تم إيقاف حسابك. تواصل مع الدعم");
     const tokens = await issueSession(c, "captain", k.id, req);
     return { ...tokens, isNew, profile: { id: k.id, name: k.name, phone: k.phone, status: k.status } };
   });

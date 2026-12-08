@@ -1,9 +1,9 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Award, BarChart3, Bell, Car, ClipboardList, Crown, FileText, Gift, Landmark, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Menu, Settings as SettingsIcon, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
+import { Award, BarChart3, Bell, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Menu, Settings as SettingsIcon, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
 import "../shared/styles.css";
-import { I18nProvider, L, useI18n } from "../shared/i18n";
+import { I18nProvider, isRtl, L, useI18n } from "../shared/i18n";
 import { chime } from "../shared/push";
 import { NotificationsSheet } from "../shared/notifications";
 import { useConnected, useOnline, useSocketEvent } from "../shared/socket";
@@ -64,6 +64,10 @@ const NAV: { group: [string, string]; items: Item[] }[] = [
 const ALERT_KINDS: Record<string, "info" | "error"> = { order_new: "info", order_accepted: "info", offer_declined: "info", offer_expired: "error", order_arrived: "info",
   order_completed: "info", order_cancelled: "error", order_issue: "error", no_captain: "error", captain_signup: "info", captain_document: "info", withdrawal: "info" };
 
+/** Opened from inside the mrcar customer app (see customer Profile): offer a way back and return there on sign-out. */
+const fromApp = () => new URLSearchParams(location.search).get("from") === "app" || sessionStorage.getItem("markar.ctl.from") === "app";
+const backToApp = () => { sessionStorage.removeItem("markar.ctl.from"); location.href = "/profile"; };
+
 function Shell() {
   const { me, can } = useAdmin();
   const { locale, setLocale } = useI18n();
@@ -75,6 +79,7 @@ function Shell() {
   const loc = useLocation();
   const online = useOnline();
   const connected = useConnected(sock);
+  const inApp = fromApp();
   useEffect(() => setOpen(false), [loc.pathname]);
   useEffect(() => { api.get("/admin/notifications").then((r) => setUnread(r.unread)).catch(() => {}); }, []);
   useSocketEvent(sock, "notification", (n: any) => {
@@ -102,13 +107,14 @@ function Shell() {
       <div className="admin-main">
         <header className="admin-top">
           <button className="btn ghost icon mobile-only" onClick={() => setOpen(true)} aria-label="menu"><Menu size={20} /></button>
+          {inApp && <button className="btn secondary sm back-app" onClick={backToApp}>{isRtl() ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}{L("مركار", "mrcar")}</button>}
           <h1>{L(title.ar, title.en)}</h1>
           {(!online || !connected) && <span className="stale-note">{L("غير متصل بالتحديثات الحية", "Live updates disconnected")}</span>}
           <button className="btn ghost sm" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? "EN" : "ع"}</button>
           <button className="btn ghost icon" style={{ position: "relative" }} onClick={() => setNotif(true)} aria-label={L("الإشعارات", "Notifications")}>
             <Bell size={20} />{unread > 0 && <span className="badge ink" style={{ position: "absolute", top: -2, insetInlineEnd: -4, padding: "1px 6px", fontSize: 10 }}>{unread > 99 ? "99+" : unread}</span>}
           </button>
-          <button className="btn ghost icon" aria-label={L("خروج", "Sign out")} onClick={async () => { await api.post("/admin/logout").catch(() => {}); api.setTokens(null); }}><LogOut size={18} /></button>
+          <button className="btn ghost icon" aria-label={L("خروج", "Sign out")} onClick={async () => { await api.post("/admin/logout").catch(() => {}); api.setTokens(null); if (inApp) backToApp(); }}><LogOut size={18} /></button>
         </header>
         <div className="admin-body"><Outlet /></div>
       </div>
@@ -156,6 +162,7 @@ function Login() {
 function App() {
   const [authed, setAuthed] = useState(api.loggedIn);
   useEffect(() => api.onAuthChange(() => setAuthed(api.loggedIn)), []);
+  if (!authed && fromApp()) { backToApp(); return null; }
   if (!authed) return <Login />;
   const g = (perm: string, el: React.ReactNode) => <Guard perm={perm}>{el}</Guard>;
   return (

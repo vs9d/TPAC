@@ -2,8 +2,9 @@ import { createServer } from "node:http";
 import { config } from "./config.js";
 import { createApp } from "./app.js";
 import { migrate } from "./db/migrate.js";
-import { one, pool } from "./db/pool.js";
+import { one, pool, q } from "./db/pool.js";
 import { hashPassword } from "./lib/crypto.js";
+import { normalizeIraqiPhone } from "./lib/phone.js";
 import { startJobs } from "./jobs.js";
 import { startSocket } from "./realtime/socket.js";
 
@@ -37,9 +38,17 @@ async function bootstrapAdmin() {
   if (password.length < 8) { console.error("ADMIN_PASSWORD must be at least 8 characters — admin not created/updated"); return; }
   const role = await one("SELECT id FROM admin_roles WHERE key='super_admin'");
   const a = await one(`INSERT INTO admins(name, email, password_hash, role_id) VALUES ($1, $2, $3, $4)
-                       ON CONFLICT (email) DO UPDATE SET password_hash=EXCLUDED.password_hash, is_active=true RETURNING email`,
+                       ON CONFLICT (email) DO UPDATE SET password_hash=EXCLUDED.password_hash, is_active=true RETURNING id, email`,
     [process.env.ADMIN_NAME || "مدير مركار", email, await hashPassword(password), role.id]);
   console.log(`Super admin ready: ${a.email} (password from ADMIN_PASSWORD)`);
+  // Optional: link the super admin to a phone so the control panel unlocks from inside the customer app.
+  if (process.env.ADMIN_PHONE?.trim()) {
+    const phone = normalizeIraqiPhone(process.env.ADMIN_PHONE);
+    if (!phone) { console.error("ADMIN_PHONE is not a valid Iraqi mobile number — ignored"); return; }
+    await q("UPDATE admins SET phone=NULL WHERE phone=$1 AND id<>$2", [phone, a.id]);
+    await q("UPDATE admins SET phone=$1 WHERE id=$2", [phone, a.id]);
+    console.log("Super admin linked to ADMIN_PHONE for in-app access");
+  }
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

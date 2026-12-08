@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Bell, Briefcase, CalendarCheck, Car, Crown, ChevronLeft, ChevronRight, FileText, Globe, Home as HomeIcon, LogOut, MapPin, MessageCircle, Monitor, Pencil, Phone, Plus, Shield, Trash2, HelpCircle, Wallet as WalletIcon } from "lucide-react";
+import { Bell, Briefcase, LayoutDashboard, CalendarCheck, Car, Crown, ChevronLeft, ChevronRight, FileText, Globe, Home as HomeIcon, LogOut, MapPin, MessageCircle, Monitor, Pencil, Phone, Plus, Shield, Trash2, HelpCircle, Wallet as WalletIcon } from "lucide-react";
+import { Api } from "../shared/api";
 import { useLoad } from "../shared/hooks";
 import { ago, isRtl, L, money, num, pick, useI18n } from "../shared/i18n";
 import { enablePush } from "../shared/push";
@@ -21,6 +22,7 @@ export function Profile() {
   const [vehicle, setVehicle] = useState<any>(undefined);
   const [sessions, setSessions] = useState(false);
   const [faq, setFaq] = useState(false);
+  const [ctl, setCtl] = useState(false);
   const Chevron = isRtl() ? ChevronLeft : ChevronRight;
   const support = config?.support ?? {};
 
@@ -50,6 +52,15 @@ export function Profile() {
           <Link to="/subscriptions" className="stat-tile"><div className="dot-ic tone-lime"><CalendarCheck size={22} /></div><span className="k">{L("اشتراكاتي", "My plans")}</span>
             <span className="v" style={{ fontSize: 13 }}>{L("عرض", "View")}</span></Link>
         </div>
+
+        {me.data?.ctl && (
+          <button type="button" className="card row tap ctl-entry" onClick={() => (staffApi().loggedIn ? openControl() : setCtl(true))}>
+            <div className="icon-tile sun"><LayoutDashboard size={20} /></div>
+            <div className="grow" style={{ textAlign: "start" }}><div className="bold">{L("لوحة التحكم", "Control panel")}</div>
+              <div className="xs muted">{L("الطلبات والكباتن والأسعار والتقارير", "Orders, captains, prices and reports")}</div></div>
+            <Chevron size={18} className="faint" />
+          </button>
+        )}
 
         <div className="card">
           <div className="card-title"><h3>{L("سياراتي", "My cars")}</h3><Button size="sm" variant="secondary" icon={<Plus size={14} />} onClick={() => setVehicle(null)}>{L("إضافة", "Add")}</Button></div>
@@ -112,6 +123,8 @@ export function Profile() {
         <Button variant="soft-danger" block icon={<LogOut size={18} />} onClick={async () => {
           if (!(await confirm.ask({ title: L("تسجيل الخروج؟", "Sign out?"), confirm: L("خروج", "Sign out") }))) return;
           await api.post("/customer/logout").catch(() => {});
+          const staff = staffApi();
+          if (staff.loggedIn) { await staff.post("/admin/logout").catch(() => {}); staff.setTokens(null); }
           api.setTokens(null);
         }}>{L("تسجيل الخروج", "Sign out")}</Button>
       </main>
@@ -120,6 +133,7 @@ export function Profile() {
       <VehicleForm open={vehicle !== undefined} onClose={() => setVehicle(undefined)} onSaved={() => { setVehicle(undefined); void vehicles.reload(); }}
         initial={vehicle ? { id: vehicle.id, vehicleTypeId: vehicle.vehicle_type_id, make: vehicle.make, model: vehicle.model, year: vehicle.year ?? "", color: vehicle.color ?? "", plate: vehicle.plate ?? "", nickname: vehicle.nickname ?? "", isDefault: vehicle.is_default } : undefined} />
       <Sessions open={sessions} onClose={() => setSessions(false)} />
+      {me.data?.ctl && <ControlUnlock open={ctl} onClose={() => setCtl(false)} />}
       <Sheet open={faq} onClose={() => setFaq(false)} title={L("الأسئلة الشائعة", "FAQ")}>
         {!catalog?.faqs.length ? <Empty title={L("لا توجد أسئلة بعد", "No questions yet")} /> : (
           <div className="stack-sm">{catalog.faqs.map((f) => (
@@ -129,6 +143,32 @@ export function Profile() {
       </Sheet>
       {confirm.node}
     </>
+  );
+}
+
+/** The staff client shares this origin, so a session stored here is picked up by the control panel page. */
+const staffApi = () => new Api("admin");
+function openControl() { sessionStorage.setItem("markar.ctl.from", "app"); location.href = "/admin/"; }
+
+function ControlUnlock({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <Sheet open={open} onClose={() => { setPassword(""); setErr(null); onClose(); }} title={L("لوحة التحكم", "Control panel")}>
+      <form className="stack" onSubmit={async (e) => {
+        e.preventDefault(); setBusy(true); setErr(null);
+        try { staffApi().setTokens(await api.post("/customer/ctl/unlock", { password })); openControl(); }
+        catch (e: any) { setErr(e.message); setBusy(false); }
+      }}>
+        <p className="small muted">{L("أدخل كلمة المرور الخاصة بحسابك للمتابعة.", "Enter your account password to continue.")}</p>
+        <Field label={L("كلمة المرور", "Password")} error={err}>
+          <input className="input ltr" type="password" autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
+        </Field>
+        <Button type="submit" variant="primary" block loading={busy} disabled={!password}>{L("متابعة", "Continue")}</Button>
+      </form>
+    </Sheet>
   );
 }
 
@@ -196,7 +236,7 @@ export function ContentPage() {
             {support.whatsapp && <a className="row" href={`https://wa.me/${String(support.whatsapp).replace(/\D/g, "")}`}><MessageCircle size={16} /><span className="ltr">{support.whatsapp}</span></a>}
             {support.email && <a className="row" href={`mailto:${support.email}`}><FileText size={16} /><span className="ltr">{support.email}</span></a>}
             {(support.hours_ar || support.hours_en) && <div className="small muted">{pick(support, "hours")}</div>}
-            {!support.phone && !support.whatsapp && !support.email && <div className="small muted">{L("لم تُضف بيانات التواصل بعد من لوحة الإدارة.", "Contact details haven't been set yet.")}</div>}
+            {!support.phone && !support.whatsapp && !support.email && <div className="small muted">{L("لم تُضف بيانات التواصل بعد.", "Contact details haven't been set yet.")}</div>}
           </div>}
           <div className="xs faint" style={{ marginTop: 16 }}>{L("آخر تحديث", "Updated")} {ago(data.updated_at)}</div>
         </div>

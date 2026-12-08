@@ -389,3 +389,35 @@ describe("access control", () => {
     await cap.ok("POST", "/captain/availability", { online: false });
   });
 });
+
+describe("in-app control panel", () => {
+  it("stays invisible to customers and opens only for a staff phone with the staff password", async () => {
+    const plain = await loginCustomer(ctx.base, "زبون عادي");
+    const me1 = await plain.api.ok("GET", "/customer/me");
+    expect(me1.ctl).toBeUndefined();
+    expect(JSON.stringify(me1)).not.toMatch(/admin|إدار/i);
+    const denied = await plain.api.post("/customer/ctl/unlock", { password: "test-password-123" });
+    expect(denied.status).toBe(400);
+
+    const staffPhone = newPhone();
+    const role = await one("SELECT id FROM admin_roles WHERE key='super_admin'");
+    const staff = await admin.ok("POST", "/admin/staff", { name: "مدير الجوال", email: `m${Date.now()}@markar.test`, password: "phone-staff-pass", role_id: role.id, phone: staffPhone });
+    expect(staff.phone).toBe(`+964${staffPhone.slice(1)}`);
+    const dup = await admin.req("POST", "/admin/staff", { name: "ثاني", email: `x${Date.now()}@markar.test`, password: "phone-staff-pass", role_id: role.id, phone: staffPhone });
+    expect(dup.status).toBe(400);
+
+    const boss = await loginCustomer(ctx.base, "المدير", staffPhone);
+    expect((await boss.api.ok("GET", "/customer/me")).ctl).toBe(true);
+    expect((await boss.api.post("/customer/ctl/unlock", { password: "wrong-password" })).status).toBe(400);
+    const t = await boss.api.ok("POST", "/customer/ctl/unlock", { password: "phone-staff-pass" });
+    const panel = new Api(ctx.base, t.accessToken);
+    expect((await panel.ok("GET", "/admin/me")).id).toBe(staff.id);
+    // a customer token is never accepted by the panel itself
+    expect((await boss.api.get("/admin/me")).status).toBeGreaterThanOrEqual(401);
+
+    // unlinking or disabling the staff account hides the entry again
+    await admin.ok("PUT", `/admin/staff/${staff.id}`, { phone: "" });
+    expect((await boss.api.ok("GET", "/customer/me")).ctl).toBeUndefined();
+    expect((await boss.api.post("/customer/ctl/unlock", { password: "phone-staff-pass" })).status).toBe(400);
+  });
+});

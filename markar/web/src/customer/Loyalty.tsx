@@ -10,7 +10,7 @@ import { Page } from "./Shell";
 const REASON: Record<string, [string, string]> = {
   order: ["غسلة مكتملة", "Completed wash"], subscription: ["مكافأة اشتراك", "Subscription bonus"], referral: ["دعوة صديق", "Referral"],
   redeem_order: ["خصم على طلب", "Used on an order"], redeem_order_reversal: ["إرجاع نقاط طلب ملغى", "Returned from cancelled order"],
-  reward: ["استبدال مكافأة", "Reward redeemed"], admin: ["تعديل من الإدارة", "Adjusted by support"], expiry: ["انتهاء صلاحية", "Expired"],
+  reward: ["استبدال مكافأة", "Reward redeemed"], admin: ["تعديل من فريق مركار", "Adjusted by support"], expiry: ["انتهاء صلاحية", "Expired"],
 };
 
 export function Loyalty() {

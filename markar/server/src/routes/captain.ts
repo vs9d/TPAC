@@ -41,7 +41,7 @@ captainRouter.patch("/me", async (req, res) => {
       plate: z.string().max(20).optional(), color: z.string().max(30).optional() }).optional() }), req.body);
   const me = await one("SELECT status FROM captains WHERE id=$1", [cid(req)]);
   // Identity fields are locked once approved; changes then go through the admin.
-  if (me.status === "active" && (b.nationalId || b.name)) throw bad("locked", "لتعديل الاسم أو الهوية تواصل مع الإدارة");
+  if (me.status === "active" && (b.nationalId || b.name)) throw bad("locked", "لتعديل الاسم أو الهوية تواصل مع الدعم");
   await q(`UPDATE captains SET name=COALESCE($2,name), national_id=COALESCE($3,national_id), vehicle = vehicle || COALESCE($4::jsonb, '{}'::jsonb) WHERE id=$1`,
     [cid(req), b.name ?? null, b.nationalId ?? null, b.vehicle ? JSON.stringify(b.vehicle) : null]);
   res.json(await profile(cid(req)));

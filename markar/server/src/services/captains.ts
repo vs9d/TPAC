@@ -29,8 +29,8 @@ export async function setOnline(captainId: string, online: boolean, loc?: Locati
   if (!cap) throw bad("not_found", "الحساب غير موجود");
   if (online) {
     if (cap.status !== "active") throw new AppError(403, "account_not_active", cap.status === "pending_review"
-      ? "حسابك قيد المراجعة. سنخبرك فور تفعيله" : "حسابك موقوف، تواصل مع الإدارة");
-    if (s.captain.enforce_schedule && !withinHours(cap.schedule)) throw new AppError(422, "outside_schedule", "أنت خارج أوقات العمل المحددة لك من الإدارة");
+      ? "حسابك قيد المراجعة. سنخبرك فور تفعيله" : "حسابك موقوف، تواصل مع الدعم");
+    if (s.captain.enforce_schedule && !withinHours(cap.schedule)) throw new AppError(422, "outside_schedule", "أنت خارج أوقات العمل المحددة لك");
   } else {
     const active = await one("SELECT order_no FROM orders WHERE captain_id=$1 AND status IN ('accepted','en_route','arrived','washing')", [captainId]);
     if (active) throw conflict("active_order", `أكمل الطلب ${active.order_no} قبل التحول إلى غير متاح`);

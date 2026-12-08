@@ -624,25 +624,39 @@ adminRouter.put("/roles/:id", requirePerm("staff.manage"), async (req, res) => {
   await audit(pool, req, "role.update", "admin_roles", r.id, before, b);
   res.json(r);
 });
+/** Optional phone linking a staff account to the customer app ("" clears it). */
+function staffPhone(input?: string): string | null {
+  if (!input?.trim()) return null;
+  const p = normalizeIraqiPhone(input);
+  if (!p) throw bad("phone", "رقم الهاتف غير صحيح");
+  return p;
+}
+const dupStaff = (e: any): never => {
+  if (e.code === "23505") throw bad("duplicate", String(e.constraint ?? "").includes("phone") ? "رقم الهاتف مرتبط بحساب آخر" : "البريد مستخدم");
+  throw e;
+};
 adminRouter.get("/staff", requirePerm("staff.manage"), async (_req, res) => {
-  res.json(await q("SELECT a.id, a.name, a.email, a.is_active, a.last_login_at, a.created_at, a.role_id, r.name_ar AS role_name_ar FROM admins a JOIN admin_roles r ON r.id=a.role_id ORDER BY a.created_at"));
+  res.json(await q("SELECT a.id, a.name, a.email, a.phone, a.is_active, a.last_login_at, a.created_at, a.role_id, r.name_ar AS role_name_ar FROM admins a JOIN admin_roles r ON r.id=a.role_id ORDER BY a.created_at"));
 });
 adminRouter.post("/staff", requirePerm("staff.manage"), async (req, res) => {
-  const b = parse(z.object({ name: t(2, 80), email: z.string().email(), password: z.string().min(10).max(200), role_id: z.coerce.number().int() }), req.body);
-  const a = await one("INSERT INTO admins(name,email,password_hash,role_id) VALUES ($1,lower($2),$3,$4) RETURNING id, name, email, role_id",
-    [b.name, b.email, await hashPassword(b.password), b.role_id]).catch((e) => { if (e.code === "23505") throw bad("duplicate", "البريد مستخدم"); throw e; });
-  await audit(pool, req, "staff.create", "admins", a.id, null, { name: b.name, email: b.email, role_id: b.role_id });
+  const b = parse(z.object({ name: t(2, 80), email: z.string().email(), password: z.string().min(10).max(200), role_id: z.coerce.number().int(),
+    phone: z.string().max(30).optional() }), req.body);
+  const phone = staffPhone(b.phone);
+  const a = await one("INSERT INTO admins(name,email,password_hash,role_id,phone) VALUES ($1,lower($2),$3,$4,$5) RETURNING id, name, email, phone, role_id",
+    [b.name, b.email, await hashPassword(b.password), b.role_id, phone]).catch(dupStaff);
+  await audit(pool, req, "staff.create", "admins", a.id, null, { name: b.name, email: b.email, role_id: b.role_id, phone });
   res.status(201).json(a);
 });
 adminRouter.put("/staff/:id", requirePerm("staff.manage"), async (req, res) => {
   const b = parse(z.object({ name: t(2, 80).optional(), role_id: z.coerce.number().int().optional(), is_active: z.boolean().optional(),
-    password: z.string().min(10).max(200).optional() }), req.body);
+    password: z.string().min(10).max(200).optional(), phone: z.string().max(30).optional() }), req.body);
   if (String(req.params.id) === aid(req) && (b.is_active === false || b.role_id)) throw bad("self", "لا يمكنك تعطيل حسابك أو تغيير دورك بنفسك");
-  const before = await one("SELECT id, name, role_id, is_active FROM admins WHERE id=$1", [String(req.params.id)]);
+  const before = await one("SELECT id, name, role_id, is_active, phone FROM admins WHERE id=$1", [String(req.params.id)]);
   if (!before) throw notFound();
+  const phone = b.phone === undefined ? before.phone : staffPhone(b.phone);
   await q(`UPDATE admins SET name=COALESCE($2,name), role_id=COALESCE($3,role_id), is_active=COALESCE($4,is_active),
-                  password_hash=COALESCE($5,password_hash) WHERE id=$1`,
-    [String(req.params.id), b.name ?? null, b.role_id ?? null, b.is_active ?? null, b.password ? await hashPassword(b.password) : null]);
+                  password_hash=COALESCE($5,password_hash), phone=$6 WHERE id=$1`,
+    [String(req.params.id), b.name ?? null, b.role_id ?? null, b.is_active ?? null, b.password ? await hashPassword(b.password) : null, phone]).catch(dupStaff);
   if (b.is_active === false || b.password) await q("UPDATE sessions SET revoked_at=now() WHERE subject_type='admin' AND subject_id=$1 AND revoked_at IS NULL", [String(req.params.id)]);
   await audit(pool, req, "staff.update", "admins", String(req.params.id), before, { ...b, password: b.password ? "••••" : undefined });
   res.json({ ok: true });

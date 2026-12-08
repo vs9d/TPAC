@@ -12,8 +12,8 @@ import { Page } from "./Shell";
 const SUB_STATUS: Record<string, [string, string, string]> = {
   active: ["فعّال", "Active", "success"], expired: ["منتهٍ", "Expired", ""], exhausted: ["استُنفد", "Used up", ""], cancelled: ["ملغى", "Cancelled", "danger"],
 };
-const SOURCE: Record<string, [string, string]> = { purchase: ["شراء", "Purchase"], gift: ["هدية", "Gift"], admin: ["من الإدارة", "From support"], renewal: ["تجديد", "Renewal"] };
-const CREDIT_SOURCE: Record<string, [string, string]> = { gift: ["هدية", "Gift"], loyalty: ["مكافأة نقاط", "Points reward"], admin: ["من الإدارة", "From support"], package: ["باقة هدية", "Gift package"] };
+const SOURCE: Record<string, [string, string]> = { purchase: ["شراء", "Purchase"], gift: ["هدية", "Gift"], admin: ["من فريق مركار", "From mrcar"], renewal: ["تجديد", "Renewal"] };
+const CREDIT_SOURCE: Record<string, [string, string]> = { gift: ["هدية", "Gift"], loyalty: ["مكافأة نقاط", "Points reward"], admin: ["من فريق مركار", "From mrcar"], package: ["باقة هدية", "Gift package"] };
 
 export function Subscriptions() {
   const [tab, setTab] = useState<"mine" | "plans">("mine");

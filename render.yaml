@@ -39,6 +39,9 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      # Optional: your mobile number (07…). Signing into the mrcar app with it shows the hidden control panel.
+      - key: ADMIN_PHONE
+        sync: false
 
 databases:
   - name: mrcar-db

@@ -65,7 +65,7 @@ export function CaptainProfile() {
 
         <div className="card stack">
           <div className="card-title"><h3>{L("بياناتي ومركبتي", "Me & my vehicle")}</h3></div>
-          <Field label={L("الاسم الكامل", "Full name")} hint={locked ? L("لتعديل الاسم أو الهوية تواصل مع الإدارة", "Contact operations to change name or ID") : undefined}><input className="input" value={f.name} onChange={set("name")} disabled={locked} /></Field>
+          <Field label={L("الاسم الكامل", "Full name")} hint={locked ? L("لتعديل الاسم أو الهوية تواصل مع الدعم", "Contact operations to change name or ID") : undefined}><input className="input" value={f.name} onChange={set("name")} disabled={locked} /></Field>
           <Field label={L("رقم الهوية", "National ID")}><input className="input ltr" value={f.nationalId} onChange={set("nationalId")} disabled={locked} /></Field>
           <div className="grid-2">
             <Field label={L("نوع المركبة", "Vehicle")}><input className="input" value={f.kind ?? ""} onChange={set("kind")} placeholder={L("دراجة / سيارة", "Bike / car")} /></Field>
@@ -95,7 +95,7 @@ export function CaptainProfile() {
             <Button variant="secondary" icon={<Upload size={16} />} loading={!!uploading && uploading !== "photo"} onClick={() => docInput.current?.click()}>{L("رفع", "Upload")}</Button>
             <input ref={docInput} type="file" accept="image/*,application/pdf" hidden onChange={(e) => { const x = e.target.files?.[0]; if (x) void upload(x, "/captain/documents", docKind); e.target.value = ""; }} />
           </div>
-          <div className="xs muted" style={{ marginTop: 6 }}>{L("المستندات خاصة ولا يطّلع عليها إلا موظفو الإدارة المخوّلون.", "Documents are private and visible only to authorised staff.")}</div>
+          <div className="xs muted" style={{ marginTop: 6 }}>{L("المستندات خاصة ولا يطّلع عليها إلا موظفو مركار المخوّلون.", "Documents are private and visible only to authorised staff.")}</div>
         </div>
 
         <div className="card">

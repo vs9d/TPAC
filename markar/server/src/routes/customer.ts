@@ -1,6 +1,9 @@
 import { Router } from "express";
 import { one, pool, q } from "../db/pool.js";
-import { requireAuth } from "../lib/auth.js";
+import rateLimit from "express-rate-limit";
+import { config } from "../config.js";
+import { issueSession, requireAuth } from "../lib/auth.js";
+import { verifyPassword } from "../lib/crypto.js";
 import { bad, notFound } from "../lib/errors.js";
 import { getSettings } from "../lib/settings.js";
 import { parse, z, zId, zLat, zLng } from "../lib/validate.js";
@@ -21,10 +24,28 @@ async function profile(userId: string) {
             t.key AS tier_key, t.name_ar AS tier_name_ar, t.name_en AS tier_name_en, t.color AS tier_color, t.discount_percent AS tier_discount,
             (SELECT row_to_json(n) FROM (SELECT key, name_ar, name_en, min_points FROM loyalty_tiers WHERE min_points > u.lifetime_points ORDER BY min_points LIMIT 1) n) AS next_tier
        FROM users u LEFT JOIN loyalty_tiers t ON t.id = u.tier_id WHERE u.id=$1`, [userId]);
-  return { ...u, wallet_balance: await walletBalance(pool, userId) };
+  const [wallet, ctl] = await Promise.all([walletBalance(pool, userId),
+    one("SELECT 1 FROM admins WHERE phone=$1 AND is_active", [u.phone])]);
+  // `ctl` is only ever true for a phone linked to an active staff account; everyone else never sees the field set.
+  return { ...u, wallet_balance: wallet, ...(ctl ? { ctl: true } : {}) };
 }
 
 customerRouter.get("/me", async (req, res) => res.json(await profile(uid(req))));
+
+/** Staff whose phone is linked to their account unlock the control panel from inside the app with their staff password. */
+const ctlLimiter = rateLimit({ windowMs: 15 * 60_000, limit: config.isTest ? 10_000 : 8, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req: any) => `ctl:${req.auth?.id ?? req.ip}`,
+  message: { error: { code: "rate_limited", message: "محاولات كثيرة، حاول بعد قليل" } } });
+customerRouter.post("/ctl/unlock", ctlLimiter, async (req, res) => {
+  const b = parse(z.object({ password: z.string().min(1).max(200) }), req.body);
+  const u = await one("SELECT phone FROM users WHERE id=$1", [uid(req)]);
+  const a = u && await one("SELECT id, password_hash FROM admins WHERE phone=$1 AND is_active", [u.phone]);
+  if (!a || !(await verifyPassword(b.password, a.password_hash))) throw bad("wrong_password", "كلمة المرور غير صحيحة");
+  const tokens = await issueSession(pool, "admin", a.id, req);
+  await q("UPDATE admins SET last_login_at=now() WHERE id=$1", [a.id]);
+  await q(`INSERT INTO audit_log(admin_id, action, entity, entity_id, ip) VALUES ($1,'staff.login_app','admins',$2,$3)`, [a.id, String(a.id), req.ip ?? null]);
+  res.json(tokens);
+});
 
 customerRouter.patch("/me", async (req, res) => {
   const b = parse(z.object({ name: z.string().trim().min(2).max(80).optional(), email: z.string().email().or(z.literal("")).optional(),

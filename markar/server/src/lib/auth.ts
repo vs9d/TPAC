@@ -54,7 +54,7 @@ async function assertSubjectActive(type: SubjectType, id: string): Promise<{ per
   if (type === "captain") {
     const c = await one("SELECT status FROM captains WHERE id=$1", [id]);
     if (!c) throw unauthorized();
-    if (c.status === "suspended") throw new AppError(403, "account_suspended", "تم إيقاف حسابك. تواصل مع الإدارة.");
+    if (c.status === "suspended") throw new AppError(403, "account_suspended", "تم إيقاف حسابك. تواصل مع الدعم.");
     return {};
   }
   const a = await one<{ is_active: boolean; permissions: string[]; name: string }>(
