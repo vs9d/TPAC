@@ -1,16 +1,22 @@
-# One-click free demo of mrcar on Render (Blueprint).
+# mrcar on Render (Blueprint), paid always-on plans: Starter web service + Basic Postgres + a 1 GB disk for uploads.
 # Render → New → Blueprint → this repository (branch with this file) → fill ADMIN_EMAIL / ADMIN_PASSWORD → Apply.
-# DEMO: no SMS provider is configured, so the login code is shown on screen and the sandbox payment gateway is on.
+# Needs a payment card on the Render account. Roughly: web ~$7 + Postgres $6 + disk $0.25 a month.
+# DEMO: no SMS provider is configured yet, so the login code is shown on screen and the sandbox payment gateway is on.
 services:
   - type: web
     name: mrcar
     runtime: node
-    plan: free
+    plan: starter
     region: frankfurt
     rootDir: markar
     buildCommand: npm ci --include=dev && npm run build
     startCommand: node server/dist/index.js
     healthCheckPath: /api/health
+    # Captain photos and documents survive restarts and deploys.
+    disk:
+      name: mrcar-uploads
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: NODE_VERSION
         value: "22"
@@ -34,7 +40,7 @@ services:
       - key: WEB_DIST
         value: web/dist
       - key: UPLOAD_DIR
-        value: /tmp/mrcar-uploads
+        value: /var/data/uploads
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD
@@ -45,7 +51,7 @@ services:
 
 databases:
   - name: mrcar-db
-    plan: free
+    plan: basic-256mb
     region: frankfurt
     databaseName: markar
     user: markar
