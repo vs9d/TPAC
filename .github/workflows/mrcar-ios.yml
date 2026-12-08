@@ -1,7 +1,8 @@
 # mrcar customer app for iPhone (Capacitor project in markar/mobile/ios), built on a Mac in the cloud and sent to TestFlight.
 # Runs on every push to the mrcar branch that touches the iPhone app, or from GitHub → Actions → "mrcar · iPhone".
 # Uses the same Apple secrets as "App · iPhone" (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8): Xcode signs
-# automatically with the App Store Connect key (cloud-managed certificate), so no certificate or profile is set up by hand.
+# automatically with the App Store Connect key (cloud-managed distribution certificate + App Store profile, so no
+# registered device is needed), and no certificate or profile is set up by hand.
 # Optional repository variable MRCAR_URL bakes the server address in (otherwise the app asks for it once).
 name: mrcar · iPhone
 
@@ -73,7 +74,7 @@ jobs:
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           xcodebuild -project "$PROJECT" -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/mrcar.xcarchive" \
-            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Distribution" \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
             "${AUTH[@]}" archive | tail -60
           cat > "$RUNNER_TEMP/export.plist" <<PLIST
