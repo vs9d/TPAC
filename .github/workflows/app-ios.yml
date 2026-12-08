@@ -49,6 +49,8 @@ jobs:
       - name: Install
         working-directory: native
         run: npm ci --no-audit --no-fund --include=dev
+      - name: Patch for Xcode 26
+        run: node .github/scripts/patch-expo-jsi.mjs
       - name: Native project
         working-directory: native
         run: CI=1 npx expo prebuild -p ios --clean
