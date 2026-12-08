@@ -40,6 +40,7 @@ import { appConfig, catalogMeta, clubInfo, clubScreen, contactInfo, designerComm
 import { adminHome, adminOrder, adminOrders } from "./admin-screens";
 import { adminSection } from "./admin-sections";
 import { adminBarqExport } from "./admin-barq";
+import { reportContent } from "./report";
 
 /**
  * Everything the phone app may call, by name.
@@ -90,6 +91,7 @@ export const APP_API: Record<string, Fn> = {
   "app.admin.section": adminSection,
   "app.admin.barqExport": adminBarqExport,
   "app.contact": contactInfo,
+  "app.report": reportContent,
   "app.page": infoPage,
   // customer files (designs, review photos, quote attachments): the website's own signed-upload steps
   "uploads.sign": (input: unknown) => viaRoute(signUpload, input),

@@ -8,6 +8,8 @@ import { formatIQD } from "@/lib/format";
 import { T } from "@/components/ui/text";
 import { Img } from "@/components/ui/img";
 import { Pressy } from "@/components/ui/pressy";
+import { ReportMenu } from "@/components/report-menu";
+import { authorKey, useVisible } from "@/lib/moderation";
 
 export interface CreatorCardData { user_id: string; username: string; display_name: string; avatar_url: string | null; cover_url: string | null; bio: string | null; designs: number }
 
@@ -28,6 +30,8 @@ export function Avatar({ src, name, size = 56, ring }: { src: string | null | un
 export function CreatorCard({ c: cr, width }: { c: CreatorCardData; width: number }) {
   const { c } = useTheme();
   const { isAr } = useI18n();
+  const visible = useVisible();
+  if (!visible("creator", cr.user_id, authorKey("creator", cr.username))) return null;
   return (
     <Pressy testID={`creator-${cr.username}`} accessibilityLabel={cr.display_name} onPress={() => router.push(`/creator/${cr.username}`)} style={[s.card, { width, backgroundColor: c.surface, borderColor: c.line }]}>
       <View style={{ height: 64, backgroundColor: c.ink }}>{cr.cover_url ? <Img src={cr.cover_url} style={StyleSheet.absoluteFill} /> : null}</View>
@@ -43,12 +47,17 @@ export function CreatorCard({ c: cr, width }: { c: CreatorCardData; width: numbe
 
 export interface DesignTileData { id: string; slug: string; title: string; price: number; image: string | null; creator?: { username: string; display_name: string } }
 
-/** A creator design in a grid: photo, title, price (and the creator, where it helps). */
-export function DesignTile({ d, width }: { d: DesignTileData; width: number }) {
+/** A creator design in a grid: photo, title, price (and the creator, where it helps). "⋯" reports it or blocks its creator. */
+export function DesignTile({ d, width, creator }: { d: DesignTileData; width: number; creator?: { username: string; display_name: string } }) {
   const { locale } = useI18n();
+  const visible = useVisible();
+  const by = d.creator ?? creator;
+  const author = by ? authorKey("creator", by.username) : undefined;
+  if (!visible("creator_design", d.id, author)) return null;
   return (
     <Pressy testID={`design-${d.slug}`} accessibilityLabel={d.title} scale={0.97} onPress={() => router.push(`/product/${d.slug}`)} style={{ width, gap: 4 }}>
       <Img src={d.image} style={{ width, height: width * 1.25, borderRadius: radius.md }} recyclingKey={d.id} />
+      <View style={{ position: "absolute", top: 8, end: 8 }}><ReportMenu kind="creator_design" id={d.id} author={author} authorName={by?.display_name} tone="glass" /></View>
       <T v="label" numberOfLines={1}>{d.title}</T>
       <T v="small" color="mute" numberOfLines={1}>{d.creator ? `@${d.creator.username} · ` : ""}{formatIQD(d.price, locale)}</T>
     </Pressy>

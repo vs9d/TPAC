@@ -21,6 +21,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { IconButton } from "@/components/ui/icon-button";
 import { ErrorState } from "@/components/state";
 import { Stars } from "@/components/reviews/stars";
+import { ReportMenu } from "@/components/report-menu";
+import { authorKey, useVisible } from "@/lib/moderation";
 
 type Filter = "all" | "photos" | "5" | "4";
 const PAGE = 30;
@@ -48,6 +50,7 @@ function Card({ r, onPhoto }: { r: PublicReview; onPhoto: (url: string) => void 
           </View>
           {r.author_city || r.label ? <T v="caption" color="mute" numberOfLines={1}>{r.label ?? `${t.reviews.from} ${r.author_city}`}</T> : null}
         </View>
+        <ReportMenu kind="review" id={r.id} author={authorKey("review", r.author_name)} authorName={r.author_name} />
       </View>
     </Animated.View>
   );
@@ -67,6 +70,8 @@ export default function Reviews() {
     placeholderData: (p) => p,
     queryFn: () => rpcPublic<{ reviews: PublicReview[]; stats: ReviewStats }>("reviews.store", { filter: filter === "all" ? undefined : filter, limit }),
   });
+  const visible = useVisible();
+  const shown = useMemo(() => (q.data?.reviews ?? []).filter((r) => visible("review", r.id, authorKey("review", r.author_name))), [q.data?.reviews, visible]);
   const d = q.data;
   // two columns that fill evenly (a masonry wall like the website)
   const cols = useMemo(() => {
@@ -74,12 +79,12 @@ export default function Reviews() {
     const b: PublicReview[] = [];
     let ha = 0;
     let hb = 0;
-    for (const r of d?.reviews ?? []) {
+    for (const r of shown) {
       const h = (r.photos?.length ? 220 : 0) + Math.min(r.body?.length ?? 0, 400) * 0.6 + 90;
       if (ha <= hb) { a.push(r); ha += h; } else { b.push(r); hb += h; }
     }
     return [a, b];
-  }, [d?.reviews]);
+  }, [shown]);
   const colW = (width - 16 * 2 - 10) / 2;
 
   return (
@@ -114,7 +119,7 @@ export default function Reviews() {
             <Chip label={fmt(t.reviews.stars, { n: 5 })} active={filter === "5"} onPress={() => { setFilter("5"); setLimit(PAGE); }} />
             <Chip label={fmt(t.reviews.stars, { n: 4 })} active={filter === "4"} onPress={() => { setFilter("4"); setLimit(PAGE); }} />
           </ScrollView>
-          {d.reviews.length === 0 ? (
+          {shown.length === 0 ? (
             <Empty icon={MessageSquareHeart} title={t.reviews.empty} action={t.reviews.write} onAction={() => router.push("/reviews/new")} />
           ) : (
             <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>

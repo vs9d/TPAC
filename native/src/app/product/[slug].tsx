@@ -15,6 +15,8 @@ import { useWishlist } from "@/lib/wishlist";
 import { SITE_URL } from "@/lib/config";
 import { formatDate } from "@/lib/format";
 import type { Color, ProductCard as Card, ProductDetail, Review } from "@/types/api";
+import { ReportMenu } from "@/components/report-menu";
+import { authorKey, useVisible } from "@/lib/moderation";
 import { Header } from "@/components/header";
 import { T } from "@/components/ui/text";
 import { Chip } from "@/components/ui/chip";
@@ -72,6 +74,7 @@ function ProductView({ data }: { data: Screen }) {
   const { c } = useTheme();
   const { t, locale, isAr } = useI18n();
   const add = useCart((s) => s.add);
+  const visible = useVisible();
   const fav = useWishlist((s) => s.ids.includes(product.id));
   const toggleFav = useWishlist((s) => s.toggle);
   const name = loc(product as never, "name", locale);
@@ -284,12 +287,15 @@ function ProductView({ data }: { data: Screen }) {
 
           <View style={{ gap: 12 }} testID="product-reviews">
             <T v="title">{t.product.reviews}{avg ? ` (${avg.toFixed(1)} / 5)` : ""}</T>
-            {reviews.length === 0 ? <T v="small" color="mute">{t.product.noReviews}</T> : reviews.slice(0, 6).map((r) => (
+            {reviews.length === 0 ? <T v="small" color="mute">{t.product.noReviews}</T> : reviews.filter((r) => visible("review", r.id, authorKey("review", r.author_name ?? r.name))).slice(0, 6).map((r) => (
               <View key={r.id} style={[s.review, { borderColor: c.line }]}>
                 <View style={{ flexDirection: "row", gap: 2 }}>{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={13} color={c.amber} fill={n <= r.rating ? c.amber : "transparent"} />)}</View>
                 {r.title ? <T v="label">{r.title}</T> : null}
                 {r.body ? <T v="small">{r.body}</T> : null}
-                <T v="caption" color="mute">{(r.author_name ?? r.name ?? "") + " · " + formatDate(r.created_at, locale)}</T>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <T v="caption" color="mute" style={{ flex: 1 }}>{(r.author_name ?? r.name ?? "") + " · " + formatDate(r.created_at, locale)}</T>
+                  <ReportMenu kind="review" id={r.id} author={authorKey("review", r.author_name ?? r.name)} authorName={r.author_name ?? r.name} />
+                </View>
               </View>
             ))}
             <Button kind="outline" size="sm" title={t.product.writeReview} onPress={() => router.push({ pathname: "/reviews/new", params: { product: product.slug } })} style={{ alignSelf: "flex-start" }} />

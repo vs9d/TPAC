@@ -23,6 +23,8 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ErrorState } from "@/components/state";
 import { toast } from "@/components/ui/toast";
 import { Avatar, DesignTile } from "@/components/creators/bits";
+import { ReportMenu } from "@/components/report-menu";
+import { authorKey, useVisible } from "@/lib/moderation";
 
 interface Page {
   creator: { user_id: string; username: string; display_name: string; bio: string | null; avatar_url: string | null; cover_url: string | null; socials: Record<string, string> };
@@ -43,6 +45,7 @@ export default function CreatorPage() {
   const q = useQuery({ queryKey: key, queryFn: () => rpc<Page | null>("app.creators.page", String(username ?? "")) });
   const d = q.data;
   const [busy, setBusy] = useState(false);
+  const visible = useVisible();
   const col = (width - 16 * 2 - 12) / 2;
 
   // a visit to the page, counted once (the creator sees it in their stats)
@@ -67,10 +70,12 @@ export default function CreatorPage() {
   if (q.isError) return <View style={{ flex: 1, backgroundColor: c.bg }}><Header /><ErrorState onRetry={() => void q.refetch()} /></View>;
   if (!d) return <View style={{ flex: 1, backgroundColor: c.bg }}><Header /><Empty icon={UserX} title={isAr ? "ما لكينا هذا المبدع" : "Creator not found"} action={isAr ? "كل المبدعين" : "All creators"} onAction={() => router.replace("/creators")} /></View>;
   const cr = d.creator;
+  const ak = authorKey("creator", cr.username);
+  if (!visible("creator", cr.user_id, ak)) return <View style={{ flex: 1, backgroundColor: c.bg }}><Header /><Empty icon={UserX} title={isAr ? "حظرت هذا المبدع أو بلّغت عليه" : "You blocked or reported this creator"} body={isAr ? "تكدر تلغي الحظر من حسابك ← المحتوى المحظور." : "You can undo this from Account → Blocked content."} action={isAr ? "كل المبدعين" : "All creators"} onAction={() => router.replace("/creators")} /></View>;
   const socials = CREATOR_SOCIALS.filter(([k]) => cr.socials?.[k]);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <Header title={cr.display_name} right={<IconButton icon={Share2} label={isAr ? "شارك" : "Share"} onPress={share} />} />
+      <Header title={cr.display_name} right={<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><ReportMenu kind="creator" id={cr.user_id} author={ak} authorName={cr.display_name} testID="report-creator" /><IconButton icon={Share2} label={isAr ? "شارك" : "Share"} onPress={share} /></View>} />
       <FlatList
         testID="creator-page"
         data={d.items}
@@ -108,7 +113,7 @@ export default function CreatorPage() {
           </View>
         }
         ListEmptyComponent={<Empty icon={Sparkles} title={isAr ? "تصاميمه جاية قريباً" : "Designs coming soon"} body={isAr ? "تابعه حتى توصلك أول ما ينشر." : "Follow to hear when they publish."} />}
-        renderItem={({ item }) => <DesignTile d={item} width={col} />}
+        renderItem={({ item }) => <DesignTile d={item} width={col} creator={{ username: cr.username, display_name: cr.display_name }} />}
       />
     </View>
   );

@@ -1,11 +1,11 @@
 import type { ComponentType } from "react";
-import { Linking, ScrollView, StyleSheet, View } from "react-native";
+import { Alert as NativeAlert, Linking, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import Constants from "expo-constants";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import {
-  Bell, Building2, ChevronLeft, ChevronRight, Gift, Globe, Heart, HelpCircle, Images, Info, LayoutDashboard, LogOut, MapPin, MessageCircle, Moon,
+  Ban, Bell, Building2, ChevronLeft, ChevronRight, Gift, Globe, Heart, HelpCircle, Images, Info, LayoutDashboard, LogOut, MapPin, MessageCircle, Moon,
   MessageSquareText, Package, Palette, RotateCcw, ScrollText, Search, Shield, Sparkles, Star, Truck, User, Users,
 } from "lucide-react-native";
 import { useSession } from "@/lib/session";
@@ -20,6 +20,7 @@ import { Pressy } from "@/components/ui/pressy";
 import { CartButton } from "@/components/cart-button";
 import { TAB_BAR_SPACE } from "@/components/tab-bar";
 import { toast } from "@/components/ui/toast";
+import { useModeration } from "@/lib/moderation";
 
 type Icon = ComponentType<{ size?: number; color?: string }>;
 
@@ -35,6 +36,8 @@ export default function Profile() {
   const setTheme = useSettings((s) => s.setTheme);
   const setLocale = useSettings((s) => s.setLocale);
   const meta = useMeta();
+  const blockedCount = useModeration((s) => s.blocked.length + s.hidden.length);
+  const unblockAll = useModeration((s) => s.unblockAll);
   const first = me?.profile?.full_name?.split(" ")[0] ?? "";
   const Chevron = isAr ? ChevronLeft : ChevronRight;
 
@@ -157,6 +160,13 @@ export default function Profile() {
         <Row icon={Info} label={isAr ? "قصة TPAC" : "About TPAC"} onPress={() => router.push("/pages/about")} />
         <Row icon={Shield} label={isAr ? "سياسة الخصوصية" : "Privacy policy"} onPress={() => router.push("/pages/privacy")} />
         <Row icon={ScrollText} label={isAr ? "الشروط والأحكام" : "Terms"} onPress={() => router.push("/pages/terms")} />
+        {blockedCount ? (
+          <Row testID="blocked-content" icon={Ban} label={isAr ? "المحتوى المحظور" : "Blocked content"} badge={blockedCount} onPress={() => NativeAlert.alert(
+            isAr ? "المحتوى المحظور" : "Blocked content",
+            isAr ? "ترجّع كل الأشخاص والمحتوى اللي حظرته أو بلّغت عليه؟" : "Show everyone and everything you blocked or reported again?",
+            [{ text: isAr ? "إلغاء" : "Cancel", style: "cancel" }, { text: isAr ? "إلغاء الحظر" : "Unblock all", onPress: () => { unblockAll(); toast.info(isAr ? "رجعنا المحتوى" : "Unblocked"); } }],
+          )} />
+        ) : null}
       </Group>
 
       {me ? (

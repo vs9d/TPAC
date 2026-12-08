@@ -17,6 +17,8 @@ import { Pressy } from "@/components/ui/pressy";
 import { Empty } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/state";
+import { ReportMenu } from "@/components/report-menu";
+import { authorKey, useVisible } from "@/lib/moderation";
 
 interface Design { id: string; title: string; designer_name: string; garment_type: string; image_front: string | null; image_back: string | null }
 
@@ -37,6 +39,7 @@ function Card({ d, width }: { d: Design; width: number }) {
             <Repeat2 size={16} color="#0C1210" />
           </Pressy>
         ) : null}
+        <View style={{ position: "absolute", top: 8, start: 8 }}><ReportMenu kind="community" id={d.id} author={authorKey("community", d.designer_name)} authorName={d.designer_name} tone="glass" /></View>
       </Pressy>
       <View style={{ padding: 10, gap: 2 }}>
         <T v="label" numberOfLines={1}>{d.title}</T>
@@ -54,6 +57,8 @@ export default function Community() {
   const { c } = useTheme();
   const { isAr } = useI18n();
   const q = useQuery({ queryKey: ["community"], staleTime: 5 * 60_000, queryFn: () => rpcPublic<Design[]>("community.list") });
+  const visible = useVisible();
+  const list = (q.data ?? []).filter((d) => visible("community", d.id, authorKey("community", d.designer_name)));
   const col = (width - 16 * 2 - 12) / 2;
   if (q.isError) return <View style={{ flex: 1, backgroundColor: c.bg }}><Header title={isAr ? "تصاميم الزبائن" : "Customer designs"} /><ErrorState onRetry={() => void q.refetch()} /></View>;
   const box = (title: string, body: string) => (
@@ -67,7 +72,7 @@ export default function Community() {
       <Header title={isAr ? "تصاميم الزبائن" : "Customer designs"} />
       <FlatList
         testID="community"
-        data={q.data ?? []}
+        data={list}
         keyExtractor={(d) => d.id}
         numColumns={2}
         columnWrapperStyle={{ gap: 12, paddingHorizontal: 16 }}
