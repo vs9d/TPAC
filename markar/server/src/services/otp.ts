@@ -29,7 +29,9 @@ export async function verifyOtp(phone: string, audience: "customer" | "captain",
       RETURNING id, code_hash, attempts`, [phone, audience]);
   if (!row) throw bad("otp_expired", "انتهت صلاحية الرمز، اطلب رمزاً جديداً");
   if (row.attempts > MAX_ATTEMPTS) throw bad("otp_locked", "تجاوزت عدد المحاولات، اطلب رمزاً جديداً");
-  if (!safeEqual(row.code_hash, hmac(config.otpSecret, `${phone}:${String(code).trim()}`))) throw bad("otp_invalid", "الرمز غير صحيح");
+  // Arabic-Indic digits (٠-٩ / ۰-۹) from Arabic keyboards count as the same code.
+  const clean = String(code).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0)).replace(/\D/g, "");
+  if (!safeEqual(row.code_hash, hmac(config.otpSecret, `${phone}:${clean}`))) throw bad("otp_invalid", "الرمز غير صحيح");
   const consumed = await one("UPDATE otp_codes SET consumed_at=now() WHERE id=$1 AND consumed_at IS NULL RETURNING id", [row.id]);
   if (!consumed) throw bad("otp_expired", "تم استخدام هذا الرمز مسبقاً");
 }

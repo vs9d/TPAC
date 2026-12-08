@@ -144,8 +144,8 @@ function Login() {
       }}>
         <div className="row between"><Logo size={34} /><button type="button" className="btn ghost sm" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? "English" : "العربية"}</button></div>
         <div><h2>{L("لوحة الإدارة", "Admin dashboard")}</h2><p className="small muted">{L("سجّل الدخول بحساب الموظف", "Sign in with your staff account")}</p></div>
-        <Field label={L("البريد الإلكتروني", "Email")}><input className="input ltr" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></Field>
-        <Field label={L("كلمة المرور", "Password")}><input className="input ltr" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
+        <Field label={L("البريد الإلكتروني", "Email")}><input className="input ltr" type="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></Field>
+        <Field label={L("كلمة المرور", "Password")}><input className="input ltr" type="password" autoComplete="current-password" autoCapitalize="none" autoCorrect="off" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
         {err && <div className="small" style={{ color: "var(--danger)" }}>{err}</div>}
         <Button type="submit" variant="primary" size="lg" block loading={busy}>{L("دخول", "Sign in")}</Button>
       </form>

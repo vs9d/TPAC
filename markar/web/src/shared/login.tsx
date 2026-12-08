@@ -5,6 +5,9 @@ import type { Api } from "./api";
 import { isRtl, L, useI18n } from "./i18n";
 import { Button, ErrorBox, Field, Logo } from "./ui";
 
+/** Arabic keyboards type ٠-٩ / ۰-۹: treat them as 0-9. */
+const latin = (s: string) => s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
+
 /** Phone + OTP sign-in shared by the customer and captain apps. */
 export function OtpLogin({ api, audience, title, subtitle, askName = true, referral = false }:
   { api: Api; audience: "customer" | "captain"; title: string; subtitle: string; askName?: boolean; referral?: boolean }) {
@@ -74,7 +77,7 @@ export function OtpLogin({ api, audience, title, subtitle, askName = true, refer
             <Field label={L("رقم الهاتف", "Phone number")} hint={L("سنرسل لك رمز تحقق برسالة نصية", "We'll text you a verification code")}>
               <div className="input-group">
                 <span className="addon ltr">+964</span>
-                <input className="input lg ltr" inputMode="tel" autoComplete="tel" placeholder="07XX XXX XXXX" value={phone} onChange={(e) => setPhone(e.target.value)} autoFocus />
+                <input className="input lg ltr" inputMode="tel" autoComplete="tel" placeholder="07XX XXX XXXX" value={phone} onChange={(e) => setPhone(latin(e.target.value))} autoFocus />
               </div>
             </Field>
             {askName && <Field label={L("الاسم (للحسابات الجديدة)", "Name (new accounts)")}><input className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>}
@@ -87,7 +90,7 @@ export function OtpLogin({ api, audience, title, subtitle, askName = true, refer
             <button type="button" className="row link" onClick={() => setStep("phone")}><Back size={16} />{L("تغيير الرقم", "Change number")}</button>
             <div><h2>{L("أدخل رمز التحقق", "Enter the code")}</h2><p className="muted small">{L("أرسلنا رمزاً من 6 أرقام إلى", "We sent a 6-digit code to")} <span className="ltr bold">{normalized}</span></p></div>
             <input ref={codeRef} className="input otp lg" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
-              onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setCode(v); if (v.length === 6) void verify(v); }} />
+              onChange={(e) => { const v = latin(e.target.value).replace(/\D/g, "").slice(0, 6); setCode(v); if (v.length === 6) void verify(v); }} />
             {devCode && <div className="badge warning" style={{ alignSelf: "center" }}>{L("بيئة التطوير — الرمز:", "Dev environment — code:")} <span className="ltr">{devCode}</span></div>}
             {err && <ErrorBox message={err} />}
             <Button variant="primary" size="lg" block loading={busy} disabled={code.length !== 6} icon={<ShieldCheck size={18} />}>{L("تأكيد الدخول", "Verify")}</Button>
