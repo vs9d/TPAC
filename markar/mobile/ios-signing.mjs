@@ -54,8 +54,13 @@ mkdirSync(OUT, { recursive: true });
 
 // 1. the App ID
 const ids = await api("GET", `/bundleIds?filter[identifier]=${encodeURIComponent(BUNDLE)}&limit=200`);
-const bundle = ids.data.find((b) => b.attributes.identifier === BUNDLE);
-if (!bundle) throw new Error(`App ID ${BUNDLE} isn't registered — add it in Certificates, Identifiers & Profiles → Identifiers`);
+let bundle = ids.data.find((b) => b.attributes.identifier === BUNDLE);
+if (!bundle) {
+  // not registered yet: register it (the App Store Connect app record itself still has to be made by hand)
+  console.error(`Registering App ID ${BUNDLE}`);
+  const name = (process.env.APP_NAME || BUNDLE).replace(/[^A-Za-z0-9 ]/g, "").trim() || BUNDLE.replace(/\./g, " ");
+  bundle = (await api("POST", "/bundleIds", { data: { type: "bundleIds", attributes: { identifier: BUNDLE, name, platform: "IOS" } } })).data;
+}
 
 // 2. a distribution certificate from a key made here
 const keyPem = join(OUT, "dist.key");
