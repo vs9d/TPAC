@@ -22,10 +22,15 @@ const shot = (page, name) => page.screenshot({ path: `${OUT}/${String(++n).padSt
 const toasts = async (page) => (await page.locator(".toast").allInnerTexts().catch(() => [])).join(" | ");
 
 async function otpLogin(page, phone, name) {
-  await page.getByPlaceholder("07XX XXX XXXX").fill(phone);
+  // Customer app opens on the welcome screen (sign in / create account / guest); the captain app goes straight to the form.
+  const phoneField = page.getByPlaceholder("07XX XXX XXXX");
+  const register = page.getByRole("button", { name: "إنشاء حساب", exact: true });
+  await phoneField.or(register).first().waitFor({ timeout: 15000 });
+  if (await register.isVisible()) await register.click();
+  await phoneField.fill(phone);
   const nameField = page.locator('input[autocomplete="name"]');
   if (name && await nameField.count()) await nameField.first().fill(name);
-  await page.getByRole("button", { name: "إرسال الرمز" }).click();
+  await page.getByRole("button", { name: /إرسال الرمز|إنشاء الحساب|تسجيل الدخول/ }).click();
   const code = (await page.locator(".badge.warning span.ltr").first().innerText({ timeout: 10000 })).trim();
   console.log("dev OTP", code);
   await page.locator(".input.otp").fill(code);

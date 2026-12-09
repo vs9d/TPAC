@@ -51,7 +51,7 @@ export class Api {
     const text = await res.text();
     const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
     if (!res.ok) {
-      if (res.status === 401) this.setTokens(null);
+      if (res.status === 401 && this.tokens) this.setTokens(null);
       throw new ApiError(res.status, data?.error?.code ?? "error", data?.error?.message ?? "حدث خطأ، حاول مجدداً");
     }
     return data as T;

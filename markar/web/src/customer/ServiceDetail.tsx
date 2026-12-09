@@ -12,7 +12,7 @@ export function ServiceDetail() {
   const { id } = useParams();
   const nav = useNavigate();
   const { catalog } = useData();
-  const { data: vehicles } = useLoad<any[]>(api, "/customer/vehicles");
+  const { data: vehicles } = useLoad<any[]>(api, api.loggedIn ? "/customer/vehicles" : null);
   const [tab, setTab] = useState<"about" | "includes" | "extras">("about");
   const Back = isRtl() ? ChevronRight : ChevronLeft;
 

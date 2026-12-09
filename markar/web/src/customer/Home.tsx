@@ -22,13 +22,13 @@ function greeting() {
 }
 
 export function Home() {
-  const { data, loading, error, reload } = useLoad<any>(api, "/customer/home");
+  const { data, loading, error, reload } = useLoad<any>(api, api.loggedIn ? "/customer/home" : null);
   const { catalog } = useData();
   const nav = useNavigate();
   const [place, setP] = useState<PickedPlace | null>(getPlace());
   const [coverage, setCoverage] = useState<{ ok: boolean; message?: string; zone?: any } | null>(null);
   const [notif, setNotif] = useState(false);
-  const vehicles = useLoad<any[]>(api, "/customer/vehicles");
+  const vehicles = useLoad<any[]>(api, api.loggedIn ? "/customer/vehicles" : null);
   const [size, setSize] = useState<number | null>(null);
   const [pickId, setPickId] = useState<number | null>(null);
   const Chevron = isRtl() ? ChevronLeft : ChevronRight;
@@ -60,6 +60,7 @@ export function Home() {
   const days = data?.lastWashAt ? Math.max(0, (Date.now() - new Date(data.lastWashAt).getTime()) / 86_400_000) : null;
   const shine = days == null ? 0 : Math.max(0, 1 - days / 14);
   const firstName = (me?.name || "").split(" ")[0];
+  const guest = !api.loggedIn;
 
   return (
     <>
@@ -69,14 +70,15 @@ export function Home() {
             <div className="avatar">{(firstName || "م").slice(0, 1)}</div>
             <div>
               <div className="small muted">{greeting()}</div>
-              {me ? <h1>{firstName || L("أهلاً بك", "Welcome")}</h1> : <Skeleton h={26} w={130} />}
+              {guest ? <h1>{L("أهلاً بك في مركار", "Welcome to mrcar")}</h1> : me ? <h1>{firstName || L("أهلاً بك", "Welcome")}</h1> : <Skeleton h={26} w={130} />}
             </div>
           </div>
           <div className="row" style={{ gap: 8 }}>
             <Logo size={30} word={false} />
+            {guest ? <button className="btn sm dark" style={{ borderRadius: 999 }} onClick={() => nav("/signin?mode=login")}>{L("دخول", "Sign in")}</button> : (
             <button className="btn round" onClick={() => setNotif(true)} aria-label={L("الإشعارات", "Notifications")}>
               <Bell size={20} />{data?.unread > 0 && <span className="dot-badge" />}
-            </button>
+            </button>)}
           </div>
         </div>
         <button className="loc-pill glass" onClick={() => nav("/order?step=location")}>
@@ -159,7 +161,7 @@ export function Home() {
           <Feature to="/wallet" icon={<CreditCard size={24} />} label={L("المحفظة والدفع", "Wallet & pay")} />
         </div>
 
-        <div className="card rise" style={{ marginTop: 22, borderRadius: 30, padding: "18px 16px 16px", textAlign: "center" }}>
+        {!guest && <div className="card rise" style={{ marginTop: 22, borderRadius: 30, padding: "18px 16px 16px", textAlign: "center" }}>
           <div className="row between" style={{ marginBottom: 6 }}>
             <span className="chip-s tone-sky"><Droplets size={14} />{L("لمعان سيارتك", "Your car's shine")}</span>
             <span className="xs faint">{data?.washesDone ? L(`${num(data.washesDone)} غسلة مكتملة`, `${num(data.washesDone)} washes done`) : ""}</span>
@@ -177,7 +179,7 @@ export function Home() {
             <Link to="/wallet" className="small"><span className="muted">{L("المحفظة", "Wallet")} </span><b className="num">{me ? money(me.wallet_balance) : "—"}</b></Link>
             <Link to="/subscriptions" className="small"><span className="muted">{L("غسلات متاحة", "Washes left")} </span><b className="num">{data ? num(washesLeft) : "—"}</b></Link>
           </div>
-        </div>
+        </div>}
 
         {addons.length > 0 && <>
           <div className="section-title"><h2>{L("خدمات إضافية", "Extras")}</h2><span className="xs faint">{L("تُضاف مع غسلتك", "Add to your wash")}</span></div>

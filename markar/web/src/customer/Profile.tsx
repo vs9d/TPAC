@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { Bell, Briefcase, LayoutDashboard, CalendarCheck, Car, Crown, ChevronLeft, ChevronRight, FileText, Globe, Home as HomeIcon, LogOut, MapPin, MessageCircle, Monitor, Pencil, Phone, Plus, Shield, Trash2, HelpCircle, Wallet as WalletIcon } from "lucide-react";
 import { Api } from "../shared/api";
 import { useLoad } from "../shared/hooks";
@@ -11,6 +11,56 @@ import { VehicleForm } from "./OrderFlow";
 import { Page } from "./Shell";
 
 export function Profile() {
+  return api.loggedIn ? <MemberProfile /> : <GuestProfile />;
+}
+
+/** Account tab for a guest: sign in / create account, plus everything that needs no account. */
+function GuestProfile() {
+  const nav = useNavigate();
+  const { catalog, config } = useData();
+  const { locale, setLocale } = useI18n();
+  const [faq, setFaq] = useState(false);
+  const Chevron = isRtl() ? ChevronLeft : ChevronRight;
+  const support = config?.support ?? {};
+  return (
+    <>
+      <div className="topbar"><h1>{L("حسابي", "Account")}</h1></div>
+      <main className="app-main stack">
+        <div className="card guest-card rise">
+          <div className="avatar lg">؟</div>
+          <div className="bold">{L("أنت تتصفح كضيف", "You're browsing as a guest")}</div>
+          <p className="small muted" style={{ margin: 0 }}>{L("سجّل برقم هاتفك لتطلب غسلة، وتحفظ سياراتك وعناوينك، وتجمع نقاط الولاء.", "Sign up with your phone to order, save your cars and places, and collect loyalty points.")}</p>
+          <Button variant="dark" size="lg" block onClick={() => nav("/signin?mode=login&next=/profile")}>{L("تسجيل الدخول", "Sign in")}</Button>
+          <Button variant="secondary" size="lg" block onClick={() => nav("/signin?mode=register&next=/profile")}>{L("إنشاء حساب", "Create account")}</Button>
+        </div>
+        <div className="card" style={{ padding: "4px 16px" }}>
+          <div className="list">
+            <Row icon={<Globe size={18} />} label={L("اللغة", "Language")} onClick={() => setLocale(locale === "ar" ? "en" : "ar")} end={<span className="small muted">{locale === "ar" ? "العربية" : "English"}</span>} />
+            <Row icon={<HelpCircle size={18} />} label={L("الأسئلة الشائعة", "FAQ")} onClick={() => setFaq(true)} end={<Chevron size={16} className="faint" />} />
+            <Link to="/page/terms" className="list-row tap"><div className="icon-tile"><FileText size={18} /></div><span className="grow small bold">{L("الشروط والأحكام", "Terms")}</span><Chevron size={16} className="faint" /></Link>
+            <Link to="/page/privacy" className="list-row tap"><div className="icon-tile"><Shield size={18} /></div><span className="grow small bold">{L("سياسة الخصوصية", "Privacy")}</span><Chevron size={16} className="faint" /></Link>
+            <Link to="/page/contact" className="list-row tap"><div className="icon-tile"><MessageCircle size={18} /></div><span className="grow small bold">{L("تواصل معنا", "Contact us")}</span><Chevron size={16} className="faint" /></Link>
+          </div>
+        </div>
+        {(support.phone || support.whatsapp) && (
+          <div className="row">
+            {support.phone && <a className="btn secondary grow" href={`tel:${support.phone}`}><Phone size={16} />{L("اتصل بالدعم", "Call support")}</a>}
+            {support.whatsapp && <a className="btn secondary grow" href={`https://wa.me/${String(support.whatsapp).replace(/\D/g, "")}`} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp</a>}
+          </div>
+        )}
+      </main>
+      <Sheet open={faq} onClose={() => setFaq(false)} title={L("الأسئلة الشائعة", "FAQ")}>
+        {!catalog?.faqs.length ? <Empty title={L("لا توجد أسئلة بعد", "No questions yet")} /> : (
+          <div className="stack-sm">{catalog.faqs.map((f) => (
+            <details key={f.id} className="card flat"><summary className="bold small" style={{ cursor: "pointer" }}>{pick(f, "q")}</summary><p className="small muted" style={{ marginTop: 8, whiteSpace: "pre-wrap" }}>{pick(f, "a")}</p></details>
+          ))}</div>
+        )}
+      </Sheet>
+    </>
+  );
+}
+
+function MemberProfile() {
   const me = useLoad<any>(api, "/customer/me");
   const vehicles = useLoad<any[]>(api, "/customer/vehicles");
   const addresses = useLoad<any[]>(api, "/customer/addresses");
