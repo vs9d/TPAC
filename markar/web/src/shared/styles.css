@@ -736,37 +736,12 @@ h1 { font-weight: 700; } h2, h3 { font-weight: 650; }
 .back-app { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 
 /* ------------------------------------------------- Launch, welcome and sign-in (customer app) */
-/* Opening animation: ribbons of gold and aqua light sweep across a dark stage, the logo settles out of them, a shine runs over it. */
-.splash { position: fixed; inset: 0; z-index: 5000; overflow: hidden; display: grid; place-items: center;
-  background: radial-gradient(120% 80% at 50% 42%, #2a2e33 0%, #15171a 55%, #0b0c0e 100%); transition: opacity .45s ease; }
+/* Opening screen: the launch screen's yellow and icon, which then dissolve into the app. */
+.splash { position: fixed; inset: 0; z-index: 5000; display: grid; place-items: center; background: #feca02; transition: opacity .4s ease; }
 .splash.out { opacity: 0; pointer-events: none; }
-.splash-ribbons { position: absolute; inset: 0; width: 100%; height: 100%; }
-.splash .rb { fill: none; stroke-linecap: round; stroke-width: 7; stroke-dasharray: 900; stroke-dashoffset: 900;
-  animation: rb-draw 1.15s cubic-bezier(.45,.05,.25,1) forwards, rb-fade .5s ease 1.05s forwards; }
-.splash .rb.thin { stroke-width: 2; opacity: .8; animation-delay: .08s, 1.1s; }
-.splash .rb.gold { stroke: url(#sg-gold); filter: drop-shadow(0 0 6px #ffcc33) drop-shadow(0 0 18px rgba(255,200,40,.55)); }
-.splash .rb.aqua { stroke: url(#sg-aqua); filter: drop-shadow(0 0 6px #22d6ea) drop-shadow(0 0 18px rgba(20,200,225,.55)); animation-delay: .18s, 1.12s; }
-.splash .rb.aqua.thin { animation-delay: .26s, 1.16s; }
-@keyframes rb-draw { to { stroke-dashoffset: 0; } }
-@keyframes rb-fade { to { opacity: 0; transform: translateY(-6px); } }
-.splash-logo { position: relative; width: 168px; height: 168px; border-radius: 40px; overflow: hidden; margin-bottom: 6dvh;
-  box-shadow: 0 30px 60px -18px rgba(0,0,0,.75), 0 0 0 1px rgba(255,255,255,.04);
-  opacity: 0; transform: scale(.82); filter: blur(10px) brightness(1.6);
-  animation: logo-in .75s cubic-bezier(.2,.9,.3,1.15) .7s forwards; }
-.splash-logo img { width: 100%; height: 100%; display: block; transform: scale(1.03); }
-.splash-logo .shine { position: absolute; inset: -40%; background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,.75) 50%, transparent 60%);
-  transform: translateX(-70%); animation: logo-shine .8s ease-in-out 1.45s forwards; }
-@keyframes logo-in { to { opacity: 1; transform: none; filter: none; } }
-@keyframes logo-shine { to { transform: translateX(70%); } }
-.splash .spark { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #fff6d6; opacity: 0;
-  box-shadow: 0 0 8px 2px rgba(255,214,90,.8); animation: spark 1.1s ease-out forwards; }
-.splash .spark:nth-of-type(even) { background: #d8fcff; box-shadow: 0 0 8px 2px rgba(40,215,235,.8); }
-@keyframes spark { 0% { opacity: 0; transform: scale(.3); } 30% { opacity: 1; transform: scale(1.2); } 100% { opacity: 0; transform: translateY(-14px) scale(.5); } }
-@media (prefers-reduced-motion: reduce) {
-  .splash .rb, .splash .spark { display: none; }
-  .splash-logo { animation-duration: .01s; animation-delay: 0s; }
-  .splash-logo .shine { display: none; }
-}
+/* same size as on the native launch screen (a 2732px square, icon 520px, aspect-filled) */
+.splash-logo { width: 19.03vmax; height: 19.03vmax; transition: transform .4s ease, opacity .4s ease; }
+.splash.out .splash-logo { transform: scale(1.12); }
 
 .welcome { min-height: 100dvh; display: flex; flex-direction: column; background: #fff; }
 .welcome-art { position: relative; height: 46dvh; min-height: 260px; overflow: hidden; border-radius: 0 0 34px 34px; }

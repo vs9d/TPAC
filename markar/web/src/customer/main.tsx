@@ -1,6 +1,6 @@
 import { ScrollTop } from "../shared/nav";
 import { ServiceDetail } from "./ServiceDetail";
-import { StrictMode, useEffect, useRef, useState } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import "../shared/styles.css";
@@ -19,20 +19,13 @@ import { Gifts } from "./Gifts";
 import { Loyalty } from "./Loyalty";
 import { Profile, ContentPage } from "./Profile";
 import { PayReturn } from "./PayReturn";
-import { GUEST_KEY, GuestTab, NeedAccount, SignInPage, Splash, Welcome } from "./Welcome";
+import { GuestTab, NeedAccount, SignInPage, Splash } from "./Welcome";
 
+/** Opens straight on the home page — signed in or not. An account is asked for only when ordering or opening personal screens. */
 function App() {
   const [authed, setAuthed] = useState(api.loggedIn);
-  const [guest, setGuest] = useState(() => localStorage.getItem(GUEST_KEY) === "1");
-  const was = useRef(api.loggedIn);
-  useEffect(() => api.onAuthChange(() => {
-    const now = api.loggedIn;
-    // Signing out (or a session ending) goes back to the welcome screen; a guest stays a guest.
-    if (was.current && !now) { localStorage.removeItem(GUEST_KEY); setGuest(false); }
-    was.current = now;
-    setAuthed(now);
-  }), []);
-  return <><Splash />{!authed && !guest ? <Welcome onGuest={() => { localStorage.setItem(GUEST_KEY, "1"); setGuest(true); }} /> : <Main authed={authed} />}</>;
+  useEffect(() => api.onAuthChange(() => setAuthed(api.loggedIn)), []);
+  return <><Splash /><Main authed={authed} /></>;
 }
 
 /** Guests browse services, prices and plans freely; an account is asked for only when they order or open personal screens. */
