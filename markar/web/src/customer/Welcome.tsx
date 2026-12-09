@@ -16,18 +16,36 @@ export function Splash() {
   useEffect(() => {
     if (phase !== "in") return;
     sessionStorage.setItem(SPLASH_KEY, "1");
-    const a = setTimeout(() => setPhase("out"), 1300);
-    const b = setTimeout(() => setPhase("gone"), 1700);
+    const a = setTimeout(() => setPhase("out"), 2500);
+    const b = setTimeout(() => setPhase("gone"), 2950);
     return () => { clearTimeout(a); clearTimeout(b); };
   }, []);
   if (phase === "gone") return null;
   return (
-    <div className={`splash ${phase === "out" ? "out" : ""}`} aria-hidden>
-      <img className="splash-icon" src="/img/logo-icon.png" alt="" />
-      <div className="splash-word">مركار <span>mrcar</span></div>
+    <div className={`splash ${phase === "out" ? "out" : ""}`} aria-hidden onClick={() => setPhase("out")}>
+      <svg className="splash-ribbons" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="sg-gold" x1="0" x2="1"><stop offset="0" stopColor="#ffe9a3" stopOpacity="0" /><stop offset=".45" stopColor="#ffd23f" /><stop offset="1" stopColor="#fff4cc" /></linearGradient>
+          <linearGradient id="sg-aqua" x1="1" x2="0"><stop offset="0" stopColor="#9ff6ff" stopOpacity="0" /><stop offset=".5" stopColor="#1fd3e6" /><stop offset="1" stopColor="#c9fbff" /></linearGradient>
+        </defs>
+        <path className="rb gold" d="M-40 330 C 60 250, 150 420, 240 330 S 380 250, 450 300" />
+        <path className="rb gold thin" d="M-40 345 C 70 275, 150 430, 245 345 S 380 265, 450 318" />
+        <path className="rb aqua" d="M450 470 C 350 540, 270 400, 180 470 S 30 560, -40 500" />
+        <path className="rb aqua thin" d="M450 455 C 345 520, 265 390, 175 455 S 30 545, -40 485" />
+      </svg>
+      <div className="splash-logo">
+        <img src="/img/logo-icon-512.png" alt="" />
+        <span className="shine" />
+      </div>
+      {SPARKS.map((p, i) => <i key={i} className="spark" style={{ left: `${p[0]}%`, top: `${p[1]}%`, animationDelay: `${p[2]}s` }} />)}
     </div>
   );
 }
+
+/** [left %, top %, delay s] of the little glints around the logo. */
+const SPARKS: [number, number, number][] = [
+  [22, 36, .5], [74, 33, .7], [64, 58, .9], [30, 61, 1.05], [82, 47, 1.2], [16, 50, .8], [55, 28, 1.3], [44, 66, 1.45],
+];
 
 /** First screen for someone not signed in: sign in, create an account, or just look around as a guest. */
 export function Welcome({ onGuest }: { onGuest: () => void }) {
