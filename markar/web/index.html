@@ -10,9 +10,15 @@
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="manifest" href="/manifest-customer.webmanifest" />
     <title>مركار — غسيل سيارات متنقل</title>
+    <!-- first open of a session: plain mrcar yellow until the opening animation takes over (no flash of another colour) -->
+    <script>if (sessionStorage.getItem("markar.splash.seen")) document.documentElement.classList.add("seen");</script>
+    <style>.boot { position: fixed; inset: 0; background: #feca02; z-index: 5000; } .seen .boot { display: none; }</style>
+    <link rel="preload" as="image" href="/img/wm/m.png" /><link rel="preload" as="image" href="/img/wm/r1.png" />
+    <link rel="preload" as="image" href="/img/wm/c.png" /><link rel="preload" as="image" href="/img/wm/a.png" />
+    <link rel="preload" as="image" href="/img/wm/r2.png" /><link rel="preload" as="image" href="/img/wm/smile.png" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot"></div></div>
     <script type="module" src="/src/customer/main.tsx"></script>
   </body>
 </html>

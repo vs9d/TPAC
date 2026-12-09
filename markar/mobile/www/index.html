@@ -9,9 +9,9 @@
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background: #feca02; color: #0b0b0c; }
     main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 32px 24px calc(24px + env(safe-area-inset-bottom)); text-align: center; }
-    /* the "mrcar" wordmark with its smile, at the size and place of the native launch screen, so the app opens in one piece */
+    /* the "mrcar" wordmark with its smile, shown when the server can't be reached */
     .wm { width: 17.31vmax; max-width: 62vw; height: auto; }
-    body.busy .wm { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+    body.busy .wm { display: none; } /* plain yellow while connecting: the app's opening then draws the wordmark */
     body.busy #loading { position: fixed; left: 0; right: 0; bottom: calc(14% + env(safe-area-inset-bottom)); display: flex; justify-content: center; opacity: 0; animation: in .3s ease .9s forwards; }
     body.busy #title { display: none; }
     body.busy #status { position: fixed; left: 24px; right: 24px; bottom: calc(14% - 34px + env(safe-area-inset-bottom)); }

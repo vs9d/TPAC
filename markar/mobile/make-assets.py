@@ -10,9 +10,12 @@ square = Image.open(os.path.join(IMG, "logo-icon-square-512.png")).convert("RGBA
 rounded = Image.open(os.path.join(IMG, "logo-icon.png")).convert("RGBA")
 wordmark = Image.open(os.path.join(IMG, "wordmark.png")).convert("RGBA")  # "mrcar" with the smile, 473px wide
 
-def splash(w, h, ww):
-    """Launch screen: mrcar yellow with the black wordmark (ww px wide) in the middle."""
+def splash(w, h, ww=0):
+    """Launch screen: mrcar yellow, with the black wordmark (ww px wide) in the middle when ww > 0.
+    The apps use plain yellow: the web opening then draws the wordmark letter by letter on the same yellow."""
     sp = Image.new("RGBA", (w, h), YELLOW)
+    if not ww:
+        return sp.convert("RGB")
     wm = wordmark if ww == wordmark.width else wordmark.resize((ww, round(wordmark.height * ww / wordmark.width)), Image.LANCZOS)
     sp.alpha_composite(wm, ((w - wm.width) // 2, (h - wm.height) // 2))
     return sp.convert("RGB")
@@ -37,7 +40,7 @@ with open(os.path.join(RES, "values", "ic_launcher_background.xml"), "w") as f:
 
 for path in glob.glob(os.path.join(RES, "drawable*", "splash.png")):
     w, h = Image.open(path).size
-    splash(w, h, round(min(w, h) * 0.42)).save(path)
+    splash(w, h).save(path)
 print("icons and splash screens written")
 
 # ---- iOS: App Store icon (1024, square, no transparency: iOS applies its own mask) and launch images.
@@ -51,6 +54,5 @@ if os.path.isdir(IOS):
     icon.alpha_composite(full)
     icon.convert("RGB").save(os.path.join(IOS, "AppIcon.appiconset", "AppIcon-512@2x.png"))
     for path in glob.glob(os.path.join(IOS, "Splash.imageset", "*.png")):
-        # 2732px square shown at @3x and aspect-filled: the 473px wordmark comes out ~160pt wide, at its own resolution
-        splash(2732, 2732, wordmark.width).save(path)
+        splash(2732, 2732).save(path)
     print("iOS icon and launch images written")
