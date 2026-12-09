@@ -6,7 +6,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 
 const CLIP = require("../../assets/intro.mp4");
 /** longest the intro may hold the app, even if the video stalls */
-const MAX_MS = 5500;
+const MAX_MS = 3000;
 
 /**
  * The launch screen: the TPAC logo reveal on black, once per app start, then a fade into the app.
@@ -40,7 +40,7 @@ export function Intro() {
   if (done) return null;
   const size = Math.min(width, height, 560);
   return (
-    <Animated.View exiting={FadeOut.duration(420)} style={[StyleSheet.absoluteFill, s.wrap]} testID="intro">
+    <Animated.View exiting={FadeOut.duration(280)} style={[StyleSheet.absoluteFill, s.wrap]} testID="intro">
       <StatusBar style="light" />
       <Pressable onPress={finish} accessibilityRole="button" accessibilityLabel="TPAC" style={[StyleSheet.absoluteFill, s.wrap]}>
         <VideoView
