@@ -35,19 +35,9 @@ jobs:
       fail-fast: false
       # one at a time: each run makes a distribution certificate and may revoke the oldest to stay under Apple's limit
       max-parallel: 1
+      # (an `include` entry that matches no `app` value is added as a job of its own, so the list is chosen whole here)
       matrix:
-        app: ${{ fromJSON((inputs.app == 'customer' && '["customer"]') || (inputs.app == 'captain' && '["captain"]') || '["customer","captain"]') }}
-        include:
-          - app: customer
-            bundle: iq.mrcar.app
-            title: مركار
-            path: /
-            prefix: mrcar CI
-          - app: captain
-            bundle: iq.mrcar.captain
-            title: مركار كابتن
-            path: /captain/
-            prefix: mrcar captain CI
+        include: ${{ fromJSON(inputs.app == 'customer' && '[{"app":"customer","bundle":"iq.mrcar.app","title":"مركار","path":"/","prefix":"mrcar CI"}]' || inputs.app == 'captain' && '[{"app":"captain","bundle":"iq.mrcar.captain","title":"مركار كابتن","path":"/captain/","prefix":"mrcar captain CI"}]' || '[{"app":"customer","bundle":"iq.mrcar.app","title":"مركار","path":"/","prefix":"mrcar CI"},{"app":"captain","bundle":"iq.mrcar.captain","title":"مركار كابتن","path":"/captain/","prefix":"mrcar captain CI"}]') }}
     timeout-minutes: 60
     env:
       VERSION: ${{ inputs.version || '1.0' }}
