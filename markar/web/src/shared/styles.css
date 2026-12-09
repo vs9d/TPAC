@@ -796,3 +796,13 @@ h1 { font-weight: 700; } h2, h3 { font-weight: 650; }
 .gift-done { padding-top: 4px; }
 .gift-done-tick { width: 64px; height: 64px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; background: #e3f9ec; color: #16a34a; animation: gift-pop .5s cubic-bezier(.2,1.4,.4,1) both; }
 @keyframes gift-pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* iPhone: a text field under 16px makes iOS zoom in on focus and leave the page zoomed, so it slides sideways.
+   Fields are 16px on touch screens, and nothing may widen the page past the screen. */
+@media (pointer: coarse) {
+  .input, select.input, textarea.input { font-size: 16px; }
+  .input.lg { font-size: var(--fs-xl); }
+  .input.otp { font-size: 28px; }
+}
+html, body { overflow-x: clip; max-width: 100%; }
+#root { overflow-x: clip; }
