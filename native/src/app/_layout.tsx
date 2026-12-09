@@ -17,9 +17,11 @@ import { useTheme } from "@/lib/theme";
 import { ToastHost } from "@/components/ui/toast";
 import { CartSync } from "@/components/cart-sync";
 import { AppEffects } from "@/components/app-effects";
+import { Intro } from "@/components/intro";
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
-SplashScreen.setOptions({ duration: 280, fade: true });
+// the native splash is plain black and the video intro (components/intro.tsx) carries on from it
+SplashScreen.setOptions({ duration: 0, fade: false });
 
 export default function RootLayout() {
   const [fonts] = useFonts({
@@ -77,6 +79,7 @@ function Shell() {
           <CartSync />
           <AppEffects />
           <ToastHost />
+          <Intro />
         </View>
       </ThemeProvider>
     </LocaleProvider>

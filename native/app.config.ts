@@ -59,10 +59,11 @@ const config: ExpoConfig = {
     [
       "expo-splash-screen",
       {
-        backgroundColor: "#FBFAF7",
-        image: "./assets/splash-icon.png",
-        imageWidth: 180,
-        dark: { backgroundColor: "#0F1513", image: "./assets/splash-icon-dark.png" },
+        // plain black: the logo reveal video plays right after it (src/components/intro.tsx)
+        backgroundColor: "#000000",
+        image: "./assets/splash-blank.png",
+        imageWidth: 8,
+        dark: { backgroundColor: "#000000", image: "./assets/splash-blank.png" },
       },
     ],
     "expo-secure-store",
