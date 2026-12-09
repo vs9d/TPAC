@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Banknote, CarFront, Crown, Gift, Send } from "lucide-react";
+import { Banknote, CarFront, CheckCircle2, Crown, Gift, Send } from "lucide-react";
 import { useLoad } from "../shared/hooks";
 import { date, L, money, num, pick } from "../shared/i18n";
 import { useSocketEvent } from "../shared/socket";
 import { PHOTOS } from "../shared/art";
-import { Badge, Button, Empty, ErrorBox, Field, SkeletonCards, Tabs, useToast } from "../shared/ui";
+import { Badge, Button, Empty, ErrorBox, Field, Sheet, SkeletonCards, Tabs, useToast } from "../shared/ui";
 import { api, sock, useData } from "./ctx";
 import { Page } from "./Shell";
 
@@ -14,6 +14,32 @@ const GIFT_STATUS: Record<string, [string, string, string]> = {
   expired: ["منتهية", "Expired", ""], refunded: ["أعيدت للمحفظة", "Refunded", "info"], cancelled: ["ملغاة", "Cancelled", "danger"],
 };
 type Kind = "wash" | "package" | "subscription" | "balance";
+
+/** wa.me link that opens a chat with the gift's recipient, with the gift and how to claim it already written. */
+export function giftWhatsApp(g: { phone: string; label: string; message?: string | null; from?: string | null }) {
+  let d = String(g.phone).replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.startsWith("0")) d = "964" + d.slice(1);
+  else if (!d.startsWith("964")) d = "964" + d;
+  const lines = [
+    g.from ? `🎁 ${g.from} أرسل لك هدية من مركار!` : "🎁 وصلتك هدية من مركار!",
+    g.label,
+    g.message ? `«${g.message}»` : "",
+    "",
+    "لاستلامها افتح الرابط وسجّل دخولك بهذا الرقم:",
+    `${location.origin}/gifts`,
+  ].filter((l, i) => l || i === 3);
+  return `https://wa.me/${d}?text=${encodeURIComponent(lines.join("\n"))}`;
+}
+
+function WhatsAppIcon({ size = 20 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M12.04 2a9.9 9.9 0 0 0-8.5 14.98L2 22l5.17-1.5A9.93 9.93 0 1 0 12.04 2Zm0 18.14a8.2 8.2 0 0 1-4.2-1.15l-.3-.18-3.07.89.9-3-.2-.31a8.21 8.21 0 1 1 6.87 3.75Zm4.5-6.14c-.25-.12-1.46-.72-1.69-.8-.23-.09-.39-.13-.56.12-.16.25-.64.8-.79.97-.14.16-.29.18-.54.06a6.7 6.7 0 0 1-3.32-2.9c-.25-.43.25-.4.71-1.33.08-.16.04-.3-.02-.43l-.76-1.83c-.2-.48-.4-.41-.56-.42h-.47a.9.9 0 0 0-.65.3 2.74 2.74 0 0 0-.85 2.03 4.76 4.76 0 0 0 1 2.53 10.9 10.9 0 0 0 4.17 3.68c1.55.67 2.16.73 2.94.61.47-.07 1.46-.6 1.67-1.17.2-.58.2-1.07.14-1.17-.06-.1-.22-.16-.47-.28Z" /></svg>;
+}
+
+/** Green WhatsApp button; a link, so the native apps hand it to WhatsApp. */
+export function WhatsAppButton({ href, label, block = true }: { href: string; label: string; block?: boolean }) {
+  return <a className={`btn wa ${block ? "block" : ""}`} href={href} target="_blank" rel="noreferrer"><WhatsAppIcon />{label}</a>;
+}
 
 export function Gifts() {
   const [tab, setTab] = useState<"send" | "received" | "sent">("send");
@@ -43,6 +69,7 @@ export function Gifts() {
 
 function GiftList({ items, received, onChange }: { items: any[]; received: boolean; onChange: () => void }) {
   const toast = useToast();
+  const me = useLoad<any>(api, received ? null : "/customer/me");
   const nav = useNavigate();
   const [busy, setBusy] = useState<string | null>(null);
   if (!items.length) return <Empty icon={<Gift size={26} />} title={received ? L("لم تصلك هدايا بعد", "No gifts received yet") : L("لم ترسل هدايا بعد", "You haven't sent any gifts")} />;
@@ -58,6 +85,9 @@ function GiftList({ items, received, onChange }: { items: any[]; received: boole
               {" • "}{date(g.created_at)}{g.status === "pending" ? ` • ${L("صالحة حتى", "valid until")} ${date(g.expires_at)}` : ""}
             </div>
             {g.message && <div className="small" style={{ marginTop: 8, fontStyle: "italic" }}>«{g.message}»</div>}
+            {!received && g.status === "pending" && <div style={{ marginTop: 12 }}>
+              <WhatsAppButton href={giftWhatsApp({ phone: g.recipient_phone, label: g.label, message: g.message, from: me.data?.name })} label={L("أرسلها له على واتساب", "Send it on WhatsApp")} />
+            </div>}
             {received && g.status === "pending" && (
               <Button variant="primary" block style={{ marginTop: 12 }} loading={busy === g.id} onClick={async () => {
                 setBusy(g.id);
@@ -96,6 +126,7 @@ function SendGift({ onSent }: { onSent: () => void }) {
   const [custom, setCustom] = useState(false);
   const [price, setPrice] = useState<{ amount: number; error?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ phone: string; label: string; message: string; amount: number } | null>(null);
   const me = useLoad<any>(api, "/customer/me");
   const kind: Kind = what === "balance" ? "balance" : what === "subscription" ? "subscription" : quantity > 1 ? "package" : "wash";
 
@@ -174,9 +205,35 @@ function SendGift({ onSent }: { onSent: () => void }) {
       <p className="xs muted">{L(`يصل المستلم إشعار ويستلمها بعد التحقق من رقمه. إن لم تُستلم خلال ${config?.gifts?.expiry_days ?? 30} يوماً تعود قيمتها لمحفظتك تلقائياً.`, `They're notified and claim it after verifying their number. Unclaimed gifts return to your wallet after ${config?.gifts?.expiry_days ?? 30} days.`)}</p>
       <Button variant="primary" size="lg" block icon={<Send size={18} />} loading={busy} disabled={!phone || !price || !!price.error || !!short} onClick={async () => {
         setBusy(true);
-        try { await api.post("/customer/gifts", { ...body, recipientPhone: phone }); toast.success(L("أُرسلت الهدية 🎁", "Gift sent 🎁")); setPhone(""); setMessage(""); void me.reload(); onSent(); }
+        try {
+          const g = await api.post("/customer/gifts", { ...body, recipientPhone: phone });
+          const amt = g.amount ?? price!.amount;
+          setDone({ phone: g.recipient_phone ?? phone, label: kind === "balance" ? `رصيد ${num(amt)} د.ع` : cardLabel, message, amount: amt });
+          setPhone(""); setMessage(""); void me.reload();
+        }
         catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
       }}>{L("أرسل الهدية", "Send gift")}</Button>
+
+      <Sheet open={!!done} onClose={() => { setDone(null); onSent(); }}>
+        {done && <div className="stack gift-done">
+          <div className="gift-done-tick"><CheckCircle2 size={34} /></div>
+          <div style={{ textAlign: "center" }}>
+            <h2 style={{ margin: 0 }}>{L("تم دفع الهدية 🎁", "Gift paid 🎁")}</h2>
+            <p className="small muted" style={{ margin: "6px 0 0" }}>{L("وصل للمستلم إشعار. أرسلها له على واتساب حتى يعرف ويستلمها بسرعة.", "They've been notified. Send it on WhatsApp so they know and claim it quickly.")}</p>
+          </div>
+          <div className="gift-card">
+            <div className="row between"><img src="/img/wordmark-white.png" alt="mrcar" style={{ height: 22 }} /><Gift size={22} /></div>
+            <div style={{ marginTop: 22 }}>
+              <div className="display" style={{ fontSize: 19, fontWeight: 700 }}>{done.message || L("هدية من القلب", "A gift for you")}</div>
+              <div className="small" style={{ opacity: .9 }}>{done.label}</div>
+            </div>
+            <span className="amt num" style={{ marginTop: 10 }}>{money(done.amount)}</span>
+          </div>
+          <div className="small muted row" style={{ justifyContent: "center", gap: 6 }}>{L("إلى", "To")} <span className="ltr num">{done.phone}</span></div>
+          <WhatsAppButton href={giftWhatsApp({ phone: done.phone, label: done.label, message: done.message, from: me.data?.name })} label={L("أرسلها على واتساب", "Send on WhatsApp")} />
+          <Button block onClick={() => { setDone(null); onSent(); }}>{L("تم", "Done")}</Button>
+        </div>}
+      </Sheet>
     </div>
   );
 }

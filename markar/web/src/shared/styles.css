@@ -788,3 +788,11 @@ h1 { font-weight: 700; } h2, h3 { font-weight: 650; }
 .auth-switch button { padding: 4px 2px; }
 
 .guest-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 24px 18px; border-radius: 28px; }
+
+/* WhatsApp share (gifts) */
+.btn.wa { --b-bg: #25d366; --b-fg: #fff; --b-bd: transparent; gap: 8px; min-height: 52px; font-weight: 800; box-shadow: 0 10px 22px -12px rgba(37,211,102,.8); text-decoration: none; }
+.btn.wa:active { --b-bg: #1ebe5b; }
+.btn.wa.block { display: flex; width: 100%; justify-content: center; }
+.gift-done { padding-top: 4px; }
+.gift-done-tick { width: 64px; height: 64px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; background: #e3f9ec; color: #16a34a; animation: gift-pop .5s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes gift-pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
