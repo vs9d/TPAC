@@ -1,12 +1,16 @@
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useLoad } from "../shared/hooks";
 import { isRtl, L, pick } from "../shared/i18n";
 import { Badge, Button, Empty, ErrorBox, Field, Sheet, SkeletonCards, Switch, useConfirm, useToast } from "../shared/ui";
 import { api, useAdmin } from "./ctx";
 
+/** The section name shown in the top bar; a page heading that only repeats it is hidden on a phone. */
+export const SectionTitle = createContext("");
+
 export function PageHead({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
-  return <div className="row between wrap" style={{ marginBottom: 18 }}><div><h1 style={{ fontSize: 24 }}>{title}</h1>{sub && <div className="small muted" style={{ marginTop: 2 }}>{sub}</div>}</div><div className="row wrap">{actions}</div></div>;
+  const section = useContext(SectionTitle);
+  return <div className={`row between wrap page-head ${title === section ? "dup" : ""}`} style={{ marginBottom: 18 }}><div><h1 style={{ fontSize: 24 }}>{title}</h1>{sub && <div className="small muted" style={{ marginTop: 2 }}>{sub}</div>}</div><div className="row wrap">{actions}</div></div>;
 }
 
 export function Pager({ offset, limit, total, onChange }: { offset: number; limit: number; total: number; onChange: (o: number) => void }) {
@@ -21,9 +25,26 @@ export function Pager({ offset, limit, total, onChange }: { offset: number; limi
   );
 }
 
+/** A table on a computer; on a phone each row becomes a card, every cell labelled with its column's heading. */
 export function Table({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const label = () => {
+      const names = [...el.querySelectorAll("thead th")].map((th) => (th.textContent || "").trim());
+      el.querySelectorAll("tbody tr").forEach((tr) => [...tr.children].forEach((td, i) => {
+        const n = names[i] ?? "";
+        if (td.getAttribute("data-label") !== n) td.setAttribute("data-label", n);
+      }));
+    };
+    label();
+    const mo = new MutationObserver(label);
+    mo.observe(el, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, []);
   return (
-    <div className="table-wrap">
+    <div className="table-wrap cards" ref={ref}>
       <table className="table"><thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table>
       {empty && <Empty title={L("لا توجد بيانات", "Nothing here yet")} />}
     </div>

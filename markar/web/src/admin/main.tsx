@@ -1,13 +1,14 @@
 import { StrictMode, useEffect, useState } from "react";
+import { MoreHorizontal } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Award, BarChart3, Bell, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Menu, Settings as SettingsIcon, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
+import { Award, BarChart3, Bell, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Settings as SettingsIcon, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
 import "../shared/styles.css";
 import { I18nProvider, isRtl, L, useI18n } from "../shared/i18n";
 import { chime } from "../shared/push";
 import { NotificationsSheet } from "../shared/notifications";
 import { useConnected, useOnline, useSocketEvent } from "../shared/socket";
-import { Button, ErrorBox, Field, Logo, ToastProvider, useToast } from "../shared/ui";
+import { Button, ErrorBox, Field, Logo, Sheet, ToastProvider, useToast } from "../shared/ui";
 import { AdminProvider, api, sock, useAdmin } from "./ctx";
 import { Dashboard } from "./Dashboard";
 import { LiveMap } from "./LiveMap";
@@ -20,6 +21,7 @@ import { Plans, SoldSubscriptions, Gifts, LoyaltyRewards, LoyaltyTiers, RewardRu
 import { Finance, Gateways, Payments, Transactions, Withdrawals } from "./Finance";
 import { Campaigns } from "./Campaigns";
 import { Audit, ContentPages, Settings, Staff } from "./System";
+import { SectionTitle } from "./kit";
 
 type Item = { to: string; icon: any; ar: string; en: string; perm: string };
 const NAV: { group: [string, string]; items: Item[] }[] = [
@@ -61,6 +63,10 @@ const NAV: { group: [string, string]; items: Item[] }[] = [
   ] },
 ];
 
+/** Short names for the bottom bar. */
+const TAB_LABEL: Record<string, [string, string]> = { "/": ["الرئيسية", "Home"], "/orders": ["الطلبات", "Orders"], "/captains": ["الكباتن", "Captains"],
+  "/customers": ["الزبائن", "Customers"], "/map": ["الخريطة", "Map"], "/finance": ["المالية", "Finance"] };
+
 const ALERT_KINDS: Record<string, "info" | "error"> = { order_new: "info", order_accepted: "info", offer_declined: "info", offer_expired: "error", order_arrived: "info",
   order_completed: "info", order_cancelled: "error", order_issue: "error", no_captain: "error", captain_signup: "info", captain_document: "info", withdrawal: "info" };
 
@@ -72,6 +78,7 @@ function Shell() {
   const { me, can } = useAdmin();
   const { locale, setLocale } = useI18n();
   const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
   const [notif, setNotif] = useState(false);
   const [unread, setUnread] = useState(0);
   const toast = useToast();
@@ -80,7 +87,7 @@ function Shell() {
   const online = useOnline();
   const connected = useConnected(sock);
   const inApp = fromApp();
-  useEffect(() => setOpen(false), [loc.pathname]);
+  useEffect(() => { setOpen(false); setMore(false); }, [loc.pathname]);
   useEffect(() => { api.get("/admin/notifications").then((r) => setUnread(r.unread)).catch(() => {}); }, []);
   useSocketEvent(sock, "notification", (n: any) => {
     setUnread((u) => u + 1);
@@ -88,6 +95,11 @@ function Shell() {
     if (tone === "error") { toast.error(`${n.title} — ${n.body}`); chime(); } else toast.info(n.body, n.title);
   });
   const title = NAV.flatMap((g) => g.items).find((i) => i.to !== "/" && loc.pathname.startsWith(i.to)) ?? NAV[0].items[0];
+  const signOut = async () => { await api.post("/admin/logout").catch(() => {}); api.setTokens(null); if (inApp) backToApp(); };
+  // phone: the four main sections this staff member may open sit in a bottom bar; everything else is under "More"
+  const allowed = NAV.flatMap((g) => g.items).filter((i) => can(i.perm));
+  const tabs = ["/", "/orders", "/captains", "/customers", "/map", "/finance"].map((t) => allowed.find((i) => i.to === t)).filter(Boolean).slice(0, 4) as Item[];
+  const inTabs = tabs.some((t) => (t.to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(t.to)));
 
   return (
     <div className="admin">
@@ -106,18 +118,42 @@ function Shell() {
       {open && <div className="overlay" style={{ zIndex: 800 }} onClick={() => setOpen(false)} />}
       <div className="admin-main">
         <header className="admin-top">
-          <button className="btn ghost icon mobile-only" onClick={() => setOpen(true)} aria-label="menu"><Menu size={20} /></button>
           {inApp && <button className="btn secondary sm back-app" onClick={backToApp}>{isRtl() ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}{L("مركار", "mrcar")}</button>}
           <h1>{L(title.ar, title.en)}</h1>
           {(!online || !connected) && <span className="stale-note">{L("غير متصل بالتحديثات الحية", "Live updates disconnected")}</span>}
-          <button className="btn ghost sm" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? "EN" : "ع"}</button>
+          <button className="btn ghost sm hide-phone" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? "EN" : "ع"}</button>
           <button className="btn ghost icon" style={{ position: "relative" }} onClick={() => setNotif(true)} aria-label={L("الإشعارات", "Notifications")}>
             <Bell size={20} />{unread > 0 && <span className="badge ink" style={{ position: "absolute", top: -2, insetInlineEnd: -4, padding: "1px 6px", fontSize: 10 }}>{unread > 99 ? "99+" : unread}</span>}
           </button>
-          <button className="btn ghost icon" aria-label={L("خروج", "Sign out")} onClick={async () => { await api.post("/admin/logout").catch(() => {}); api.setTokens(null); if (inApp) backToApp(); }}><LogOut size={18} /></button>
+          <button className="btn ghost icon hide-phone" aria-label={L("خروج", "Sign out")} onClick={signOut}><LogOut size={18} /></button>
         </header>
-        <div className="admin-body"><Outlet /></div>
+        <div className="admin-body"><SectionTitle.Provider value={L(title.ar, title.en)}><Outlet /></SectionTitle.Provider></div>
       </div>
+      <nav className="admin-tabs" aria-label={L("الأقسام", "Sections")}>
+        {tabs.map((t) => <NavLink key={t.to} to={t.to} end={t.to === "/"}><t.icon size={22} /><span>{L(TAB_LABEL[t.to]?.[0] ?? t.ar, TAB_LABEL[t.to]?.[1] ?? t.en)}</span></NavLink>)}
+        <button className={more || !inTabs ? "active" : ""} onClick={() => setMore(true)}><MoreHorizontal size={22} /><span>{L("المزيد", "More")}</span></button>
+      </nav>
+      <Sheet open={more} onClose={() => setMore(false)} title={L("كل الأقسام", "All sections")}>
+        <div className="stack admin-more">
+          <div className="card row" style={{ gap: 12 }}>
+            <span className="avatar">{(me!.name || "?").slice(0, 1)}</span>
+            <div className="grow"><b>{me!.name}</b><div className="xs muted">{L(me!.role_name_ar, me!.role_name_en)}</div></div>
+          </div>
+          {NAV.map((g) => {
+            const items = g.items.filter((i) => can(i.perm));
+            if (!items.length) return null;
+            return <div key={g.group[0]}>
+              <div className="xs muted" style={{ fontWeight: 700, margin: "4px 2px 8px" }}>{L(g.group[0], g.group[1])}</div>
+              <div className="more-grid">{items.map((i) => <NavLink key={i.to} to={i.to} end={i.to === "/"} className="more-tile"><i.icon size={22} /><span>{L(i.ar, i.en)}</span></NavLink>)}</div>
+            </div>;
+          })}
+          <div className="row" style={{ gap: 10 }}>
+            <Button variant="secondary" className="grow" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? "English" : "العربية"}</Button>
+            <Button variant="secondary" className="grow" icon={<LogOut size={18} />} onClick={signOut}>{L("خروج من اللوحة", "Sign out")}</Button>
+          </div>
+          {inApp && <Button block icon={isRtl() ? <ArrowRight size={18} /> : <ArrowLeft size={18} />} onClick={backToApp}>{L("الرجوع إلى مركار", "Back to mrcar")}</Button>}
+        </div>
+      </Sheet>
       <NotificationsSheet api={api} base="/admin" open={notif} onClose={() => { setNotif(false); setUnread(0); }}
         onOpenItem={(n) => { setNotif(false); if (n.data?.order_id) nav(`/orders/${n.data.order_id}`); else if (n.data?.captain_id) nav(`/captains/${n.data.captain_id}`); }} />
     </div>
