@@ -9,7 +9,13 @@
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background: #feca02; color: #0b0b0c; }
     main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 32px 24px calc(24px + env(safe-area-inset-bottom)); text-align: center; }
-    img { width: 120px; height: 120px; border-radius: 30px; box-shadow: 0 18px 40px -16px rgba(0,0,0,.45); }
+    /* the "mrcar" wordmark with its smile, at the size and place of the native launch screen, so the app opens in one piece */
+    .wm { width: 17.31vmax; max-width: 62vw; height: auto; }
+    body.busy .wm { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+    body.busy #loading { position: fixed; left: 0; right: 0; bottom: calc(14% + env(safe-area-inset-bottom)); display: flex; justify-content: center; opacity: 0; animation: in .3s ease .9s forwards; }
+    body.busy #title { display: none; }
+    body.busy #status { position: fixed; left: 24px; right: 24px; bottom: calc(14% - 34px + env(safe-area-inset-bottom)); }
+    @keyframes in { to { opacity: 1; } }
     h1 { margin: 0; font-size: 24px; }
     p { margin: 0; opacity: .75; font-size: 14px; line-height: 1.6; }
     form { width: min(420px, 100%); background: #fff; border-radius: 26px; padding: 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 18px 40px -20px rgba(0,0,0,.35); text-align: start; }
@@ -19,14 +25,14 @@
     button { min-height: 54px; border: 0; border-radius: 999px; background: #0b0b0c; color: #feca02; font-size: 17px; font-weight: 700; }
     .err { color: #c0262d; font-size: 13px; min-height: 18px; }
     .link { background: none; color: #0b0b0c; min-height: 0; font-size: 14px; font-weight: 600; text-decoration: underline; opacity: .7; }
-    .spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #0b0b0c; border-top-color: transparent; animation: s .8s linear infinite; }
+    .spin { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid rgba(11,11,12,.7); border-top-color: transparent; animation: s .8s linear infinite; }
     @keyframes s { to { transform: rotate(360deg); } }
     [hidden] { display: none !important; }
   </style>
 </head>
 <body>
 <main>
-  <img src="logo.png" alt="mrcar" />
+  <img class="wm" src="wordmark.png" alt="mrcar" />
   <h1 id="title"></h1>
   <div id="loading" hidden><div class="spin"></div></div>
   <p id="status" hidden></p>
@@ -55,18 +61,21 @@
   }
   // Store builds bake the server address in (cfg.locked): never ask for it, just retry when offline.
   function showRetry() {
+    document.body.classList.remove("busy");
     $("loading").hidden = true; $("setup").hidden = true; $("change").hidden = true;
     $("status").hidden = false; $("status").textContent = "تعذّر الاتصال. تأكد من اتصال الإنترنت ثم حاول مجدداً.";
     $("retry").hidden = false;
   }
   function showSetup(msg) {
     if (cfg.locked && cfg.url) { showRetry(); return; }
+    document.body.classList.remove("busy");
     $("loading").hidden = true; $("status").hidden = true; $("change").hidden = true;
     $("setup").hidden = false; $("err").textContent = msg || "";
     $("url").value = localStorage.getItem(KEY) || cfg.url || "";
   }
   // Check the server answers before leaving this page, so a wrong address never strands the user on a WebView error.
   function open(origin) {
+    document.body.classList.add("busy");
     $("setup").hidden = true; $("retry").hidden = true; $("loading").hidden = false;
     $("status").hidden = !!cfg.locked; $("change").hidden = !!cfg.locked;
     $("status").textContent = "جاري الاتصال بـ " + origin.replace(/^https?:\/\//, "");

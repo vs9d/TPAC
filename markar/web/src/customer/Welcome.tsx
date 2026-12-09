@@ -7,7 +7,8 @@ import { api } from "./ctx";
 
 const SPLASH_KEY = "markar.splash.seen";
 
-/** Opening screen, once per app session: mrcar yellow with the icon — the same picture as the iPhone/Android launch screen,
+/** Opening screen, once per app session: mrcar yellow with the "mrcar" wordmark and its smile — the same picture as the
+ *  iPhone/Android launch screen,
  *  so the app seems to open in one piece — then it fades straight into the home page. */
 export function Splash() {
   const [phase, setPhase] = useState<"in" | "out" | "gone">(() => (sessionStorage.getItem(SPLASH_KEY) ? "gone" : "in"));
@@ -21,7 +22,7 @@ export function Splash() {
   if (phase === "gone") return null;
   return (
     <div className={`splash ${phase === "out" ? "out" : ""}`} aria-hidden>
-      <img className="splash-logo" src="/img/logo-icon-512.png" alt="" />
+      <img className="splash-logo" src="/img/wordmark.png" alt="" />
     </div>
   );
 }

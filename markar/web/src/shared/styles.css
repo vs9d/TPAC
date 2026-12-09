@@ -739,9 +739,9 @@ h1 { font-weight: 700; } h2, h3 { font-weight: 650; }
 /* Opening screen: the launch screen's yellow and icon, which then dissolve into the app. */
 .splash { position: fixed; inset: 0; z-index: 5000; display: grid; place-items: center; background: #feca02; transition: opacity .4s ease; }
 .splash.out { opacity: 0; pointer-events: none; }
-/* same size as on the native launch screen (a 2732px square, icon 520px, aspect-filled) */
-.splash-logo { width: 19.03vmax; height: 19.03vmax; transition: transform .4s ease, opacity .4s ease; }
-.splash.out .splash-logo { transform: scale(1.12); }
+/* same size as on the native launch screen (a 2732px square with the 473px wordmark, aspect-filled) */
+.splash-logo { width: 17.31vmax; max-width: 62vw; height: auto; transition: transform .4s ease, opacity .4s ease; }
+.splash.out .splash-logo { transform: scale(1.08); }
 
 .welcome { min-height: 100dvh; display: flex; flex-direction: column; background: #fff; }
 .welcome-art { position: relative; height: 46dvh; min-height: 260px; overflow: hidden; border-radius: 0 0 34px 34px; }

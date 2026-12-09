@@ -8,6 +8,14 @@ RES = os.path.join("android", "app", "src", "main", "res")
 YELLOW = (254, 202, 2, 255)
 square = Image.open(os.path.join(IMG, "logo-icon-square-512.png")).convert("RGBA")
 rounded = Image.open(os.path.join(IMG, "logo-icon.png")).convert("RGBA")
+wordmark = Image.open(os.path.join(IMG, "wordmark.png")).convert("RGBA")  # "mrcar" with the smile, 473px wide
+
+def splash(w, h, ww):
+    """Launch screen: mrcar yellow with the black wordmark (ww px wide) in the middle."""
+    sp = Image.new("RGBA", (w, h), YELLOW)
+    wm = wordmark if ww == wordmark.width else wordmark.resize((ww, round(wordmark.height * ww / wordmark.width)), Image.LANCZOS)
+    sp.alpha_composite(wm, ((w - wm.width) // 2, (h - wm.height) // 2))
+    return sp.convert("RGB")
 
 def circle(im):
     m = Image.new("L", (im.width * 4, im.height * 4), 0)
@@ -29,10 +37,7 @@ with open(os.path.join(RES, "values", "ic_launcher_background.xml"), "w") as f:
 
 for path in glob.glob(os.path.join(RES, "drawable*", "splash.png")):
     w, h = Image.open(path).size
-    sp = Image.new("RGBA", (w, h), YELLOW)
-    s = round(min(w, h) * 0.34)
-    sp.alpha_composite(rounded.resize((s, s), Image.LANCZOS), ((w - s) // 2, (h - s) // 2))
-    sp.convert("RGB").save(path)
+    splash(w, h, round(min(w, h) * 0.42)).save(path)
 print("icons and splash screens written")
 
 # ---- iOS: App Store icon (1024, square, no transparency: iOS applies its own mask) and launch images.
@@ -46,8 +51,6 @@ if os.path.isdir(IOS):
     icon.alpha_composite(full)
     icon.convert("RGB").save(os.path.join(IOS, "AppIcon.appiconset", "AppIcon-512@2x.png"))
     for path in glob.glob(os.path.join(IOS, "Splash.imageset", "*.png")):
-        sp = Image.new("RGBA", (2732, 2732), YELLOW)
-        s = 520
-        sp.alpha_composite(rounded.resize((s, s), Image.LANCZOS), ((2732 - s) // 2, (2732 - s) // 2))
-        sp.convert("RGB").save(path)
+        # 2732px square shown at @3x and aspect-filled: the 473px wordmark comes out ~160pt wide, at its own resolution
+        splash(2732, 2732, wordmark.width).save(path)
     print("iOS icon and launch images written")
