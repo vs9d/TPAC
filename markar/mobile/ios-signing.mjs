@@ -65,7 +65,7 @@ if (!bundle) {
 // 1b. push notifications on the App ID (so the profile carries aps-environment); the build adds the entitlement only if this worked
 let push = false;
 try {
-  const caps = await api("GET", `/bundleIds/${bundle.id}/bundleIdCapabilities?limit=200`);
+  const caps = await api("GET", `/bundleIds/${bundle.id}/bundleIdCapabilities`);
   push = caps.data.some((c) => c.attributes.capabilityType === "PUSH_NOTIFICATIONS");
   if (!push) {
     await api("POST", "/bundleIdCapabilities", { data: { type: "bundleIdCapabilities", attributes: { capabilityType: "PUSH_NOTIFICATIONS" },
