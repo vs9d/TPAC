@@ -45,7 +45,7 @@ export async function creatorPage(username: unknown) {
   const [items, followers, session] = await Promise.all([creatorListings(c.user_id, { publishedOnly: true }), creatorFollowers(c.user_id), getSession()]);
   const following = session ? !!(await createAdminClient().from("creator_follows").select("user_id").eq("user_id", session.userId).eq("creator_id", c.user_id).maybeSingle()).data : false;
   return {
-    creator: { user_id: c.user_id, username: c.username, display_name: c.display_name, bio: c.bio, avatar_url: c.avatar_url, cover_url: c.cover_url, socials: c.socials ?? {} },
+    creator: { user_id: c.user_id, username: c.username, display_name: c.display_name, bio: c.bio, avatar_url: c.avatar_url, cover_url: c.cover_url, socials: c.socials ?? {}, notice: c.public_notice ?? null },
     followers, following,
     items: items.map((p) => ({ id: p.id, slug: p.slug, title: p.title, price: p.price, image: p.image })),
   };

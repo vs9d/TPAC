@@ -12,6 +12,8 @@ export interface Creator {
   commission_mode: "percent" | "fixed" | null; commission_value: number | null; created_at: string; approved_at: string | null;
   /** trusted creator: designs go live without review */
   auto_approve?: boolean;
+  /** shown in red at the top of their public page (set by the team); null = none */
+  public_notice?: string | null;
 }
 export interface CreatorSettings {
   commission_mode: "percent" | "fixed"; commission_value: number; min_withdrawal: number; hold_days: number;

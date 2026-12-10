@@ -77,6 +77,19 @@ export async function setCreatorAutoApprove(_: ActionState, form: FormData): Pro
   return { ok: true, message: on ? "تفعّل ✓ وانرسلت رسالة للمبدع" : "انطفى ✓ وانرسلت رسالة للمبدع" };
 }
 
+/** The red notice on a creator's public page (website + app). Empty clears it. */
+export async function setCreatorNotice(_: ActionState, form: FormData): Promise<ActionState> {
+  const session = await assertStaff();
+  const id = str(form.get("id"));
+  if (!UUID.test(id)) return { ok: false, error: "validation" };
+  const text = str(form.get("notice")).replace(/\s+/g, " ").trim().slice(0, 300) || null;
+  const { error } = await createAdminClient().from("creators").update({ public_notice: text, updated_at: new Date().toISOString() }).eq("user_id", id);
+  if (error) return { ok: false, error: error.code === "42703" ? "run supabase/add-creator-notice.sql" : "generic" };
+  await logActivity(text ? "creator.notice_set" : "creator.notice_cleared", "creator", id, { by: session.userId });
+  refresh();
+  return { ok: true, message: text ? "انحفظ ✓ — يظهر بصفحته" : "انشال التنبيه ✓" };
+}
+
 /** A returned piece: its earning is removed (never edited by the creator). */
 export async function voidCreatorEarning(_: ActionState, form: FormData): Promise<ActionState> {
   await assertAdmin();

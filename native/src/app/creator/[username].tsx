@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { Globe, Share2, Sparkles, UserCheck, UserPlus, UserX } from "lucide-react-native";
+import { AlertTriangle, Globe, Share2, Sparkles, UserCheck, UserPlus, UserX } from "lucide-react-native";
 import { rpc } from "@/lib/api";
 import { SITE_URL } from "@/lib/config";
 import { useI18n } from "@/lib/i18n";
@@ -27,7 +27,7 @@ import { ReportMenu } from "@/components/report-menu";
 import { authorKey, useVisible } from "@/lib/moderation";
 
 interface Page {
-  creator: { user_id: string; username: string; display_name: string; bio: string | null; avatar_url: string | null; cover_url: string | null; socials: Record<string, string> };
+  creator: { user_id: string; username: string; display_name: string; bio: string | null; avatar_url: string | null; cover_url: string | null; socials: Record<string, string>; notice?: string | null };
   followers: number; following: boolean;
   items: { id: string; slug: string; title: string; price: number; image: string | null }[];
 }
@@ -93,6 +93,12 @@ export default function CreatorPage() {
               <T v="title" center>{cr.display_name}</T>
               <T v="small" color="mute" style={{ writingDirection: "ltr" }}>@{cr.username}</T>
               <T v="small" color="mute">{formatNumber(d.followers, locale)} {isAr ? "متابع" : d.followers === 1 ? "follower" : "followers"} · {formatNumber(d.items.length, locale)} {isAr ? "تصميم" : "designs"}</T>
+              {cr.notice ? (
+                <View accessibilityRole="alert" style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, alignSelf: "stretch", marginTop: 8, padding: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: c.danger, backgroundColor: c.dangerSoft }}>
+                  <AlertTriangle size={18} color={c.danger} style={{ marginTop: 2 }} />
+                  <T v="label" style={{ flex: 1, color: c.danger, lineHeight: 22 }}>{cr.notice}</T>
+                </View>
+              ) : null}
               {cr.bio ? <T v="small" center style={{ marginTop: 4 }}>{cr.bio}</T> : null}
               <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>
                 <Button testID="follow" kind={d.following ? "outline" : "primary"} icon={d.following ? UserCheck : UserPlus} loading={busy} title={d.following ? (isAr ? "تتابعه" : "Following") : (isAr ? "تابع" : "Follow")} onPress={() => void follow()} />

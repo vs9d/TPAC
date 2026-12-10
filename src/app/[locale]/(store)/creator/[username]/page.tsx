@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Globe, UserRound } from "lucide-react";
+import { AlertTriangle, Globe, UserRound } from "lucide-react";
 import { isLocale } from "@/lib/i18n/config";
 import { getCreatorByUsername } from "@/lib/creators";
 import { creatorListings, creatorFollowers } from "@/lib/data/creators";
@@ -67,6 +67,12 @@ export default async function CreatorPage({ params }: { params: Promise<{ locale
             </div>
             <div className="pb-2"><FollowButton creatorId={c.user_id} initial={following} followers={followers} username={c.username} /></div>
           </div>
+          {c.public_notice ? (
+            <p role="alert" className="mt-5 flex max-w-2xl items-start gap-2.5 rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm font-semibold leading-relaxed text-danger">
+              <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+              <span>{c.public_notice}</span>
+            </p>
+          ) : null}
           {c.bio && <p className="mt-5 max-w-2xl whitespace-pre-line leading-relaxed text-ink/80">{c.bio}</p>}
           <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
             <span className="rounded-full bg-bone px-3 py-1.5 font-semibold">{ar ? `${items.length} تصميم متوفر` : `${items.length} designs available`}</span>
