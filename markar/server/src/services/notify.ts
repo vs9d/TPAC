@@ -2,6 +2,7 @@ import * as webpush from "web-push";
 import { config } from "../config.js";
 import { one, q } from "../db/pool.js";
 import { emit, rooms } from "../realtime/bus.js";
+import { sendNative } from "./nativePush.js";
 
 export type Recipient = { type: "customer" | "captain" | "admin"; id: string | null };
 export type NotifyInput = { to: Recipient; kind: string; title: string; body: string; data?: Record<string, unknown>; campaignId?: string; push?: boolean };
@@ -25,6 +26,7 @@ export async function notify(n: NotifyInput) {
     [n.to.type, n.to.id, n.kind, n.title, n.body, JSON.stringify(n.data ?? {}), n.campaignId ?? null]);
   emit(roomFor(n.to), "notification", row);
   if (n.push !== false && pushReady && n.to.id) void sendPush(n.to, { title: n.title, body: n.body, data: { ...(n.data ?? {}), kind: n.kind } });
+  if (n.push !== false && n.to.id) void sendNative(n.to, { title: n.title, body: n.body, kind: n.kind, data: n.data }).catch(() => {});
   return row;
 }
 

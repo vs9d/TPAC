@@ -1,7 +1,7 @@
 import { q, type Db } from "../db/pool.js";
 
 export type Settings = {
-  dispatch: { offer_timeout_sec: number; max_attempts: number; search_radius_km: number; location_fresh_sec: number; search_timeout_min: number; use_road_eta: boolean };
+  dispatch: { mode: "nearest" | "zone_pool"; offer_timeout_sec: number; max_attempts: number; search_radius_km: number; location_fresh_sec: number; search_timeout_min: number; use_road_eta: boolean };
   commission: { type: "percent" | "fixed"; value: number };
   loyalty: { enabled: boolean; points_per_1000: number; subscription_bonus: number; referral_referrer: number; referral_referee: number; point_value_iqd: number; max_redeem_percent: number; min_redeem_points: number };
   wallet: { min_topup: number; max_topup: number; max_balance: number; refund_destination: "wallet" };
@@ -11,6 +11,10 @@ export type Settings = {
   subscriptions: { reminder_days: number; reminder_remaining_washes: number };
   coverage: { require_zone: boolean };
   captain: { enforce_schedule: boolean; auto_offline_after_min: number; location_history_days: number };
+  booking: { enabled: boolean; days_ahead: number; slot_min: number; lead_min: number; buffer_min: number; start_lead_min: number;
+    hours: Record<string, [string, string][]>; break_from: string; break_to: string; customer_change_until_min: number; customer_cancel_until_min: number; late_alert_min: number };
+  photos: { enabled: boolean; show_to_customer: boolean };
+  sounds: { enabled: boolean; new_order: string; important: string; new_order_url: string; important_url: string };
   support: { phone: string; whatsapp: string; email: string; hours_ar: string; hours_en: string };
 };
 

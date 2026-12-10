@@ -20,7 +20,12 @@ import { captainAcc, captainBalances, statement, sys, walletBalance, walletOf } 
 import { addPoints } from "../services/loyalty.js";
 import { notify } from "../services/notify.js";
 import { forAudience, loadOrder, orderEvents } from "../services/orderView.js";
-import { adminReassign, adminRefund, cancelOrder, listOrderTrail, retrySearch } from "../services/orders.js";
+import { adminReassign, adminRefund, cancelOrder, listOrderTrail, rescheduleOrder, retrySearch } from "../services/orders.js";
+import { availabilityBoard, lateOrders, todayLocal } from "../services/booking.js";
+import { BUILTIN_SOUNDS, orderPhotos } from "../services/media.js";
+import multer from "multer";
+import { mkdirSync } from "node:fs";
+import { extname } from "node:path";
 import { adminDashboard, captainStats, salesSeries } from "../services/stats.js";
 import { emit, rooms } from "../realtime/bus.js";
 
@@ -115,7 +120,53 @@ adminRouter.get("/orders/:id", requirePerm("orders.view"), async (req, res) => {
                                          FROM ledger_transactions t JOIN ledger_entries e ON e.transaction_id=t.id JOIN ledger_accounts a ON a.id=e.account_id
                                         WHERE t.order_id=$1 GROUP BY t.id ORDER BY t.created_at`, [o.id]) : Promise.resolve([]),
   ]);
-  res.json({ order: forAudience(o, "admin"), events, trail, offers, ledger });
+  res.json({ order: forAudience(o, "admin"), events, trail, offers, ledger, photos: await orderPhotos(pool, o, "admin") });
+});
+adminRouter.post("/orders/:id/reschedule", requirePerm("orders.manage"), async (req, res) => {
+  const b = parse(z.object({ scheduledAt: z.string().datetime({ offset: true }) }), req.body);
+  await rescheduleOrder(String(req.params.id), { type: "admin", id: aid(req) }, new Date(b.scheduledAt));
+  await audit(pool, req, "order.reschedule", "order", String(req.params.id), null, { scheduled_at: b.scheduledAt });
+  res.json(forAudience(await loadOrder(pool, String(req.params.id)), "admin"));
+});
+
+// ------------------------------------------------------- bookings & availability
+/** Capacity per slot, each captain's day and the closures, for one date (and optionally one zone). */
+adminRouter.get("/availability", requirePerm("orders.view"), async (req, res) => {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date ?? "")) ? String(req.query.date) : todayLocal();
+  const zone = req.query.zone ? Number(req.query.zone) : null;
+  res.json(await availabilityBoard(pool, date, Number.isFinite(zone) ? zone : null));
+});
+adminRouter.get("/late-orders", requirePerm("orders.view"), async (_req, res) => res.json(await lateOrders(pool)));
+adminRouter.post("/booking-blocks", requirePerm("orders.manage"), async (req, res) => {
+  const b = parse(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), startTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
+    endTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(), zoneId: z.coerce.number().int().nullable().optional(), reason: z.string().max(200).optional() }), req.body);
+  if (!!b.startTime !== !!b.endTime || (b.startTime && b.endTime! <= b.startTime)) throw bad("range_invalid", "حدد وقت البداية والنهاية بشكل صحيح");
+  const row = await one(`INSERT INTO booking_blocks(day, start_time, end_time, zone_id, reason, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [b.day, b.startTime ?? null, b.endTime ?? null, b.zoneId ?? null, b.reason ?? null, aid(req)]);
+  await audit(pool, req, "booking.block", "booking_blocks", String(row.id), null, row);
+  res.status(201).json(row);
+});
+adminRouter.delete("/booking-blocks/:id", requirePerm("orders.manage"), async (req, res) => {
+  const row = await one("DELETE FROM booking_blocks WHERE id=$1 RETURNING *", [Number(req.params.id)]);
+  if (!row) throw notFound();
+  await audit(pool, req, "booking.unblock", "booking_blocks", String(row.id), row, null);
+  res.json({ ok: true });
+});
+
+// ------------------------------------------------------------ notification tones
+const soundDir = join(config.uploadDir, "public", "sounds");
+const soundUpload = multer({
+  storage: multer.diskStorage({ destination: (_r, _f, cb) => { mkdirSync(soundDir, { recursive: true }); cb(null, soundDir); },
+    filename: (_r, f, cb) => cb(null, `${randomUUID()}${extname(f.originalname).toLowerCase()}`) }),
+  limits: { fileSize: 1024 * 1024, files: 1 },
+  fileFilter: (_r, f, cb) => ([".mp3", ".wav", ".m4a", ".ogg", ".aac"].includes(extname(f.originalname).toLowerCase()) && /^audio\//.test(f.mimetype)
+    ? cb(null, true) : cb(bad("file_type", "ارفع ملف صوت (mp3 أو wav أو m4a) حتى 1 ميغابايت"))),
+});
+adminRouter.get("/sounds", async (_req, res) => res.json({ builtin: BUILTIN_SOUNDS }));
+adminRouter.post("/sounds", requirePerm("settings.manage"), soundUpload.single("file"), async (req, res) => {
+  if (!req.file) throw bad("file_required", "اختر ملف صوت");
+  await audit(pool, req, "sounds.upload", "settings", "sounds", null, { file: req.file.filename });
+  res.status(201).json({ url: `/uploads/public/sounds/${req.file.filename}` });
 });
 adminRouter.post("/orders/:id/cancel", requirePerm("orders.manage"), async (req, res) => {
   const reason = parse(z.string().trim().min(3).max(300), req.body?.reason);
@@ -599,6 +650,7 @@ adminRouter.put("/settings/:key", requirePerm("settings.manage"), async (req, re
     if (typeof v !== typeof current.value[k]) throw bad("setting_type", `نوع القيمة غير صحيح: ${k}`);
   }
   const merged = { ...current.value, ...value };
+  checkSetting(String(req.params.key), merged);
   await q("UPDATE settings SET value=$2, updated_at=now(), updated_by=$3 WHERE key=$1", [String(req.params.key), JSON.stringify(merged), aid(req)]);
   invalidateSettings();
   await audit(pool, req, "settings.update", "settings", String(req.params.key), current.value, merged);
@@ -670,3 +722,23 @@ adminRouter.get("/audit", requirePerm("audit.view"), async (req, res) => {
                      ORDER BY l.id DESC LIMIT ${limit} OFFSET ${offset}`, [req.query.entity ? String(req.query.entity) : null, req.query.entity_id ? String(req.query.entity_id) : null]));
 });
 
+
+/** Range checks for settings whose wrong value would break operations. */
+function checkSetting(key: string, v: any) {
+  const num = (k: string, min: number, max: number, label: string) => {
+    if (typeof v[k] !== "number" || !Number.isFinite(v[k]) || v[k] < min || v[k] > max) throw bad("setting_range", `${label}: من ${min} إلى ${max}`);
+  };
+  if (key === "dispatch") {
+    if (!["nearest", "zone_pool"].includes(v.mode)) throw bad("setting_range", "طريقة التوزيع غير معروفة");
+    num("offer_timeout_sec", 10, 600, "مدة قبول الطلب (ثانية)");
+  }
+  if (key === "booking") {
+    num("days_ahead", 0, 60, "أيام الحجز المسبق"); num("slot_min", 10, 240, "طول الفترة (دقيقة)"); num("lead_min", 0, 1440, "أقل مدة قبل الموعد");
+    num("buffer_min", 0, 120, "استراحة الكابتن بين الطلبات"); num("start_lead_min", 5, 240, "بدء التوجه قبل الموعد");
+    const t = /^([01]\d|2[0-3]):[0-5]\d$/;
+    if ((v.break_from || v.break_to) && !(t.test(v.break_from) && t.test(v.break_to))) throw bad("setting_range", "وقت الاستراحة بصيغة 13:00");
+    for (const ranges of Object.values(v.hours ?? {}) as any[]) {
+      if (!Array.isArray(ranges) || ranges.some((r) => !Array.isArray(r) || !t.test(r[0]) || !t.test(r[1]))) throw bad("setting_range", "ساعات العمل بصيغة 08:00 – 20:00");
+    }
+  }
+}

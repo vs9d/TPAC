@@ -3,13 +3,14 @@ import { one, pool, q, tx, type Db } from "../db/pool.js";
 import { AppError, bad, conflict, forbidden, notFound } from "../lib/errors.js";
 import { getSettings } from "../lib/settings.js";
 import { emit, rooms } from "../realtime/bus.js";
-import { dispatchOrder, restartSearch } from "./dispatch.js";
+import { dispatchOrder, emitPoolGone, restartSearch } from "./dispatch.js";
 import { captainAcc, post, sys, walletOf } from "./ledger.js";
 import { addPoints, pointsForAmount } from "./loyalty.js";
 import { Effects, notify, notifyAdmins } from "./notify.js";
 import { addEvent, broadcastOrder, loadOrder, STATUS_TEXT } from "./orderView.js";
 import { quote, type PaymentMethod } from "./pricing.js";
 import { assertCoverage } from "./zones.js";
+import { assertBookable, emitScheduleChange, holdOnDemand, jobMinutes, releaseBooking, reserveCaptain } from "./booking.js";
 
 export type CreateOrderInput = {
   vehicleId: string;
@@ -26,6 +27,7 @@ export type CreateOrderInput = {
   subscriptionId?: string | null;
   creditId?: string | null;
   clientKey?: string | null;
+  scheduledAt?: string | null;
 };
 
 export async function createOrder(userId: string, input: CreateOrderInput) {
@@ -45,7 +47,11 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
       `SELECT v.*, t.name_ar AS type_ar, t.name_en AS type_en FROM customer_vehicles v JOIN vehicle_types t ON t.id=v.vehicle_type_id
         WHERE v.id=$1 AND v.user_id=$2 AND v.deleted_at IS NULL`, [input.vehicleId, userId], c);
     if (!vehicle) throw bad("vehicle_not_found", "اختر سيارة من سياراتك المحفوظة");
-    const zone = await assertCoverage(c, input.lat, input.lng);
+    const start = input.scheduledAt ? new Date(input.scheduledAt) : null;
+    if (start && Number.isNaN(start.getTime())) throw bad("slot_invalid", "موعد غير صالح");
+    const zone = await assertCoverage(c, input.lat, input.lng, start ?? undefined);
+    const minutes = await jobMinutes(c, input.serviceId, input.addonIds ?? []);
+    if (start) await assertBookable(c, start, zone?.id ?? null, minutes, zone?.hours);
     const qt = await quote(c, userId, {
       vehicleTypeId: vehicle.vehicle_type_id, serviceId: input.serviceId, addonIds: input.addonIds,
       paymentMethod: input.paymentMethod, promoCode: input.promoCode, pointsToUse: input.pointsToUse,
@@ -53,14 +59,14 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
     }, true);
     if (input.paymentMethod === "gateway" && qt.total <= 0) throw bad("nothing_to_pay", "المبلغ صفر، اختر طريقة دفع أخرى");
 
-    const status = input.paymentMethod === "gateway" ? "awaiting_payment" : "received";
+    const status = input.paymentMethod === "gateway" ? "awaiting_payment" : start ? "scheduled" : "received";
     let o: any;
     try {
       o = await one(
         `INSERT INTO orders(user_id, vehicle_id, vehicle_type_id, vehicle_snapshot, service_id, addon_ids, items, lat, lng, address_text, notes,
                             zone_id, status, payment_method, payment_status, gateway, subtotal, promo_discount, tier_discount, points_discount, total,
-                            promo_id, points_redeemed, subscription_id, credit_id, gross_value, client_key)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27) RETURNING *`,
+                            promo_id, points_redeemed, subscription_id, credit_id, gross_value, client_key, scheduled_at, duration_min)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29) RETURNING *`,
         [userId, vehicle.id, vehicle.vehicle_type_id,
           JSON.stringify({ make: vehicle.make, model: vehicle.model, year: vehicle.year, color: vehicle.color, plate: vehicle.plate, type_ar: vehicle.type_ar, type_en: vehicle.type_en }),
           input.serviceId, input.addonIds ?? [], JSON.stringify(qt.items), input.lat, input.lng, input.addressText ?? null, input.notes?.slice(0, 500) ?? null,
@@ -68,10 +74,16 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
           input.paymentMethod === "gateway" ? (input.gateway ?? null) : null,
           qt.subtotal, qt.promoDiscount, qt.tierDiscount, qt.pointsDiscount, qt.total, qt.promoId, qt.pointsUsed,
           input.paymentMethod === "subscription" ? input.subscriptionId : null, input.paymentMethod === "credit" ? input.creditId : null,
-          qt.grossValue, input.clientKey ?? null], c);
+          qt.grossValue, input.clientKey ?? null, start, minutes], c);
     } catch (e: any) {
       if (e?.code === "23505" && e?.constraint === "orders_client_key") throw conflict("duplicate_order", "تم إرسال هذا الطلب مسبقاً");
       throw e;
+    }
+
+    // An appointment takes a captain's time now (released again if payment never arrives).
+    if (start) {
+      const cap = await reserveCaptain(c, o.id, start, minutes, zone?.id ?? null);
+      await q("UPDATE orders SET captain_id=$2 WHERE id=$1", [o.id, cap.id], c);
     }
 
     // Take payment / consume entitlements atomically with the order row.
@@ -121,6 +133,18 @@ export async function afterPlaced(orderId: string) {
   if (!o) return;
   await broadcastOrder(pool, orderId);
   if (o.status === "awaiting_payment") return;
+  if (o.status === "scheduled") {
+    const when = new Intl.DateTimeFormat("ar-IQ", { timeZone: "Asia/Baghdad", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(o.scheduled_at));
+    await notify({ to: { type: "customer", id: o.user_id }, kind: "booking_confirmed", title: "تم تأكيد موعدك ✅",
+      body: `غسلتك ${o.service_name_ar} يوم ${when}. سنذكّرك قبل الموعد`, data: { order_id: o.id } });
+    if (o.captain_id) {
+      emitScheduleChange(o.captain_id);
+      await notify({ to: { type: "captain", id: o.captain_id }, kind: "booking_new", title: "حجز جديد في جدولك",
+        body: `${o.service_name_ar} • ${when}${o.address_text ? ` • ${o.address_text}` : ""}`, data: { order_id: o.id } });
+    }
+    await notifyAdmins("booking_new", `حجز جديد ${o.order_no}`, `${o.service_name_ar} • ${when} • ${o.captain_name ?? ""}`, { order_id: o.id });
+    return;
+  }
   await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "تم استلام طلبك",
     body: `طلبك ${o.order_no} قيد المعالجة، نبحث الآن عن أقرب كابتن`, data: { order_id: o.id } });
   await notifyAdmins("order_new", `طلب جديد ${o.order_no}`, `${o.service_name_ar} • ${o.vehicle_type_ar} • ${o.total.toLocaleString("en")} د.ع • ${o.customer_name ?? ""}`, { order_id: o.id });
@@ -135,6 +159,11 @@ export async function markOrderPaid(c: pg.PoolClient, orderId: string, paymentId
   await post(c, { kind: "order_payment", key: `order:${o.id}:pay`, description: `دفع إلكتروني للطلب ${o.order_no}`, orderId: o.id,
     meta: { payment_id: paymentId },
     entries: [{ account: await sys(c, "gateway_clearing"), amount: -amount }, { account: await sys(c, "escrow"), amount }] });
+  if (o.status === "awaiting_payment" && o.scheduled_at) {
+    await q("UPDATE orders SET status='scheduled', payment_status='paid', paid_at=now(), updated_at=now() WHERE id=$1", [orderId], c);
+    await addEvent(c, orderId, "scheduled", "system", null, "تم تأكيد الدفع الإلكتروني");
+    return true;
+  }
   if (o.status === "awaiting_payment") {
     await q("UPDATE orders SET status='received', payment_status='paid', paid_at=now(), updated_at=now() WHERE id=$1", [orderId], c);
     await addEvent(c, orderId, "received", "system", null, "تم تأكيد الدفع الإلكتروني");
@@ -204,6 +233,7 @@ export async function completeOrder(captainId: string, orderId: string) {
     await q(`UPDATE orders SET status='completed', completed_at=now(), commission=$2, captain_earning=$3, updated_at=now() WHERE id=$1`,
       [orderId, commission, earning], c);
     await addEvent(c, orderId, "completed", "captain", captainId, null, null, cap);
+    await releaseBooking(c, orderId, "finish");
 
     const revenue = await sys(c, "company_revenue");
     let entries: { account: string; amount: number }[];
@@ -266,7 +296,7 @@ export async function completeOrder(captainId: string, orderId: string) {
 }
 
 // ---------------------------------------------------------- cancellation
-const CUSTOMER_CANCEL_ORDER = ["awaiting_payment", "received", "searching", "no_captain", "accepted", "en_route", "arrived"];
+const CUSTOMER_CANCEL_ORDER = ["awaiting_payment", "scheduled", "received", "searching", "no_captain", "accepted", "en_route", "arrived"];
 
 export async function cancelOrder(orderId: string, actor: { type: "customer" | "admin" | "system"; id: string | null }, reason: string) {
   const s = await getSettings();
@@ -279,11 +309,15 @@ export async function cancelOrder(orderId: string, actor: { type: "customer" | "
     if (actor.type === "customer") {
       const limit = CUSTOMER_CANCEL_ORDER.indexOf(s.orders.customer_cancel_until);
       if (CUSTOMER_CANCEL_ORDER.indexOf(o.status) > limit) throw conflict("not_cancellable", "لا يمكن الإلغاء بعد وصول الكابتن، تواصل مع خدمة العملاء");
+      if (o.status === "scheduled" && new Date(o.scheduled_at).getTime() - Date.now() < s.booking.customer_cancel_until_min * 60_000) {
+        throw conflict("not_cancellable", `يمكن إلغاء الحجز حتى ${s.booking.customer_cancel_until_min} دقيقة قبل موعده، تواصل مع الدعم`);
+      }
     }
     await q(`UPDATE orders SET status='cancelled', cancelled_at=now(), cancel_reason=$2, cancelled_by=$3, updated_at=now() WHERE id=$1`,
       [orderId, reason.slice(0, 300), actor.type], c);
     const offers = await q("UPDATE dispatch_offers SET status='cancelled', responded_at=now() WHERE order_id=$1 AND status='pending' RETURNING captain_id", [orderId], c);
     await addEvent(c, orderId, "cancelled", actor.type, actor.id, reason);
+    await releaseBooking(c, orderId, "drop");
 
     // Give everything back.
     if (o.payment_status === "paid" && (o.payment_method === "wallet" || o.payment_method === "gateway") && o.total > 0) {
@@ -312,7 +346,9 @@ export async function cancelOrder(orderId: string, actor: { type: "customer" | "
     fx.add(async () => {
       await broadcastOrder(pool, orderId);
       for (const off of offers) emit(rooms.captain(off.captain_id), "offer:cancelled", { order_id: orderId, reason: "cancelled" });
+      if (o.pool_until) emitPoolGone(orderId, "cancelled");
       if (o.captain_id) {
+        emitScheduleChange(o.captain_id);
         emit(rooms.captain(o.captain_id), "order:cancelled", { order_id: orderId });
         await notify({ to: { type: "captain", id: o.captain_id }, kind: "order_cancelled", title: "تم إلغاء الطلب", body: `الطلب ${o.order_no} أُلغي`, data: { order_id: orderId } });
       }
@@ -390,8 +426,26 @@ export async function adminReassign(orderId: string, adminId: string, targetCapt
   await tx(async (c) => {
     const o = await one("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [orderId], c);
     if (!o) throw notFound();
-    if (!["searching", "no_captain", "accepted", "en_route"].includes(o.status)) throw conflict("not_reassignable", "لا يمكن تغيير الكابتن في هذه المرحلة");
+    if (!["scheduled", "searching", "no_captain", "accepted", "en_route"].includes(o.status)) throw conflict("not_reassignable", "لا يمكن تغيير الكابتن في هذه المرحلة");
     const prev = o.captain_id as string | null;
+    if (o.status === "scheduled") {
+      await releaseBooking(c, orderId, "drop");
+      const cap = targetCaptainId
+        ? await reserveCaptain(c, orderId, new Date(o.scheduled_at), o.duration_min ?? 45, null, targetCaptainId).then((k) => {
+            if (k.id !== targetCaptainId) throw conflict("captain_busy", "الكابتن المختار مشغول في هذا الموعد");
+            return k;
+          })
+        : await reserveCaptain(c, orderId, new Date(o.scheduled_at), o.duration_min ?? 45, o.zone_id, null);
+      await q("UPDATE orders SET captain_id=$2, updated_at=now() WHERE id=$1", [orderId, cap.id], c);
+      await addEvent(c, orderId, "reassigned", "admin", adminId, reason, { from: prev, to: cap.id });
+      fx.add(async () => {
+        emitScheduleChange(prev); emitScheduleChange(cap.id);
+        await notify({ to: { type: "captain", id: cap.id }, kind: "booking_new", title: "حجز جديد في جدولك", body: `أُسند إليك الحجز ${o.order_no}`, data: { order_id: orderId } });
+        if (prev && prev !== cap.id) await notify({ to: { type: "captain", id: prev }, kind: "order_reassigned", title: "تم تحويل حجز", body: `حُوّل الحجز ${o.order_no} إلى كابتن آخر`, data: {} });
+      });
+      return;
+    }
+    await releaseBooking(c, orderId, "drop");
     await q("UPDATE dispatch_offers SET status='cancelled', responded_at=now() WHERE order_id=$1 AND status='pending'", [orderId], c);
     const restarted = await restartSearch(c, orderId, prev);
     await addEvent(c, orderId, "reassigned", "admin", adminId, reason, { from: prev, to: targetCaptainId });
@@ -403,6 +457,7 @@ export async function adminReassign(orderId: string, adminId: string, targetCapt
                  VALUES ($1,$2,0,$3,$4,'accepted', now(), now())`,
           [orderId, targetCaptainId, restarted.dispatch_round, cap.lat ? Math.round(haversine(cap, o)) : 0], c);
         await q(`UPDATE orders SET status='accepted', captain_id=$2, accepted_at=now(), updated_at=now() WHERE id=$1`, [orderId, targetCaptainId], c);
+        await holdOnDemand(c, orderId, targetCaptainId, (o.duration_min ?? 45) + 30);
       } catch (e: any) {
         if (e?.code === "23505") throw conflict("captain_busy", "الكابتن لديه طلب نشط أو عرض قيد الانتظار");
         throw e;
@@ -418,7 +473,8 @@ export async function adminReassign(orderId: string, adminId: string, targetCapt
   });
   await fx.flush();
   await broadcastOrder(pool, orderId);
-  if (!targetCaptainId) await dispatchOrder(orderId);
+  const now = await one("SELECT status FROM orders WHERE id=$1", [orderId]);
+  if (!targetCaptainId && now?.status === "searching") await dispatchOrder(orderId);
 }
 
 function haversine(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
@@ -437,4 +493,37 @@ export async function reportIssue(actor: { type: "captain" | "customer"; id: str
 
 export async function listOrderTrail(db: Db, orderId: string) {
   return q("SELECT lat, lng, recorded_at FROM captain_location_history WHERE order_id=$1 ORDER BY recorded_at", [orderId], db);
+}
+
+/** Moves an appointment to another slot, keeping the same captain when they are free then. */
+export async function rescheduleOrder(orderId: string, actor: { type: "customer" | "admin"; id: string }, newStart: Date) {
+  const s = await getSettings();
+  const fx = new Effects();
+  await tx(async (c) => {
+    const o = await one("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [orderId], c);
+    if (!o || (actor.type === "customer" && o.user_id !== actor.id)) throw notFound("الطلب غير موجود");
+    if (o.status !== "scheduled" && !(o.status === "awaiting_payment" && o.scheduled_at)) throw conflict("not_reschedulable", "لا يمكن تعديل موعد هذا الطلب");
+    if (actor.type === "customer" && new Date(o.scheduled_at).getTime() - Date.now() < s.booking.customer_change_until_min * 60_000) {
+      throw conflict("too_late_to_change", `يمكن تعديل الموعد حتى ${s.booking.customer_change_until_min} دقيقة قبله، تواصل مع الدعم`);
+    }
+    if (Number.isNaN(newStart.getTime())) throw bad("slot_invalid", "موعد غير صالح");
+    const zone = await assertCoverage(c, o.lat, o.lng, newStart);
+    const minutes = o.duration_min ?? await jobMinutes(c, o.service_id, o.addon_ids);
+    await releaseBooking(c, orderId, "drop");
+    await assertBookable(c, newStart, zone?.id ?? null, minutes, zone?.hours);
+    const prev = o.captain_id as string | null;
+    const cap = await reserveCaptain(c, orderId, newStart, minutes, zone?.id ?? null, prev);
+    await q("UPDATE orders SET scheduled_at=$2, captain_id=$3, late_alerted_at=NULL, updated_at=now() WHERE id=$1", [orderId, newStart, cap.id], c);
+    await addEvent(c, orderId, "rescheduled", actor.type, actor.id, null, { from: o.scheduled_at, to: newStart.toISOString() });
+    fx.add(async () => {
+      const when = new Intl.DateTimeFormat("ar-IQ", { timeZone: "Asia/Baghdad", weekday: "long", hour: "numeric", minute: "2-digit" }).format(newStart);
+      emitScheduleChange(prev); emitScheduleChange(cap.id);
+      await notify({ to: { type: "captain", id: cap.id }, kind: "booking_changed", title: "تغيّر موعد حجز", body: `الطلب ${o.order_no} أصبح ${when}`, data: { order_id: orderId } });
+      if (prev && prev !== cap.id) await notify({ to: { type: "captain", id: prev }, kind: "order_reassigned", title: "أُزيل حجز من جدولك", body: `الحجز ${o.order_no} انتقل إلى كابتن آخر`, data: {} });
+      if (actor.type === "admin") await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "تغيّر موعد غسلتك", body: `الموعد الجديد ${when}`, data: { order_id: orderId } });
+      await notifyAdmins("booking_changed", `تعديل موعد ${o.order_no}`, when, { order_id: orderId });
+    });
+  });
+  await fx.flush();
+  await broadcastOrder(pool, orderId);
 }

@@ -13,6 +13,9 @@ import { pushPublicKey } from "../services/notify.js";
 import { requestOtp, verifyOtp } from "../services/otp.js";
 import { enabledGateways } from "../services/payments/index.js";
 import { coverageAt } from "../services/zones.js";
+import { verifyPhoto } from "../services/media.js";
+import { apnsReady, fcmReady } from "../services/nativePush.js";
+import { join, resolve } from "node:path";
 
 export const publicRouter = Router();
 
@@ -35,7 +38,27 @@ publicRouter.get("/config", async (_req, res) => {
     wallet: { min_topup: s.wallet.min_topup, max_topup: s.wallet.max_topup },
     gifts: s.gifts,
     captain_wallet: { min_withdrawal: s.captain_wallet.min_withdrawal },
+    booking: { enabled: s.booking?.enabled ?? false, days_ahead: s.booking?.days_ahead ?? 0, change_until_min: s.booking?.customer_change_until_min, cancel_until_min: s.booking?.customer_cancel_until_min },
+    dispatch_mode: s.dispatch.mode ?? "nearest",
+    photos: s.photos,
+    sounds: s.sounds,
+    push: { apns: apnsReady(), fcm: fcmReady() },
   });
+});
+
+/** Signed, expiring links to car photos (see services/media.ts). */
+publicRouter.get("/files/photos/:id", async (req, res) => {
+  const id = String(req.params.id);
+  if (!/^[0-9a-f-]{36}$/.test(id) || !verifyPhoto(id, String(req.query.exp ?? ""), String(req.query.sig ?? ""))) throw notFound();
+  const p = await one("SELECT file_path, mime FROM order_photos WHERE id=$1", [id]);
+  if (!p) throw notFound();
+  res.setHeader("cache-control", "private, max-age=3600");
+  res.type(p.mime ?? "image/jpeg").sendFile(resolve(join(config.uploadDir, "private", p.file_path)));
+});
+
+/** Work areas, for captains choosing where they work while registering. */
+publicRouter.get("/zones", async (_req, res) => {
+  res.json(await q("SELECT id, name_ar, name_en, governorate, color FROM zones WHERE is_active AND kind='service' ORDER BY name_ar"));
 });
 
 publicRouter.get("/catalog", async (_req, res) => {
@@ -139,6 +162,7 @@ for (const type of ["customer", "captain", "admin"] as const) {
   publicRouter.post(`${base}/logout`, requireAuth(type), async (req, res) => {
     await revokeSession(req.auth!.sid);
     await q("DELETE FROM push_subscriptions WHERE subject_type=$1 AND subject_id=$2 AND endpoint=$3", [type, req.auth!.id, String(req.body?.endpoint ?? "")]);
+    if (req.body?.nativeToken) await q("DELETE FROM native_push_tokens WHERE token=$1", [String(req.body.nativeToken)]);
     res.json({ ok: true });
   });
   publicRouter.get(`${base}/sessions`, requireAuth(type), async (req, res) => {
@@ -156,6 +180,14 @@ for (const type of ["customer", "captain", "admin"] as const) {
     await q(`INSERT INTO push_subscriptions(subject_type, subject_id, endpoint, keys) VALUES ($1,$2,$3,$4)
              ON CONFLICT (endpoint) DO UPDATE SET subject_type=EXCLUDED.subject_type, subject_id=EXCLUDED.subject_id, keys=EXCLUDED.keys`,
       [type, req.auth!.id, b.endpoint, JSON.stringify(b.keys)]);
+    res.json({ ok: true });
+  });
+  /** Device token from the store apps (APNs on iPhone, FCM on Android). A device belongs to one account at a time. */
+  publicRouter.post(`${base}/push/native`, requireAuth(type), async (req, res) => {
+    const b = parse(z.object({ token: z.string().min(20).max(4096), platform: z.enum(["ios", "android"]), app: z.enum(["customer", "captain"]) }), req.body);
+    await q(`INSERT INTO native_push_tokens(subject_type, subject_id, platform, app, token) VALUES ($1,$2,$3,$4,$5)
+             ON CONFLICT (token) DO UPDATE SET subject_type=EXCLUDED.subject_type, subject_id=EXCLUDED.subject_id, platform=EXCLUDED.platform,
+                                               app=EXCLUDED.app, last_seen_at=now()`, [type, req.auth!.id, b.platform, b.app, b.token]);
     res.json({ ok: true });
   });
   if (type !== "admin") {

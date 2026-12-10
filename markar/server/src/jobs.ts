@@ -5,7 +5,8 @@ import { sendDueCampaigns } from "./services/campaigns.js";
 import { evaluateRewards, releasePendingEarnings } from "./services/captainFinance.js";
 import { autoOfflineSilentCaptains, purgeLocationHistory } from "./services/captains.js";
 import { expireGifts, subscriptionHousekeeping } from "./services/commerce.js";
-import { expireOffers, sweepSearching } from "./services/dispatch.js";
+import { closeExpiredPools, expireOffers, sweepSearching } from "./services/dispatch.js";
+import { activateDueBookings, lateWatch } from "./services/booking.js";
 import { cancelOrder } from "./services/orders.js";
 
 /**
@@ -41,6 +42,9 @@ export function startJobs() {
   timers.push(setInterval(elect, 10_000));
   every(2_000, "offers", expireOffers);
   every(5_000, "dispatch-sweep", sweepSearching);
+  every(2_000, "pools", closeExpiredPools);
+  every(15_000, "bookings", activateDueBookings);
+  every(60_000, "late-watch", lateWatch);
   every(30_000, "campaigns", sendDueCampaigns);
   every(60_000, "earnings", releasePendingEarnings);
   every(60_000, "subscriptions", subscriptionHousekeeping);

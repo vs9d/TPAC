@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { one, pool, q, tx } from "../db/pool.js";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { config } from "../config.js";
 import { issueSession, requireAuth } from "../lib/auth.js";
 import { verifyPassword } from "../lib/crypto.js";
@@ -10,7 +10,10 @@ import { parse, z, zId, zLat, zLng } from "../lib/validate.js";
 import { activeSubscriptions, buySubscriptionWithWallet, claimGift, giftLabel, priceGift, redeemReward, sendGift, setAutoRenew } from "../services/commerce.js";
 import { statement, walletBalance, walletOf } from "../services/ledger.js";
 import { forAudience, loadOrder, orderEvents } from "../services/orderView.js";
-import { cancelOrder, createOrder, listOrderTrail, rateOrder, reportIssue, retrySearch } from "../services/orders.js";
+import { cancelOrder, createOrder, listOrderTrail, rateOrder, reportIssue, rescheduleOrder, retrySearch } from "../services/orders.js";
+import { bookableDays, daySlots, jobMinutes } from "../services/booking.js";
+import { orderPhotos } from "../services/media.js";
+import { coverageAt } from "../services/zones.js";
 import { startPayment, startTopup } from "../services/payments/index.js";
 import { quote } from "../services/pricing.js";
 
@@ -34,7 +37,7 @@ customerRouter.get("/me", async (req, res) => res.json(await profile(uid(req))))
 
 /** Staff whose phone is linked to their account unlock the control panel from inside the app with their staff password. */
 const ctlLimiter = rateLimit({ windowMs: 15 * 60_000, limit: config.isTest ? 10_000 : 8, standardHeaders: true, legacyHeaders: false,
-  keyGenerator: (req: any) => `ctl:${req.auth?.id ?? req.ip}`,
+  keyGenerator: (req: any) => `ctl:${req.auth?.id ?? ipKeyGenerator(req.ip ?? "")}`,
   message: { error: { code: "rate_limited", message: "محاولات كثيرة، حاول بعد قليل" } } });
 customerRouter.post("/ctl/unlock", ctlLimiter, async (req, res) => {
   const b = parse(z.object({ password: z.string().min(1).max(200) }), req.body);
@@ -169,7 +172,8 @@ customerRouter.post("/quote", async (req, res) => {
 
 customerRouter.post("/orders", async (req, res) => {
   const b = parse(z.object({ vehicleId: zId, lat: zLat, lng: zLng, addressText: z.string().max(200).nullable().optional(),
-    notes: z.string().max(500).nullable().optional(), gateway: z.string().max(30).nullable().optional(), ...orderBase }), req.body);
+    notes: z.string().max(500).nullable().optional(), gateway: z.string().max(30).nullable().optional(),
+    scheduledAt: z.string().datetime({ offset: true }).nullable().optional(), ...orderBase }), req.body);
   const clientKey = String(req.headers["idempotency-key"] ?? "").slice(0, 80) || null;
   const r = await createOrder(uid(req), { ...b, clientKey });
   const order = forAudience(await loadOrder(pool, r.orderId), "customer");
@@ -184,11 +188,12 @@ customerRouter.post("/orders", async (req, res) => {
 customerRouter.get("/orders", async (req, res) => {
   const status = String(req.query.status ?? "");
   res.json(await q(
-    `SELECT o.id, o.order_no, o.status, o.total, o.payment_method, o.created_at, o.closed_at, o.rating, o.vehicle_snapshot, o.vehicle_id,
+    `SELECT o.id, o.order_no, o.status, o.total, o.payment_method, o.created_at, o.closed_at, o.rating, o.vehicle_snapshot, o.vehicle_id, o.scheduled_at, o.duration_min,
             o.service_id, o.addon_ids, o.lat, o.lng, o.address_text, s.name_ar AS service_name_ar, s.name_en AS service_name_en, c.name AS captain_name
        FROM orders o JOIN services s ON s.id=o.service_id LEFT JOIN captains c ON c.id=o.captain_id
-      WHERE o.user_id=$1 AND ($2 = '' OR ($2='active' AND o.status NOT IN ('closed','cancelled')) OR ($2='past' AND o.status IN ('closed','cancelled')))
-      ORDER BY o.created_at DESC LIMIT 100`, [uid(req), status]));
+      WHERE o.user_id=$1 AND ($2 = '' OR ($2='active' AND o.status NOT IN ('closed','cancelled')) OR ($2='past' AND o.status IN ('closed','cancelled'))
+             OR ($2='upcoming' AND o.scheduled_at IS NOT NULL AND o.status IN ('awaiting_payment','scheduled')))
+      ORDER BY CASE WHEN $2='upcoming' THEN o.scheduled_at END ASC, o.created_at DESC LIMIT 100`, [uid(req), status]));
 });
 
 async function ownOrder(req: any) {
@@ -200,7 +205,34 @@ async function ownOrder(req: any) {
 customerRouter.get("/orders/:id", async (req, res) => {
   const o = await ownOrder(req);
   const tracking = ["accepted", "en_route", "arrived", "washing"].includes(o.status);
-  res.json({ order: forAudience(o, "customer"), events: await orderEvents(pool, o.id), trail: tracking ? await listOrderTrail(pool, o.id) : [] });
+  res.json({ order: forAudience(o, "customer"), events: await orderEvents(pool, o.id), trail: tracking ? await listOrderTrail(pool, o.id) : [],
+    photos: await orderPhotos(pool, o, "customer") });
+});
+customerRouter.post("/orders/:id/reschedule", async (req, res) => {
+  const b = parse(z.object({ scheduledAt: z.string().datetime({ offset: true }) }), req.body);
+  const o = await ownOrder(req);
+  await rescheduleOrder(o.id, { type: "customer", id: uid(req) }, new Date(b.scheduledAt));
+  res.json(forAudience(await loadOrder(pool, o.id), "customer"));
+});
+
+/**
+ * Bookable days and the free start times of one day for this job at this place.
+ * Only open slots are returned — a full hour never shows up.
+ */
+customerRouter.get("/slots", async (req, res) => {
+  const b = parse(z.object({ lat: z.coerce.number(), lng: z.coerce.number(), serviceId: z.coerce.number().int(),
+    addonIds: z.string().optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), excludeOrder: zId.optional() }), req.query);
+  const s = await getSettings();
+  if (!s.booking.enabled) return res.json({ enabled: false, days: [], slots: [] });
+  const cov = await coverageAt(pool, b.lat, b.lng, new Date(Date.now() + 86400_000));
+  const zone = cov.ok ? cov.zone : (cov as any).zone ?? null;
+  if (!cov.ok && !zone) return res.json({ enabled: true, days: [], slots: [], message: cov.message });
+  const minutes = await jobMinutes(pool, b.serviceId, (b.addonIds ?? "").split(",").filter(Boolean).map(Number));
+  const days = await bookableDays(pool, zone?.id ?? null);
+  const date = b.date && days.includes(b.date) ? b.date : days[0];
+  if (!date) return res.json({ enabled: true, days, slots: [], minutes });
+  const grid = await daySlots(pool, date, zone?.id ?? null, minutes, { zoneHours: zone?.hours, exceptOrder: b.excludeOrder ?? null });
+  res.json({ enabled: true, days, date, minutes, slots: grid.slots.filter((x) => x.free > 0).map(({ start, time }) => ({ start, time })) });
 });
 customerRouter.post("/orders/:id/cancel", async (req, res) => {
   const o = await ownOrder(req);

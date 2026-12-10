@@ -3,10 +3,11 @@ import { conflict } from "../lib/errors.js";
 import { radiusBox } from "../lib/geo.js";
 import { getSettings } from "../lib/settings.js";
 import { withinHours } from "../lib/time.js";
-import { emit, rooms } from "../realtime/bus.js";
+import { emit, getIo, rooms } from "../realtime/bus.js";
 import { Effects, notify, notifyAdmins } from "./notify.js";
 import { addEvent, broadcastOrder, forAudience, loadOrder } from "./orderView.js";
 import { durationsTo, estimate } from "./routing.js";
+import { holdOnDemand } from "./booking.js";
 
 type Candidate = { id: string; name: string; lat: number; lng: number; distance_m: number; schedule: any; rank_s?: number };
 
@@ -15,7 +16,7 @@ type Candidate = { id: string; name: string; lat: number; lng: number; distance_
  * not on a job, not holding another offer, not already tried in this dispatch round, allowed in the order's
  * zone, and (for cash jobs) not over the cash-debt limit.
  */
-export async function findCandidates(db: Db, order: any, limit = 8): Promise<Candidate[]> {
+export async function findCandidates(db: Db, order: any, limit = 8, pool = false): Promise<Candidate[]> {
   const s = await getSettings(db);
   const radiusM = s.dispatch.search_radius_km * 1000;
   const box = radiusBox({ lat: order.lat, lng: order.lng }, radiusM);
@@ -28,7 +29,11 @@ export async function findCandidates(db: Db, order: any, limit = 8): Promise<Can
         AND haversine_m(c.lat, c.lng, $1, $2) <= $8::float8
         AND NOT (c.id = ANY($11::uuid[]))
         AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.captain_id = c.id AND o.status IN ('accepted','en_route','arrived','washing'))
-        AND NOT EXISTS (SELECT 1 FROM dispatch_offers f WHERE f.captain_id = c.id AND f.status = 'pending')
+        AND ($16::boolean OR NOT EXISTS (SELECT 1 FROM dispatch_offers f WHERE f.captain_id = c.id AND f.status = 'pending'))
+        -- an appointment coming up soon keeps the captain free for it
+        AND NOT EXISTS (SELECT 1 FROM captain_bookings b JOIN orders bo ON bo.id = b.order_id
+                         WHERE b.captain_id = c.id AND bo.status = 'scheduled' AND bo.id <> $9
+                           AND b.during && tstzrange(now(), now() + make_interval(mins => $17)))
         AND NOT EXISTS (SELECT 1 FROM dispatch_offers f WHERE f.order_id = $9 AND f.captain_id = c.id AND f.round = $10)
         AND ($12::int IS NULL
              OR NOT EXISTS (SELECT 1 FROM captain_zones cz WHERE cz.captain_id = c.id)
@@ -39,7 +44,7 @@ export async function findCandidates(db: Db, order: any, limit = 8): Promise<Can
       LIMIT $15`,
     [order.lat, order.lng, s.dispatch.location_fresh_sec, box.minLat, box.maxLat, box.minLng, box.maxLng, radiusM,
       order.id, order.dispatch_round, order.excluded_captains ?? [], order.zone_id, order.payment_method,
-      s.captain_wallet.max_cash_debt, limit], db);
+      s.captain_wallet.max_cash_debt, limit, pool, (order.duration_min ?? 45) + 45], db);
   return s.captain.enforce_schedule ? rows.filter((c) => withinHours(c.schedule)) : rows;
 }
 
@@ -69,6 +74,12 @@ export async function dispatchOrder(orderId: string): Promise<{ offered?: string
   const searchAgeMin = (Date.now() - new Date(pre.search_started_at ?? pre.created_at).getTime()) / 60000;
   if (pre.dispatch_attempts >= s.dispatch.max_attempts || searchAgeMin >= s.dispatch.search_timeout_min) {
     return markNoCaptain(orderId);
+  }
+
+  // Zone pool: for the first window every eligible captain in the zone sees the order and the first to accept wins.
+  if (s.dispatch.mode === "zone_pool") {
+    if (!pre.pool_until) return openPool(pre);
+    if (new Date(pre.pool_until).getTime() > Date.now()) return { state: "pool" };
   }
 
   const ranked = await rankByRoad(pre, await findCandidates(pool, pre), s.dispatch.use_road_eta);
@@ -156,6 +167,7 @@ export async function acceptOffer(captainId: string, offerId: string) {
     }
     if (!o) throw conflict("offer_unavailable", "لم يعد هذا الطلب متاحاً");
     await addEvent(c, o.id, "accepted", "captain", captainId, null, null, cap ?? undefined);
+    await holdOnDemand(c, o.id, captainId, Math.ceil((offer.eta_seconds ?? 1200) / 60) + (o.duration_min ?? 45));
     fx.add(async () => {
       const full = await broadcastOrder(pool, o.id);
       await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "تم قبول طلبك",
@@ -211,7 +223,98 @@ export async function sweepSearching() {
 export async function restartSearch(db: Db, orderId: string, excludeCaptain?: string | null) {
   return one(
     `UPDATE orders SET status='searching', captain_id=NULL, accepted_at=NULL, en_route_at=NULL, dispatch_attempts=0,
-            dispatch_round = dispatch_round + 1, search_started_at=now(), updated_at=now(),
+            dispatch_round = dispatch_round + 1, search_started_at=now(), pool_until=NULL, updated_at=now(),
             excluded_captains = CASE WHEN $2::uuid IS NULL THEN excluded_captains ELSE array_append(excluded_captains, $2::uuid) END
       WHERE id=$1 RETURNING *`, [orderId, excludeCaptain ?? null], db);
+}
+
+// ---------------------------------------------------------------- zone pool
+
+const poolView = async (orderId: string) => ({ ...forAudience(await loadOrder(pool, orderId), "captain"), customer_phone: null });
+
+/** Opens the pool window and alerts every eligible captain in the zone at once. */
+async function openPool(order: any) {
+  const s = await getSettings();
+  const o = await one(`UPDATE orders SET pool_until = now() + make_interval(secs => $2), updated_at=now()
+                        WHERE id=$1 AND status='searching' AND pool_until IS NULL RETURNING *`, [order.id, s.dispatch.offer_timeout_sec]);
+  if (!o) return { state: "pool" };
+  const cands = await findCandidates(pool, o, 50, true);
+  await addEvent(pool, o.id, "pool_open", "system", null, `عُرض على ${cands.length} كابتن في المنطقة`, { captains: cands.map((c) => c.id) });
+  const view = await poolView(o.id);
+  for (const c of cands) {
+    emit(rooms.captain(c.id), "pool:new", { order: view, distance_m: Math.round(c.distance_m), eta_seconds: estimate({ lat: c.lat, lng: c.lng }, o).durationS,
+      expires_at: o.pool_until, timeout_sec: s.dispatch.offer_timeout_sec });
+    await notify({ to: { type: "captain", id: c.id }, kind: "pool", title: "طلب جديد في منطقتك",
+      body: `${view.service_name_ar} • على بعد ${(c.distance_m / 1000).toFixed(1)} كم — أول من يقبل يحصل عليه`, data: { order_id: o.id } });
+  }
+  emit(rooms.admins, "admin:pool", { order_id: o.id, captains: cands.length, until: o.pool_until });
+  return { state: "pool", captains: cands.length };
+}
+
+/** Orders in the pool window this captain may take (their zone, inside the search radius, free now). */
+export async function poolFor(captainId: string) {
+  const s = await getSettings();
+  if (s.dispatch.mode !== "zone_pool") return [];
+  const open = await q("SELECT * FROM orders WHERE status='searching' AND captain_id IS NULL AND pool_until > now() ORDER BY created_at LIMIT 30");
+  const out = [];
+  for (const o of open) {
+    const c = (await findCandidates(pool, o, 50, true)).find((x) => x.id === captainId);
+    if (c) out.push({ order: await poolView(o.id), distance_m: Math.round(c.distance_m), eta_seconds: estimate({ lat: c.lat, lng: c.lng }, o).durationS,
+      expires_at: o.pool_until, timeout_sec: s.dispatch.offer_timeout_sec });
+  }
+  return out;
+}
+
+/** First captain to accept wins; everybody else's card disappears. Refused once the window has closed. */
+export async function acceptFromPool(captainId: string, orderId: string) {
+  const fx = new Effects();
+  const id = await tx(async (c) => {
+    const o = await one("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [orderId], c);
+    if (!o || o.status !== "searching" || o.captain_id) throw conflict("offer_unavailable", "قبل كابتن آخر هذا الطلب");
+    if (!o.pool_until || new Date(o.pool_until).getTime() <= Date.now()) throw conflict("offer_expired", "انتهت مهلة قبول هذا الطلب");
+    const me = (await findCandidates(c, o, 50, true)).find((x) => x.id === captainId);
+    if (!me) throw conflict("not_eligible", "هذا الطلب خارج منطقتك أو لديك طلب نشط");
+    const eta = estimate({ lat: me.lat, lng: me.lng }, o).durationS;
+    try {
+      await q(`UPDATE orders SET status='accepted', captain_id=$2, accepted_at=now(), eta_seconds=$3, distance_m=$4, updated_at=now() WHERE id=$1`,
+        [orderId, captainId, eta, Math.round(me.distance_m)], c);
+    } catch (e: any) {
+      if (e?.code === "23505") throw conflict("captain_busy", "لديك طلب نشط بالفعل");
+      throw e;
+    }
+    await q(`INSERT INTO dispatch_offers(order_id, captain_id, attempt, round, distance_m, eta_seconds, status, expires_at, responded_at)
+             VALUES ($1,$2,0,$3,$4,$5,'accepted',now(),now()) ON CONFLICT (order_id, captain_id, round) DO UPDATE SET status='accepted', responded_at=now()`,
+      [orderId, captainId, o.dispatch_round, Math.round(me.distance_m), eta], c);
+    await addEvent(c, orderId, "accepted", "captain", captainId, "من قائمة طلبات المنطقة", null, { lat: me.lat, lng: me.lng });
+    await holdOnDemand(c, orderId, captainId, Math.ceil(eta / 60) + (o.duration_min ?? 45));
+    fx.add(async () => {
+      const full = await broadcastOrder(pool, orderId);
+      emitPoolGone(orderId, "taken");
+      await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "تم قبول طلبك",
+        body: `الكابتن ${full?.captain_name ?? ""} قبل طلبك وسيتوجه إليك قريباً`, data: { order_id: orderId } });
+      await notifyAdmins("order_accepted", `تم قبول الطلب ${o.order_no}`, `الكابتن ${full?.captain_name ?? ""} (من قائمة المنطقة)`, { order_id: orderId });
+    });
+    return orderId;
+  });
+  await fx.flush();
+  return id;
+}
+
+/** Removes a pool card from every captain's list (accepted, cancelled or window over). */
+export function emitPoolGone(orderId: string, reason: string) {
+  getIo()?.emit("pool:gone", { order_id: orderId, reason });
+}
+
+/** Closes pools whose window ran out; those orders continue with one-by-one offers. */
+export async function closeExpiredPools() {
+  const rows = await q<{ id: string }>(
+    `SELECT id FROM orders WHERE status='searching' AND pool_until IS NOT NULL AND pool_until <= now()
+        AND NOT EXISTS (SELECT 1 FROM dispatch_offers f WHERE f.order_id=orders.id AND f.status='pending')
+        AND NOT EXISTS (SELECT 1 FROM order_events e WHERE e.order_id=orders.id AND e.status='pool_closed')`);
+  for (const r of rows) {
+    await addEvent(pool, r.id, "pool_closed", "system", null, "انتهت مهلة قائمة المنطقة — الإسناد لأقرب كابتن");
+    emitPoolGone(r.id, "expired");
+    await dispatchOrder(r.id);
+  }
+  return rows.length;
 }
