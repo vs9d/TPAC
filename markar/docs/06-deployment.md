@@ -71,7 +71,7 @@ ANDROID_HOME=/path/to/android-sdk MRCAR_URL=https://app.example.iq npm run apk
 
 - **متى يُبنى:** عند كل دفع لفرع مركار يغيّر `markar/mobile/**` أو ملف الـ workflow. رقم البناء = رقم التشغيل، والإصدار 1.0 (يتغير من مدخل `version`).
 - **التوقيع:** نفس أسرار حساب Apple المستخدمة لتطبيق TPAC (`APPLE_TEAM_ID`، `ASC_KEY_ID`، `ASC_ISSUER_ID`، `ASC_KEY_P8`). كل تشغيل يصنع شهادة Apple Distribution وملف App Store عبر الـ API (`mobile/ios-signing.mjs`)؛ إن بلغ الحساب حد الشهادات تُلغى الأقدم (لا يؤثر على التطبيقات المنشورة، وتطبيق TPAC يصنع شهادته في كل تشغيل أيضاً).
-- **عنوان الخادم** مثبّت في التطبيق من `MRCAR_URL` (حالياً `https://mrcar-27v9.onrender.com`).
+- **عنوان الخادم** مثبّت في التطبيق من `MRCAR_URL` (حالياً `https://mrcariq.app`، والرابط القديم `https://mrcar-27v9.onrender.com` يبقى يعمل).
 - ما فيه: أيقونة 1024 بلا شفافية وشاشة بداية صفراء (`python3 make-assets.py`)، روابط الخرائط وWaze وWhatsApp تفتح تطبيقاتها (`ExternalLinksPlugin` في `CapacitorView.swift`)، نصوص طلب الموقع والكاميرا والصور بالعربي والإنكليزي، `ITSAppUsesNonExemptEncryption=false`، و«حذف الحساب» في «حسابي» كما تشترط Apple.
 - (`codemagic.yaml` بديل احتياطي للبناء على Codemagic، غير مستخدم حالياً.)
 

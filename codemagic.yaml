@@ -13,7 +13,7 @@ workflows:
         bundle_identifier: iq.mrcar.app
       vars:
         # The mrcar server the app opens (baked in so the store app never asks for an address).
-        MRCAR_URL: https://mrcar-27v9.onrender.com
+        MRCAR_URL: https://mrcariq.app
         XCODE_PROJECT: markar/mobile/ios/App/App.xcodeproj
         XCODE_SCHEME: App
       node: 24
