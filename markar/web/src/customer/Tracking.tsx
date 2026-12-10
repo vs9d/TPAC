@@ -5,6 +5,7 @@ import { useNow } from "../shared/hooks";
 import { ago, isRtl, km, L, mins, money, pick, time } from "../shared/i18n";
 import { MapView, type MapMarker } from "../shared/map";
 import { useConnected, useSocketEvent } from "../shared/socket";
+import { OrderChat } from "../shared/chat";
 import { CUSTOMER_STEPS, paymentLabel, statusLabel, StatusBadge } from "../shared/status";
 import { Avatar, Button, ErrorBox, Field, Ring, Sheet, Skeleton, StarInput, Stars, useConfirm, useToast } from "../shared/ui";
 import { api, sock } from "./ctx";
@@ -146,7 +147,11 @@ export function Tracking() {
               <div className="row small muted" style={{ gap: 6 }}>{Number(order.captain_rating_count) > 0 ? <><Stars value={Number(order.captain_rating)} size={13} /><span className="num">{Number(order.captain_rating).toFixed(1)}</span></> : <span className="badge info">{L("كابتن جديد", "New captain")}</span>}</div>
               {order.captain_vehicle?.plate && <div className="xs faint">{[order.captain_vehicle.make, order.captain_vehicle.model, order.captain_vehicle.plate].filter(Boolean).join(" • ")}</div>}
             </div>
-            {order.captain_phone && tracking && <a className="btn primary icon" href={`tel:${order.captain_phone}`} aria-label={L("اتصال", "Call")}><Phone size={18} /></a>}
+            <div className="row" style={{ gap: 8 }}>
+              <OrderChat api={api} sock={sock} base="/customer" orderId={order.id} side="customer" peer={order.captain_name || L("الكابتن", "Captain")}
+                autoOpen={new URLSearchParams(location.search).has("chat")} />
+              {order.captain_phone && tracking && <a className="btn primary icon" href={`tel:${order.captain_phone}`} aria-label={L("اتصال", "Call")}><Phone size={18} /></a>}
+            </div>
           </div>
         )}
 

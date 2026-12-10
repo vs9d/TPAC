@@ -13,6 +13,7 @@ import { setOnline, updateLocation } from "../services/captains.js";
 import { acceptFromPool, acceptOffer, declineOffer, poolFor } from "../services/dispatch.js";
 import { addDays, captainSchedule, todayLocal } from "../services/booking.js";
 import { orderPhotos } from "../services/media.js";
+import { chatRouter } from "../services/chat.js";
 import { conflict, forbidden } from "../lib/errors.js";
 import { captainAcc, captainBalances, statement } from "../services/ledger.js";
 import { notifyAdmins } from "../services/notify.js";
@@ -173,6 +174,8 @@ captainRouter.get("/orders", async (req, res) => {
             o.vehicle_snapshot, s.name_ar AS service_name_ar, s.name_en AS service_name_en, o.address_text
        FROM orders o JOIN services s ON s.id=o.service_id WHERE o.captain_id=$1 ORDER BY o.accepted_at DESC NULLS LAST LIMIT 200`, [cid(req)]));
 });
+captainRouter.use("/orders/:id/messages", chatRouter("captain"));
+
 captainRouter.get("/orders/:id", async (req, res) => {
   const o = await loadOrder(pool, String(req.params.id));
   if (!o || o.captain_id !== cid(req)) throw notFound();

@@ -13,6 +13,7 @@ import { forAudience, loadOrder, orderEvents } from "../services/orderView.js";
 import { cancelOrder, createOrder, listOrderTrail, rateOrder, reportIssue, rescheduleOrder, retrySearch } from "../services/orders.js";
 import { bookableDays, daySlots, jobMinutes } from "../services/booking.js";
 import { orderPhotos } from "../services/media.js";
+import { chatRouter } from "../services/chat.js";
 import { coverageAt } from "../services/zones.js";
 import { startPayment, startTopup } from "../services/payments/index.js";
 import { quote } from "../services/pricing.js";
@@ -201,6 +202,8 @@ async function ownOrder(req: any) {
   if (!o || o.user_id !== uid(req)) throw notFound("الطلب غير موجود");
   return o;
 }
+
+customerRouter.use("/orders/:id/messages", chatRouter("customer"));
 
 customerRouter.get("/orders/:id", async (req, res) => {
   const o = await ownOrder(req);

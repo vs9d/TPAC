@@ -77,6 +77,7 @@ const URGENT = new Set(["offer", "pool", "booking_start", "assigned", "booking_n
 export async function toneFor(kind: string) {
   const s = (await getSettings()).sounds;
   if (!s?.enabled) return null;
+  if (kind === "chat") return "default"; // chat messages ring with the phone's usual notification sound
   const name = ["offer", "pool"].includes(kind) ? s.new_order : URGENT.has(kind) || kind.startsWith("order_") ? s.important : null;
   return name && (BUILTIN_SOUNDS as readonly string[]).includes(name) ? name : name ? "default" : null;
 }

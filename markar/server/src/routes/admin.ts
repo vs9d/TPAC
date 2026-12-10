@@ -23,6 +23,7 @@ import { forAudience, loadOrder, orderEvents } from "../services/orderView.js";
 import { adminReassign, adminRefund, cancelOrder, listOrderTrail, rescheduleOrder, retrySearch } from "../services/orders.js";
 import { availabilityBoard, lateOrders, todayLocal } from "../services/booking.js";
 import { BUILTIN_SOUNDS, orderPhotos } from "../services/media.js";
+import { listMessages } from "../services/chat.js";
 import multer from "multer";
 import { mkdirSync } from "node:fs";
 import { extname } from "node:path";
@@ -120,7 +121,7 @@ adminRouter.get("/orders/:id", requirePerm("orders.view"), async (req, res) => {
                                          FROM ledger_transactions t JOIN ledger_entries e ON e.transaction_id=t.id JOIN ledger_accounts a ON a.id=e.account_id
                                         WHERE t.order_id=$1 GROUP BY t.id ORDER BY t.created_at`, [o.id]) : Promise.resolve([]),
   ]);
-  res.json({ order: forAudience(o, "admin"), events, trail, offers, ledger, photos: await orderPhotos(pool, o, "admin") });
+  res.json({ order: forAudience(o, "admin"), events, trail, offers, ledger, photos: await orderPhotos(pool, o, "admin"), messages: await listMessages(o.id) });
 });
 adminRouter.post("/orders/:id/reschedule", requirePerm("orders.manage"), async (req, res) => {
   const b = parse(z.object({ scheduledAt: z.string().datetime({ offset: true }) }), req.body);

@@ -13,7 +13,7 @@ import { pushPublicKey } from "../services/notify.js";
 import { requestOtp, verifyOtp } from "../services/otp.js";
 import { enabledGateways } from "../services/payments/index.js";
 import { coverageAt } from "../services/zones.js";
-import { verifyPhoto } from "../services/media.js";
+import { verifyMessagePhoto, verifyPhoto } from "../services/media.js";
 import { apnsReady, fcmReady } from "../services/nativePush.js";
 import { join, resolve } from "node:path";
 
@@ -52,6 +52,15 @@ publicRouter.get("/files/photos/:id", async (req, res) => {
   const id = String(req.params.id);
   if (!/^[0-9a-f-]{36}$/.test(id) || !verifyPhoto(id, String(req.query.exp ?? ""), String(req.query.sig ?? ""))) throw notFound();
   const p = await one("SELECT file_path, mime FROM order_photos WHERE id=$1", [id]);
+  if (!p) throw notFound();
+  res.setHeader("cache-control", "private, max-age=3600");
+  res.type(p.mime ?? "image/jpeg").sendFile(resolve(join(config.uploadDir, "private", p.file_path)));
+});
+
+publicRouter.get("/files/messages/:id", async (req, res) => {
+  const id = String(req.params.id);
+  if (!/^[0-9a-f-]{36}$/.test(id) || !verifyMessagePhoto(id, String(req.query.exp ?? ""), String(req.query.sig ?? ""))) throw notFound();
+  const p = await one("SELECT file_path, mime FROM order_messages WHERE id=$1 AND kind='photo'", [id]);
   if (!p) throw notFound();
   res.setHeader("cache-control", "private, max-age=3600");
   res.type(p.mime ?? "image/jpeg").sendFile(resolve(join(config.uploadDir, "private", p.file_path)));

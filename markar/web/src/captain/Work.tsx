@@ -6,6 +6,7 @@ import { ago, km, L, mins, money, num, pick } from "../shared/i18n";
 import { MapView, navUrl, wazeUrl, type MapMarker } from "../shared/map";
 import { NotificationsSheet } from "../shared/notifications";
 import { useConnected } from "../shared/socket";
+import { OrderChat } from "../shared/chat";
 import { paymentLabel, statusLabel, StatusBadge } from "../shared/status";
 import { Avatar, Badge, Button, ErrorBox, Logo, Ring, Sheet, Skeleton, Switch, useConfirm, useToast } from "../shared/ui";
 import { api, sock } from "./ctx";
@@ -300,6 +301,8 @@ function Job() {
           <Avatar name={order.customer_name} />
           <div className="grow"><div className="bold">{order.customer_name || L("زبون", "Customer")}</div>
             <div className="xs muted">{order.address_text || L("موقع على الخريطة", "Pinned location")}</div></div>
+          <OrderChat api={api} sock={sock} base="/captain" orderId={order.id} side="captain" peer={order.customer_name || L("الزبون", "Customer")}
+            autoOpen={new URLSearchParams(location.search).has("chat")} />
           {order.customer_phone && <a className="btn primary icon" href={`tel:${order.customer_phone}`} aria-label={L("اتصال", "Call")}><Phone size={18} /></a>}
         </div>
         {order.notes && <div className="card flat small" style={{ marginTop: 10, background: "var(--warning-bg)" }}>📝 {order.notes}</div>}

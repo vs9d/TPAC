@@ -130,6 +130,20 @@ export function OrderDetail() {
         <h3 style={{ marginBottom: 10 }}>{L("صور السيارة", "Car photos")}</h3>
         <div className="photo-strip">{data.photos.map((p: any) => <a key={p.id} href={p.url} target="_blank" rel="noreferrer" className="ph" style={{ width: 120, height: 120 }}><img src={p.url} alt="" /><span>{p.kind === "before" ? L("قبل", "Before") : L("بعد", "After")}</span></a>)}</div>
       </div>}
+      {data.messages?.length > 0 && <div className="card">
+        <h3 style={{ marginBottom: 10 }}>{L("المحادثة بين الزبون والكابتن", "Customer ↔ captain chat")} <span className="xs muted num">({num(data.messages.length)})</span></h3>
+        <div className="chat-list" style={{ maxHeight: 420 }}>
+          {data.messages.map((m: any) => (
+            <div key={m.id} className={`bubble ${m.sender_type === "captain" ? "theirs" : "mine"} k-${m.kind}`}>
+              <div className="xs bold" style={{ opacity: .7 }}>{m.sender_type === "captain" ? L("الكابتن", "Captain") : L("الزبون", "Customer")}</div>
+              {m.kind === "photo" && m.url && <a href={m.url} target="_blank" rel="noreferrer"><img src={m.url} alt="" /></a>}
+              {m.kind === "location" && <a className="chat-loc" href={`https://www.google.com/maps/search/?api=1&query=${m.lat},${m.lng}`} target="_blank" rel="noreferrer">📍 {L("موقع", "Location")}</a>}
+              {(m.kind === "text" || m.kind === "quick") && <div className="chat-text">{m.body}</div>}
+              <div className="chat-meta xs">{dateTime(m.created_at)}{m.read_at ? ` • ${L("مقروءة", "read")}` : ""}</div>
+            </div>
+          ))}
+        </div>
+      </div>}
       <Sheet open={!!resched} onClose={() => setResched(null)} title={L("تغيير موعد الحجز", "Reschedule booking")}>
         {resched && <div className="stack">
           <div className="grid-2">

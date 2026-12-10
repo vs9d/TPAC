@@ -21,6 +21,21 @@ export function verifyPhoto(id: string, exp: string, given: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+const msgSig = (id: string, exp: number) => createHmac("sha256", config.jwtSecret).update(`msg:${id}:${exp}`).digest("base64url");
+
+/** Signed link to a photo sent in an order chat. */
+export function messagePhotoUrl(id: string, ttlSec = 6 * 3600) {
+  const exp = Math.floor(Date.now() / 1000) + ttlSec;
+  return `/api/files/messages/${id}?exp=${exp}&sig=${msgSig(id, exp)}`;
+}
+
+export function verifyMessagePhoto(id: string, exp: string, given: string) {
+  const e = Number(exp);
+  if (!Number.isFinite(e) || e < Date.now() / 1000) return false;
+  const a = Buffer.from(msgSig(id, e)), b = Buffer.from(String(given));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 /** Photos of an order for a given audience (customers only when the operator allows it, and once washed). */
 export async function orderPhotos(db: Db, order: { id: string; status: string }, audience: "customer" | "captain" | "admin") {
   if (audience === "customer") {
