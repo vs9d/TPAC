@@ -947,3 +947,31 @@ html, body { overflow-x: clip; max-width: 100%; }
 .zone-chip.on { border-color: #151517; background: #fff8d6; }
 .zone-chip .sw { width: 12px; height: 12px; border-radius: 4px; flex: none; }
 .doc-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(0,0,0,.06); }
+
+/* Admin: availability & booking settings */
+.late-card { border: 1.5px solid rgba(211,51,51,.35); }
+.late-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(211,51,51,.06); color: inherit; }
+.zone-staff { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.zs { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: 1.5px solid rgba(0,0,0,.08); background: #fff; font: inherit; color: inherit; cursor: pointer; }
+.zs.on { border-color: #151517; } .zs.short { background: rgba(211,51,51,.05); }
+.zs .sw { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+.cap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.cap-slot { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 14px; border: 1px solid rgba(0,0,0,.07); background: #fff; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.cap-slot:disabled { cursor: default; }
+.cap-slot .t { font-weight: 700; }
+.cap-slot .bar { height: 6px; border-radius: 6px; background: #efeff2; overflow: hidden; }
+.cap-slot .bar i { display: block; height: 100%; border-radius: 6px; background: #2fa84f; }
+.cap-slot.low .bar i { background: #feca02; } .cap-slot.full { background: rgba(211,51,51,.06); } .cap-slot.full .bar i { background: #d33; width: 100% !important; opacity: .25; }
+.cap-slot.blocked { background: repeating-linear-gradient(45deg, #f4f4f6, #f4f4f6 6px, #ececf0 6px, #ececf0 12px); } .cap-slot.blocked .bar i { background: #9a9aa5; }
+.cap-slot.past { opacity: .45; }
+.legend { gap: 14px; } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 5px; vertical-align: middle; }
+.legend i.ok { background: #2fa84f; } .legend i.low { background: #feca02; } .legend i.full { background: #d33; } .legend i.blocked { background: #9a9aa5; }
+.block-row { padding: 8px 10px; border-radius: 12px; background: #f6f6f8; }
+.cap-day { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(0,0,0,.05); flex-wrap: wrap; }
+.cap-jobs { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+.job-chip { display: flex; flex-direction: column; padding: 6px 10px; border-radius: 12px; background: #fff8d6; color: inherit; font-size: 12.5px; }
+.job-chip.on_demand { background: #d6f5f8; }
+.opt-card { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; border: 1.5px solid rgba(0,0,0,.1); background: #fff; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.opt-card.on { border-color: #151517; background: #fff8d6; }
+.hours-row { gap: 8px; } .hours-row .input { max-width: 130px; }
+@media (max-width: 640px) { .cap-grid { grid-template-columns: repeat(3, 1fr); } .cap-day > a { min-width: 0 !important; width: 100%; } }

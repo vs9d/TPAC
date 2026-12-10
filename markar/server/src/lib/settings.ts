@@ -12,7 +12,7 @@ export type Settings = {
   coverage: { require_zone: boolean };
   captain: { enforce_schedule: boolean; auto_offline_after_min: number; location_history_days: number };
   booking: { enabled: boolean; days_ahead: number; slot_min: number; lead_min: number; buffer_min: number; start_lead_min: number;
-    hours: Record<string, [string, string][]>; break_from: string; break_to: string; customer_change_until_min: number; customer_cancel_until_min: number; late_alert_min: number };
+    hours: Record<string, [string, string][]>; break_from: string; break_to: string; customer_change_until_min: number; customer_cancel_until_min: number; late_alert_min: number; zone_min?: Record<string, number> };
   photos: { enabled: boolean; show_to_customer: boolean };
   sounds: { enabled: boolean; new_order: string; important: string; new_order_url: string; important_url: string };
   support: { phone: string; whatsapp: string; email: string; hours_ar: string; hours_en: string };

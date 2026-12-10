@@ -736,6 +736,7 @@ function checkSetting(key: string, v: any) {
     num("days_ahead", 0, 60, "أيام الحجز المسبق"); num("slot_min", 10, 240, "طول الفترة (دقيقة)"); num("lead_min", 0, 1440, "أقل مدة قبل الموعد");
     num("buffer_min", 0, 120, "استراحة الكابتن بين الطلبات"); num("start_lead_min", 5, 240, "بدء التوجه قبل الموعد");
     const t = /^([01]\d|2[0-3]):[0-5]\d$/;
+    if (v.zone_min && (typeof v.zone_min !== "object" || Object.values(v.zone_min).some((n: any) => typeof n !== "number" || n < 0 || n > 500))) throw bad("setting_range", "عدد الكباتن المطلوب لكل منطقة غير صحيح");
     if ((v.break_from || v.break_to) && !(t.test(v.break_from) && t.test(v.break_to))) throw bad("setting_range", "وقت الاستراحة بصيغة 13:00");
     for (const ranges of Object.values(v.hours ?? {}) as any[]) {
       if (!Array.isArray(ranges) || ranges.some((r) => !Array.isArray(r) || !t.test(r[0]) || !t.test(r[1]))) throw bad("setting_range", "ساعات العمل بصيغة 08:00 – 20:00");

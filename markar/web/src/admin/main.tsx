@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Award, BarChart3, Bell, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Settings as SettingsIcon, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
+import { Award, BarChart3, Bell, CalendarClock, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Settings as SettingsIcon, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
 import "../shared/styles.css";
 import { I18nProvider, isRtl, L, useI18n } from "../shared/i18n";
 import { chime } from "../shared/push";
@@ -16,6 +16,7 @@ import { OrderDetail, Orders } from "./Orders";
 import { CustomerDetail, Customers } from "./Customers";
 import { CaptainDetail, Captains } from "./Captains";
 import { Zones } from "./Zones";
+import { Availability } from "./Availability";
 import { Banners, Faqs, Prices, PromoCodes, Services, VehicleTypes } from "./Catalog";
 import { Plans, SoldSubscriptions, Gifts, LoyaltyRewards, LoyaltyTiers, RewardRules } from "./Programs";
 import { Finance, Gateways, Payments, Transactions, Withdrawals } from "./Finance";
@@ -29,6 +30,7 @@ const NAV: { group: [string, string]; items: Item[] }[] = [
     { to: "/", icon: LayoutDashboard, ar: "لوحة المعلومات", en: "Dashboard", perm: "dashboard.view" },
     { to: "/map", icon: Map, ar: "الخريطة الحية", en: "Live map", perm: "map.view" },
     { to: "/orders", icon: ClipboardList, ar: "الطلبات", en: "Orders", perm: "orders.view" },
+    { to: "/availability", icon: CalendarClock, ar: "التوفر والمواعيد", en: "Availability", perm: "orders.view" },
     { to: "/customers", icon: Users, ar: "الزبائن", en: "Customers", perm: "customers.view" },
     { to: "/captains", icon: Car, ar: "الكباتن", en: "Captains", perm: "captains.view" },
     { to: "/zones", icon: MapPinned, ar: "المناطق", en: "Zones", perm: "zones.manage" },
@@ -65,7 +67,7 @@ const NAV: { group: [string, string]; items: Item[] }[] = [
 
 /** Short names for the bottom bar. */
 const TAB_LABEL: Record<string, [string, string]> = { "/": ["الرئيسية", "Home"], "/orders": ["الطلبات", "Orders"], "/captains": ["الكباتن", "Captains"],
-  "/customers": ["الزبائن", "Customers"], "/map": ["الخريطة", "Map"], "/finance": ["المالية", "Finance"] };
+  "/customers": ["الزبائن", "Customers"], "/map": ["الخريطة", "Map"], "/availability": ["المواعيد", "Bookings"], "/finance": ["المالية", "Finance"] };
 
 const ALERT_KINDS: Record<string, "info" | "error"> = { order_new: "info", order_accepted: "info", offer_declined: "info", offer_expired: "error", order_arrived: "info",
   order_completed: "info", order_cancelled: "error", order_issue: "error", no_captain: "error", captain_signup: "info", captain_document: "info", withdrawal: "info" };
@@ -209,6 +211,7 @@ function App() {
           <Route path="map" element={g("map.view", <LiveMap />)} />
           <Route path="orders" element={g("orders.view", <Orders />)} />
           <Route path="orders/:id" element={g("orders.view", <OrderDetail />)} />
+          <Route path="availability" element={g("orders.view", <Availability />)} />
           <Route path="customers" element={g("customers.view", <Customers />)} />
           <Route path="customers/:id" element={g("customers.view", <CustomerDetail />)} />
           <Route path="captains" element={g("captains.view", <Captains />)} />

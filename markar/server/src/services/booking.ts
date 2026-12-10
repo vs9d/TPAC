@@ -302,9 +302,17 @@ export async function availabilityBoard(db: Db, date: string, zoneId: number | n
   const blocks = await q(`SELECT b.*, to_char(b.day,'YYYY-MM-DD') AS day, z.name_ar AS zone_name_ar FROM booking_blocks b LEFT JOIN zones z ON z.id=b.zone_id
                             WHERE b.day=$1 ORDER BY b.start_time NULLS FIRST`, [date], db);
   const confirmed = bookings.filter((b: any) => b.kind === "scheduled").length;
-  return { date, settings: st.booking, slots: grid.slots, captains: caps.map((c: any) => ({ ...c,
-    state: c.busy ? "busy" : c.is_online ? "available" : "offline", bookings: bookings.filter((b: any) => b.captain_id === c.id) })),
-    confirmed, blocks };
+  const captains = caps.map((c: any) => ({ ...c,
+    state: c.busy ? "busy" : c.is_online ? "available" : "offline", bookings: bookings.filter((b: any) => b.captain_id === c.id) }));
+  // Staffing per zone against the operator's target (booking.zone_min). A captain without zones counts everywhere.
+  const zoneRows = await q("SELECT id, name_ar, name_en, color FROM zones WHERE is_active AND kind='service' ORDER BY name_ar", [], db);
+  const zoneMin = st.booking.zone_min ?? {};
+  const zones = zoneRows.map((z: any) => {
+    const mine = captains.filter((c: any) => !c.zone_ids?.length || c.zone_ids.includes(z.id));
+    return { ...z, min: Number(zoneMin[String(z.id)] ?? 0), active: mine.length, online: mine.filter((c: any) => c.state !== "offline").length,
+      available: mine.filter((c: any) => c.state === "available").length };
+  });
+  return { date, settings: st.booking, slots: grid.slots, captains, confirmed, blocks, zones };
 }
 
 export { hhmm };

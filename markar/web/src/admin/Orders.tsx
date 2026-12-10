@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, CalendarClock, RefreshCw, Search } from "lucide-react";
+import { localDay, slotLabel } from "../shared/when";
 import { useLoad, useNow } from "../shared/hooks";
 import { ago, dateTime, km, L, mins, money, num, pick, time } from "../shared/i18n";
 import { MapView, type MapMarker } from "../shared/map";
@@ -87,6 +88,7 @@ export function OrderDetail() {
   const [live, setLive] = useState<any>(null);
   const [refund, setRefund] = useState(false);
   const [reassign, setReassign] = useState(false);
+  const [resched, setResched] = useState<{ date: string; time: string } | null>(null);
 
   useEffect(() => { if (!connected) return; const s = sock.get(); s?.emit("order:watch", id); return () => { s?.emit("order:unwatch", id); }; }, [connected, id]);
   useSocketEvent(sock, "admin:order", (o: any) => { if (o.id === id) void reload(); });
@@ -113,7 +115,9 @@ export function OrderDetail() {
       <PageHead title={`${L("طلب", "Order")} ${o.order_no}`} sub={<><StatusBadge status={o.status} /> <span className="muted">• {dateTime(o.created_at)}</span></>}
         actions={<>
           {can("orders.manage") && ["searching", "no_captain", "received"].includes(o.status) && <Button size="sm" variant="secondary" icon={<RefreshCw size={14} />} onClick={() => act(() => api.post(`/admin/orders/${id}/retry`), L("أُعيد البحث", "Search restarted"))}>{L("إعادة البحث", "Retry search")}</Button>}
-          {can("orders.manage") && (["searching", "no_captain", "received", ...ACTIVE].includes(o.status)) && o.status !== "washing" && <Button size="sm" variant="secondary" onClick={() => setReassign(true)}>{L("إعادة الإسناد", "Reassign")}</Button>}
+          {can("orders.manage") && (["scheduled", "searching", "no_captain", "received", ...ACTIVE].includes(o.status)) && o.status !== "washing" && <Button size="sm" variant="secondary" onClick={() => setReassign(true)}>{L("إعادة الإسناد", "Reassign")}</Button>}
+          {can("orders.manage") && o.scheduled_at && ["scheduled", "awaiting_payment"].includes(o.status) && <Button size="sm" variant="secondary" icon={<CalendarClock size={14} />}
+            onClick={() => setResched({ date: localDay(new Date(o.scheduled_at)), time: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Baghdad", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(o.scheduled_at)) })}>{L("تغيير الموعد", "Reschedule")}</Button>}
           {can("orders.manage") && o.issue_flag && <Button size="sm" variant="secondary" onClick={() => act(() => api.post(`/admin/orders/${id}/resolve-issue`, { note: "resolved" }), L("أُغلق البلاغ", "Issue resolved"))}>{L("إغلاق البلاغ", "Resolve issue")}</Button>}
           {can("orders.refund") && refundable && <Button size="sm" variant="secondary" onClick={() => setRefund(true)}>{L("استرداد", "Refund")}</Button>}
           {can("orders.manage") && cancellable && <Button size="sm" variant="soft-danger" onClick={async () => {
@@ -121,6 +125,21 @@ export function OrderDetail() {
             if (r) await act(() => api.post(`/admin/orders/${id}/cancel`, { reason: r }), L("أُلغي الطلب", "Order cancelled"));
           }}>{L("إلغاء الطلب", "Cancel")}</Button>}
         </>} />
+      {o.scheduled_at && <div className="card row" style={{ background: "var(--sun-50, #fff8d6)" }}><CalendarClock size={18} /><span className="small"><b>{L("موعد محجوز", "Booked for")}:</b> {slotLabel(o.scheduled_at)}{o.duration_min ? ` • ${L(`${o.duration_min} دقيقة`, `${o.duration_min} min`)}` : ""}</span></div>}
+      {data.photos?.length > 0 && <div className="card">
+        <h3 style={{ marginBottom: 10 }}>{L("صور السيارة", "Car photos")}</h3>
+        <div className="photo-strip">{data.photos.map((p: any) => <a key={p.id} href={p.url} target="_blank" rel="noreferrer" className="ph" style={{ width: 120, height: 120 }}><img src={p.url} alt="" /><span>{p.kind === "before" ? L("قبل", "Before") : L("بعد", "After")}</span></a>)}</div>
+      </div>}
+      <Sheet open={!!resched} onClose={() => setResched(null)} title={L("تغيير موعد الحجز", "Reschedule booking")}>
+        {resched && <div className="stack">
+          <div className="grid-2">
+            <Field label={L("اليوم", "Day")}><input className="input ltr" type="date" value={resched.date} onChange={(e) => setResched({ ...resched, date: e.target.value })} /></Field>
+            <Field label={L("الساعة", "Time")}><input className="input ltr" type="time" value={resched.time} onChange={(e) => setResched({ ...resched, time: e.target.value })} /></Field>
+          </div>
+          <div className="xs muted">{L("يبقى نفس الكابتن إذا كان فارغ بالموعد الجديد، وإلا نختار كابتن فارغ. يوصل إشعار للزبون والكابتن.", "The same captain is kept if free, otherwise a free captain is chosen. Customer and captain are notified.")}</div>
+          <Button variant="primary" onClick={async () => { await act(() => api.post(`/admin/orders/${id}/reschedule`, { scheduledAt: `${resched.date}T${resched.time}:00+03:00` }), L("تغيّر الموعد", "Rescheduled")); setResched(null); }}>{L("حفظ الموعد", "Save")}</Button>
+        </div>}
+      </Sheet>
       {o.issue_flag && <div className="card row" style={{ background: "var(--danger-bg)", color: "var(--danger)" }}><AlertTriangle size={18} /><span className="small bold">{o.issue_flag}</span></div>}
 
       <div className="grid-2" style={{ alignItems: "start" }}>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { Play, Plus, Upload } from "lucide-react";
+import { previewUrl, TONES } from "../shared/sound";
 import { useLoad } from "../shared/hooks";
 import { dateTime, L, pick } from "../shared/i18n";
 import { Badge, Button, ErrorBox, Field, Sheet, SkeletonCards, Switch, Tabs, useToast } from "../shared/ui";
@@ -8,7 +9,7 @@ import { PageHead, Table } from "./kit";
 
 // Human labels for every setting the server knows. Unknown keys still render with their raw name.
 const LABELS: Record<string, Record<string, [string, string, string?]>> = {
-  dispatch: { offer_timeout_sec: ["مهلة قبول العرض (ثانية)", "Offer timeout (s)"], max_attempts: ["أقصى عدد محاولات إسناد", "Max dispatch attempts"], search_radius_km: ["نطاق البحث عن كابتن (كم)", "Search radius (km)"],
+  dispatch: { mode: ["طريقة توزيع الطلبات", "Dispatch mode"], offer_timeout_sec: ["مدة قبول الطلب (ثانية)", "Time to accept (s)", "بعدها ينتهي الطلب عند الكابتن ويروح لكابتن ثاني"], max_attempts: ["أقصى عدد محاولات إسناد", "Max dispatch attempts"], search_radius_km: ["نطاق البحث عن كابتن (كم)", "Search radius (km)"],
     location_fresh_sec: ["صلاحية موقع الكابتن (ثانية)", "Captain location freshness (s)", "الكابتن الذي لم يرسل موقعه خلال هذه المدة لا يستقبل طلبات"], search_timeout_min: ["أقصى مدة بحث (دقيقة)", "Max search time (min)"],
     use_road_eta: ["استخدام زمن الطريق الفعلي للترتيب", "Rank by road travel time"] },
   commission: { type: ["نوع العمولة (percent/fixed)", "Commission type (percent/fixed)"], value: ["قيمة العمولة الافتراضية", "Default commission value"] },
@@ -23,9 +24,19 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
   coverage: { require_zone: ["رفض الطلبات خارج المناطق", "Reject orders outside zones"] },
   captain: { enforce_schedule: ["إلزام أوقات العمل", "Enforce working hours"], auto_offline_after_min: ["تحويل الكابتن الصامت لغير متاح بعد (دقيقة)", "Auto-offline silent captains after (min)"],
     location_history_days: ["مدة الاحتفاظ بسجل المواقع (يوم)", "Location history retention (days)", "خصوصية الموقع: تُحذف السجلات الأقدم تلقائياً"] },
+  booking: { enabled: ["تفعيل الحجز المسبق", "Scheduled booking on"], days_ahead: ["كم يوم قدّام يگدر الزبون يحجز", "Days ahead customers can book"],
+    slot_min: ["الفرق بين المواعيد (دقيقة)", "Slot step (min)"], lead_min: ["أقل مدة قبل الموعد (دقيقة)", "Minimum notice (min)"],
+    buffer_min: ["استراحة الكابتن بين الطلبات (دقيقة)", "Captain break between jobs (min)", "تُضاف بعد كل غسلة قبل الموعد اللي بعده"],
+    start_lead_min: ["يتحرك الكابتن قبل الموعد بـ (دقيقة)", "Captain sets off before (min)"], break_from: ["بداية استراحة الكباتن اليومية", "Daily break from"], break_to: ["نهاية الاستراحة", "Daily break to"],
+    customer_change_until_min: ["يگدر الزبون يعدّل الموعد لحد (دقيقة قبله)", "Customer can reschedule until (min before)"],
+    customer_cancel_until_min: ["يگدر الزبون يلغي الحجز لحد (دقيقة قبله)", "Customer can cancel until (min before)"],
+    late_alert_min: ["تنبيه التأخير بعد (دقيقة)", "Late alert after (min)"], hours: ["أيام وساعات العمل", "Working days & hours"] },
+  photos: { enabled: ["تصوير السيارة قبل وبعد الغسيل", "Before/after car photos", "اختياري للكابتن ويگدر يتخطاه"], show_to_customer: ["إظهار الصور للزبون بعد انتهاء الغسلة", "Show photos to the customer when done"] },
+  sounds: { enabled: ["تشغيل أصوات التنبيه", "Alert sounds on"], new_order: ["نغمة الطلب الجديد", "New order tone"], important: ["نغمة التنبيهات المهمة", "Important alert tone"] },
   support: { phone: ["هاتف الدعم", "Support phone"], whatsapp: ["واتساب", "WhatsApp"], email: ["البريد", "Email"], hours_ar: ["ساعات الدعم (عربي)", "Hours (AR)"], hours_en: ["ساعات الدعم (إنجليزي)", "Hours (EN)"] },
 };
-const SECTIONS: [string, string, string][] = [["dispatch", "الإسناد الذكي", "Dispatch"], ["commission", "العمولة", "Commission"], ["orders", "الطلبات والدفع", "Orders & payment"], ["coverage", "التغطية", "Coverage"],
+const SECTIONS: [string, string, string][] = [["dispatch", "توزيع الطلبات", "Dispatch"], ["booking", "الحجز المسبق وساعات العمل", "Booking & hours"],
+  ["sounds", "نغمات الإشعارات", "Notification sounds"], ["photos", "تصوير السيارة", "Car photos"], ["commission", "العمولة", "Commission"], ["orders", "الطلبات والدفع", "Orders & payment"], ["coverage", "التغطية", "Coverage"],
   ["captain", "الكباتن", "Captains"], ["captain_wallet", "محافظ الكباتن", "Captain wallets"], ["wallet", "محافظ الزبائن", "Customer wallets"], ["loyalty", "الولاء والنقاط", "Loyalty"],
   ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"]];
 
@@ -45,13 +56,27 @@ export function Settings() {
       <PageHead title={L("إعدادات النظام", "System settings")} sub={L("كل تغيير يُطبَّق فوراً ويُسجَّل في سجل التدقيق", "Changes apply immediately and are audited")} />
       <div className="row wrap" style={{ marginBottom: 14 }}>{SECTIONS.map(([k, ar, en]) => <button key={k} className={`chip ${sec === k ? "on" : ""}`} onClick={() => setSec(k)}>{L(ar, en)}</button>)}</div>
       <div className="card stack" style={{ maxWidth: 720 }}>
+        {sec === "sounds" && <SoundsEditor draft={draft} setDraft={setDraft} />}
         {Object.entries(draft).map(([k, v]) => {
+          if (sec === "sounds" && k !== "enabled") return null;
+          if (k === "zone_min") return null;
+          if (k === "hours" && sec === "booking") return <HoursEditor key={k} value={v as any} onChange={(h) => setDraft({ ...draft, hours: h })} />;
           const lb = labels[k];
           const label = lb ? L(lb[0], lb[1]) : k;
           return <div key={k}>
             {typeof v === "boolean" ? <div className="row between"><div><div className="small bold">{label}</div>{lb?.[2] && <div className="xs muted">{lb[2]}</div>}</div><Switch on={v} onChange={(x) => setDraft({ ...draft, [k]: x })} /></div>
               : <Field label={label} hint={lb?.[2]}>
-                  {k === "customer_cancel_until" ? <select className="input" value={String(v)} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}>
+                  {k === "mode" && sec === "dispatch" ? <div className="stack-sm">
+                      {[["nearest", "أقرب كابتن بالتسلسل", "Nearest captain, one at a time", "الطلب يروح لأقرب كابتن، وإذا ما قبل خلال المدة يروح للي بعده"],
+                        ["zone_pool", "كل كباتن المنطقة يشوفون الطلب", "Every captain in the zone sees it", "أول كابتن يقبل ياخذ الطلب ويختفي عند الباقين"]].map(([val, ar, en, hint]) => (
+                        <button key={val} type="button" className={`opt-card ${v === val ? "on" : ""}`} onClick={() => setDraft({ ...draft, mode: val })}><b className="small">{L(ar, en)}</b><span className="xs muted">{hint}</span></button>))}
+                    </div>
+                    : k === "offer_timeout_sec" ? <div className="row wrap">
+                      {[15, 30, 45, 60].map((n) => <button key={n} type="button" className={`chip ${v === n ? "on" : ""}`} onClick={() => setDraft({ ...draft, [k]: n })}>{n} {L("ثانية", "s")}</button>)}
+                      <input className="input ltr num" style={{ width: 110 }} type="number" min={10} max={600} value={String(v)} onChange={(e) => setDraft({ ...draft, [k]: Number(e.target.value) || 0 })} aria-label={L("مدة مخصصة", "Custom")} />
+                    </div>
+                    : (k === "break_from" || k === "break_to") ? <input className="input ltr" type="time" value={String(v ?? "")} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
+                    : k === "customer_cancel_until" ? <select className="input" value={String(v)} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}>
                       {["received", "searching", "accepted", "en_route", "arrived"].map((s) => <option key={s} value={s}>{s}</option>)}</select>
                     : k === "type" && sec === "commission" ? <select className="input" value={String(v)} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}><option value="percent">{L("نسبة مئوية", "Percent")}</option><option value="fixed">{L("مبلغ ثابت", "Fixed")}</option></select>
                     : <input className={`input ${typeof v === "number" ? "ltr num" : ""}`} type={typeof v === "number" ? "number" : "text"} step="any" value={String(v ?? "")}
@@ -231,5 +256,63 @@ export function Audit() {
         </div>}
       </Sheet>
     </>
+  );
+}
+
+const DAYS: [string, string][] = [["الأحد", "Sun"], ["الاثنين", "Mon"], ["الثلاثاء", "Tue"], ["الأربعاء", "Wed"], ["الخميس", "Thu"], ["الجمعة", "Fri"], ["السبت", "Sat"]];
+
+/** Which days customers can book and the hours on each (one range per day; a day switched off takes no bookings). */
+function HoursEditor({ value, onChange }: { value: Record<string, [string, string][]>; onChange: (v: Record<string, [string, string][]>) => void }) {
+  return (
+    <div>
+      <div className="small bold" style={{ marginBottom: 8 }}>{L("أيام وساعات العمل", "Working days & hours")}</div>
+      <div className="stack-sm">{DAYS.map(([ar, en], i) => {
+        const r = value?.[String(i)]?.[0];
+        const set = (x: [string, string][] ) => onChange({ ...value, [String(i)]: x });
+        return (
+          <div key={i} className="row hours-row">
+            <Switch on={!!r} onChange={(on) => set(on ? [["08:00", "20:00"]] : [])} />
+            <span className="small" style={{ width: 70 }}>{L(ar, en)}</span>
+            {r ? <><input className="input ltr" type="time" value={r[0]} onChange={(e) => set([[e.target.value, r[1]]])} /><span>–</span>
+              <input className="input ltr" type="time" value={r[1]} onChange={(e) => set([[r[0], e.target.value]])} /></> : <span className="xs muted">{L("عطلة — بدون حجوزات", "Closed — no bookings")}</span>}
+          </div>
+        );
+      })}</div>
+    </div>
+  );
+}
+
+/** Pick the order tones (built-in or uploaded), preview them, and switch sounds on/off. */
+function SoundsEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const row = (k: "new_order" | "important", ar: string, en: string) => {
+    const urlKey = `${k}_url`;
+    const url = draft[urlKey] || `/sounds/${draft[k]}.wav`;
+    return (
+      <div className="card flat stack-sm">
+        <div className="small bold">{L(ar, en)}</div>
+        <div className="row wrap">{TONES.map((t) => <button key={t.id} type="button" className={`chip ${!draft[urlKey] && draft[k] === t.id ? "on" : ""}`}
+          onClick={() => { setDraft({ ...draft, [k]: t.id, [urlKey]: "" }); void previewUrl(`/sounds/${t.id}.wav`).catch(() => {}); }}>{L(t.ar, t.en)}</button>)}
+          {draft[urlKey] && <span className="chip on">{L("نغمة مرفوعة", "Uploaded tone")}</span>}</div>
+        <div className="row">
+          <Button size="sm" variant="secondary" icon={<Play size={14} />} onClick={() => previewUrl(url).catch(() => toast.error(L("تعذر تشغيل الصوت", "Couldn't play the sound")))}>{L("معاينة", "Preview")}</Button>
+          <label className="btn sm secondary" style={{ cursor: "pointer" }}>{busy === k ? <span className="spin" /> : <Upload size={14} />}{L("رفع نغمة", "Upload tone")}
+            <input type="file" accept="audio/*" hidden onChange={async (e) => {
+              const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+              const fd = new FormData(); fd.append("file", f); setBusy(k);
+              try { const r = await api.upload("/admin/sounds", fd); setDraft({ ...draft, [urlKey]: r.url }); void previewUrl(r.url).catch(() => {}); toast.info(L("اضغط حفظ لاعتماد النغمة", "Press Save to use this tone")); }
+              catch (err: any) { toast.error(err.message); } finally { setBusy(null); }
+            }} /></label>
+        </div>
+      </div>
+    );
+  };
+  return (
+    <div className="stack">
+      {row("new_order", "نغمة استقبال الطلب الجديد", "New order tone")}
+      {row("important", "نغمة التنبيهات المهمة (موعد بدأ، طلب أُسند إليك…)", "Important alerts (booking starts, order assigned…)")}
+      <div className="xs muted">{L("على الآيفون والأندرويد، نغمة الإشعار والتطبيق مسكّر تكون من النغمات الجاهزة (المرفوعة تشتغل داخل التطبيق). وصوت الإشعار يتبع إعدادات صوت الموبايل.", "On iPhone and Android, notifications while the app is closed use the built-in tones (uploaded tones play inside the app), and follow the phone's sound settings.")}</div>
+    </div>
   );
 }
