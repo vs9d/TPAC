@@ -35,6 +35,9 @@ services:
         value: "true"
       - key: ALLOW_SANDBOX_GATEWAY
         value: "true"
+      # Login codes: add OTPIQ_API_KEY in the dashboard (Environment). It switches codes to OTPIQ
+      # (WhatsApp, then SMS) and stops showing them on screen; SMS_PROVIDER=console is then ignored.
+      # Optional there: OTPIQ_PROVIDER, OTPIQ_SENDER_ID, REVIEW_PHONE + REVIEW_CODE (app-review login).
       - key: SMS_PROVIDER
         value: console
       - key: WEB_DIST
