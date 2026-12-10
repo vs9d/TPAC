@@ -8,8 +8,20 @@ export type Recipient = { type: "customer" | "captain" | "admin"; id: string | n
 export type NotifyInput = { to: Recipient; kind: string; title: string; body: string; data?: Record<string, unknown>; campaignId?: string; push?: boolean };
 
 let pushReady = false;
-if (config.vapidPublic && config.vapidPrivate) {
-  webpush.setVapidDetails(config.vapidSubject, config.vapidPublic, config.vapidPrivate);
+let vapidPublic = "";
+
+/** Web push needs a VAPID key pair: from the environment if set, otherwise one the server makes once and keeps in the database. */
+export async function initWebPush() {
+  let pub = config.vapidPublic, priv = config.vapidPrivate;
+  if (!pub || !priv) {
+    const fresh = webpush.generateVAPIDKeys();
+    await q("INSERT INTO server_keys(key, value) VALUES ('vapid', $1) ON CONFLICT (key) DO NOTHING",
+      [JSON.stringify({ publicKey: fresh.publicKey, privateKey: fresh.privateKey })]);
+    const row = await one<{ value: { publicKey: string; privateKey: string } }>("SELECT value FROM server_keys WHERE key='vapid'");
+    pub = row!.value.publicKey; priv = row!.value.privateKey;
+  }
+  webpush.setVapidDetails(config.vapidSubject, pub, priv);
+  vapidPublic = pub;
   pushReady = true;
 }
 
@@ -42,7 +54,7 @@ export async function sendPush(to: Recipient, payload: object) {
   }));
 }
 
-export const pushPublicKey = () => (pushReady ? config.vapidPublic : null);
+export const pushPublicKey = () => (pushReady ? vapidPublic : null);
 
 export const notifyAdmins = (kind: string, title: string, body: string, data?: Record<string, unknown>) =>
   notify({ to: { type: "admin", id: null }, kind, title, body, data, push: false });

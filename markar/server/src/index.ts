@@ -7,10 +7,12 @@ import { hashPassword } from "./lib/crypto.js";
 import { normalizeIraqiPhone } from "./lib/phone.js";
 import { startJobs } from "./jobs.js";
 import { startSocket } from "./realtime/socket.js";
+import { initWebPush } from "./services/notify.js";
 
 async function main() {
   await migrate();
   await bootstrapAdmin();
+  await initWebPush().catch((e) => console.error("[push] web push disabled:", e?.message ?? e));
   const app = createApp();
   const http = createServer(app);
   const io = await startSocket(http);
