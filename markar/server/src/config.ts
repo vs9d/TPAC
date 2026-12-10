@@ -27,7 +27,18 @@ export const config = {
   otpDevEcho: process.env.OTP_DEV_ECHO === "true",
   // Public demo deployments (no SMS provider yet): explicitly allows OTP echo even with NODE_ENV=production.
   demoMode: process.env.DEMO_MODE === "true",
-  smsProvider: env("SMS_PROVIDER", isProd ? "http" : "console"),
+  // Setting OTPIQ_API_KEY is enough to switch to OTPIQ (it overrides SMS_PROVIDER=console from the demo blueprint).
+  smsProvider: process.env.OTPIQ_API_KEY && (!process.env.SMS_PROVIDER || process.env.SMS_PROVIDER === "console")
+    ? "otpiq" : env("SMS_PROVIDER", isProd ? "http" : "console"),
+  otpiq: {
+    apiKey: process.env.OTPIQ_API_KEY || "",
+    // auto | whatsapp-sms | sms | whatsapp | telegram-sms | whatsapp-telegram-sms | telegram
+    provider: process.env.OTPIQ_PROVIDER || "whatsapp-sms",
+    senderId: process.env.OTPIQ_SENDER_ID || "",
+  },
+  // App Store / Play review account: this number always signs in with REVIEW_CODE and receives no message.
+  reviewPhone: process.env.REVIEW_PHONE || "",
+  reviewCode: process.env.REVIEW_CODE || "",
   smsHttpUrl: process.env.SMS_HTTP_URL || "",
   smsHttpToken: process.env.SMS_HTTP_TOKEN || "",
   publicUrl: env("PUBLIC_URL", hostUrl || "http://localhost:5173"),
@@ -53,5 +64,8 @@ export const config = {
 
 if (config.isProd && config.otpDevEcho && !config.demoMode) {
   throw new Error("OTP_DEV_ECHO must never be enabled in production (set DEMO_MODE=true only for a public demo)");
+}
+if (config.reviewPhone && !/^\d{6}$/.test(config.reviewCode)) {
+  throw new Error("REVIEW_CODE must be 6 digits when REVIEW_PHONE is set");
 }
 if (config.demoMode) console.warn("⚠ DEMO_MODE: login codes are returned on screen — do not use with real customers");

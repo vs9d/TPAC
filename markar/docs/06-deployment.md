@@ -83,7 +83,8 @@ ANDROID_HOME=/path/to/android-sdk MRCAR_URL=https://app.example.iq npm run apk
 
 | البند | الحالة | المطلوب |
 |---|---|---|
-| **رسائل SMS للـ OTP** | المزوّد عام (HTTP POST) | عقد مع مزوّد عراقي (أو بوابة SMS) وضبط `SMS_HTTP_URL` / `SMS_HTTP_TOKEN`، أو كتابة محوّل صغير في `services/sms.ts` حسب واجهتهم |
+| **رسائل OTP** | مربوط بـ **OTPIQ** (واتساب ثم SMS) | أضف `OTPIQ_API_KEY` في Render فقط: يتحوّل الخادم إلى OTPIQ ويتوقف ظهور الرمز على الشاشة. اختياري: `OTPIQ_PROVIDER` (الافتراضي `whatsapp-sms`)، `OTPIQ_SENDER_ID` (يحتاج رخصة شركة، ويفعّل رسائل الهدايا النصية). مزوّد آخر: `SMS_PROVIDER=http` مع `SMS_HTTP_URL` / `SMS_HTTP_TOKEN` |
+| **حساب المراجعة (Apple / Google)** | `REVIEW_PHONE` + `REVIEW_CODE` | رقم ثابت يدخل دائماً برمز ثابت من 6 أرقام بلا إرسال رسالة، يُكتب في ملاحظات المراجعة |
 | **ZainCash** | مكتوب حسب توثيقهم (JWT + redirect + callback) لكنه **لم يُختبر على حساب حقيقي** | حساب تاجر، ثم اختبار على `test.zaincash.iq` قبل `api.zaincash.iq` |
 | **Qi Card / FastPay / AsiaPay** | الواجهة الموحدة جاهزة | ملف محوّل لكل بوابة بعد الحصول على توثيقها وبيانات التاجر |
 | **بوابة Sandbox** | للتطوير فقط | تُعطَّل تلقائياً في الإنتاج — لا تفعّلها |

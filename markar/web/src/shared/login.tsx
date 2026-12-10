@@ -63,7 +63,7 @@ export function OtpLogin({ api, audience, title, subtitle, askName = true, refer
 
   const form = step === "phone" ? (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); void request(); }}>
-      <Field label={L("رقم الهاتف", "Phone number")} hint={L("سنرسل لك رمز تحقق برسالة نصية", "We'll text you a verification code")}>
+      <Field label={L("رقم الهاتف", "Phone number")} hint={L("سنرسل لك رمز تحقق على واتساب أو برسالة نصية", "We'll send a code by WhatsApp or SMS")}>
         <div className="input-group">
           <span className="addon ltr">+964</span>
           <input className="input lg ltr" inputMode="tel" autoComplete="tel" placeholder="07XX XXX XXXX" value={phone} onChange={(e) => setPhone(latin(e.target.value))} autoFocus={!onBack} />
@@ -78,7 +78,7 @@ export function OtpLogin({ api, audience, title, subtitle, askName = true, refer
   ) : (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); void verify(); }}>
       <button type="button" className="row link" onClick={() => setStep("phone")}><Back size={16} />{L("تغيير الرقم", "Change number")}</button>
-      <div><h2>{L("أدخل رمز التحقق", "Enter the code")}</h2><p className="muted small">{L("أرسلنا رمزاً من 6 أرقام إلى", "We sent a 6-digit code to")} <span className="ltr bold">{normalized}</span></p></div>
+      <div><h2>{L("أدخل رمز التحقق", "Enter the code")}</h2><p className="muted small">{L("أرسلنا رمزاً من 6 أرقام على واتساب أو برسالة نصية إلى", "We sent a 6-digit code by WhatsApp or SMS to")} <span className="ltr bold">{normalized}</span></p></div>
       <input ref={codeRef} className="input otp lg" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
         onChange={(e) => { const v = latin(e.target.value).replace(/\D/g, "").slice(0, 6); setCode(v); if (v.length === 6) void verify(v); }} />
       {devCode && <div className="badge warning" style={{ alignSelf: "center" }}>{L("بيئة التطوير — الرمز:", "Dev environment — code:")} <span className="ltr">{devCode}</span></div>}
