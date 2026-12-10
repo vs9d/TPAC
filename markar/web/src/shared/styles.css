@@ -1000,3 +1000,12 @@ html, body { overflow-x: clip; max-width: 100%; }
 .chat-input { display: flex; align-items: center; gap: 4px; padding-bottom: env(safe-area-inset-bottom, 0); }
 .chat-input .input { flex: 1; min-width: 0; font-size: 16px; }
 [dir="rtl"] .flip-rtl { transform: scaleX(-1); }
+.chat-tools { display: flex; justify-content: flex-end; margin: -6px 0 4px; }
+.danger-text { color: var(--danger); }
+.chat-panel { background: var(--surface-2, #f6f6f8); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; display: grid; gap: 8px; }
+.chat-panel-actions { display: flex; gap: 6px; align-items: center; }
+.chat-panel-actions.wrap { flex-wrap: wrap; }
+.chat-flag { all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 22px; height: 22px; margin-inline-end: auto; opacity: .8; }
+.chat-reported { margin-inline-end: auto; font-weight: 600; color: var(--danger); }
+.chat-blocked { text-align: center; padding: 10px 8px calc(10px + env(safe-area-inset-bottom, 0)); }
+.admin-reported { display: inline-block; margin-inline-start: 6px; padding: 1px 7px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; }

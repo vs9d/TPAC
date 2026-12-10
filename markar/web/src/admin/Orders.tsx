@@ -135,7 +135,9 @@ export function OrderDetail() {
         <div className="chat-list" style={{ maxHeight: 420 }}>
           {data.messages.map((m: any) => (
             <div key={m.id} className={`bubble ${m.sender_type === "captain" ? "theirs" : "mine"} k-${m.kind}`}>
-              <div className="xs bold" style={{ opacity: .7 }}>{m.sender_type === "captain" ? L("الكابتن", "Captain") : L("الزبون", "Customer")}</div>
+              <div className="xs bold" style={{ opacity: .7 }}>{m.sender_type === "captain" ? L("الكابتن", "Captain") : L("الزبون", "Customer")}
+                {m.reported_at && <span className="admin-reported">{L("مُبلّغ عنها", "Reported")}{m.report_reason ? ` · ${({ abuse: L("إساءة", "abuse"), inappropriate: L("غير لائق", "inappropriate"), spam: L("مزعجة", "spam"), other: L("أخرى", "other") } as Record<string, string>)[m.report_reason] ?? m.report_reason}` : ""}</span>}
+              </div>
               {m.kind === "photo" && m.url && <a href={m.url} target="_blank" rel="noreferrer"><img src={m.url} alt="" /></a>}
               {m.kind === "location" && <a className="chat-loc" href={`https://www.google.com/maps/search/?api=1&query=${m.lat},${m.lng}`} target="_blank" rel="noreferrer">📍 {L("موقع", "Location")}</a>}
               {(m.kind === "text" || m.kind === "quick") && <div className="chat-text">{m.body}</div>}

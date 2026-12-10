@@ -30,7 +30,7 @@ describe("order chat", () => {
     const capSock = await socket(ctx.base, cap.socketToken);
     const custSock = await socket(ctx.base, c.socketToken);
     try {
-      expect(await c.api.ok("GET", `/customer/orders/${o.id}/messages`)).toEqual({ open: true, items: [] });
+      expect(await c.api.ok("GET", `/customer/orders/${o.id}/messages`)).toEqual({ open: true, blocked: null, items: [] });
 
       const m1 = await c.api.ok("POST", `/customer/orders/${o.id}/messages`, { kind: "text", body: "السيارة بالموقف الخلفي" });
       expect(m1).toMatchObject({ sender_type: "customer", kind: "text", body: "السيارة بالموقف الخلفي", read_at: null });
@@ -91,5 +91,39 @@ describe("order chat", () => {
     expect((await c.api.post(`/customer/orders/${o.id}/messages`, { kind: "text", body: "   " })).status).toBe(400);
     expect((await c.api.post(`/customer/orders/${o.id}/messages`, { kind: "text", body: "x".repeat(1001) })).status).toBe(400);
     expect((await c.api.post(`/customer/orders/${o.id}/messages`, { kind: "location", lat: 999, lng: 0 })).status).toBe(400);
+  });
+
+  it("lets either side report a message to staff and block the other person", async () => {
+    const { cap, c, o } = await acceptedOrder();
+    const bad = await cap.api.ok("POST", `/captain/orders/${o.id}/messages`, { kind: "text", body: "رسالة مزعجة" });
+    const mine = await c.api.ok("POST", `/customer/orders/${o.id}/messages`, { kind: "text", body: "رسالتي" });
+
+    // Report: only the other side's messages, and staff are told.
+    expect((await c.api.post(`/customer/orders/${o.id}/messages/${mine.id}/report`, { reason: "abuse" })).status).toBe(404);
+    expect((await c.api.post(`/customer/orders/${o.id}/messages/not-a-uuid/report`, {})).status).toBe(404);
+    await c.api.ok("POST", `/customer/orders/${o.id}/messages/${bad.id}/report`, { reason: "abuse" });
+    const seen = await c.api.ok("GET", `/customer/orders/${o.id}/messages`);
+    expect(seen.items.find((m: any) => m.id === bad.id).reported).toBe(true);
+    const detail = await admin.ok("GET", `/admin/orders/${o.id}`);
+    expect(detail.messages.find((m: any) => m.id === bad.id)).toMatchObject({ report_reason: "abuse" });
+    expect(detail.messages.find((m: any) => m.id === bad.id).reported_at).toBeTruthy();
+    const notes = await admin.ok("GET", "/admin/notifications");
+    expect(JSON.stringify(notes)).toContain("chat_report");
+
+    // Block: neither side can send, and the customer no longer sees the captain's messages.
+    expect(await c.api.ok("POST", `/customer/orders/${o.id}/messages/block`)).toMatchObject({ blocked: "me" });
+    const r1 = await cap.api.post(`/captain/orders/${o.id}/messages`, { kind: "text", body: "مرحبا" });
+    expect(r1.status).toBe(409);
+    expect(r1.body.error.code).toBe("chat_blocked");
+    expect((await c.api.post(`/customer/orders/${o.id}/messages`, { kind: "text", body: "مرحبا" })).status).toBe(409);
+    const custView = await c.api.ok("GET", `/customer/orders/${o.id}/messages`);
+    expect(custView.blocked).toBe("me");
+    expect(custView.items.map((m: any) => m.id)).toEqual([mine.id]);
+    expect((await cap.api.ok("GET", `/captain/orders/${o.id}/messages`)).blocked).toBe("them");
+
+    // Unblock restores the conversation.
+    expect(await c.api.ok("DELETE", `/customer/orders/${o.id}/messages/block`)).toMatchObject({ blocked: null });
+    await cap.api.ok("POST", `/captain/orders/${o.id}/messages`, { kind: "text", body: "شكراً" });
+    expect((await c.api.ok("GET", `/customer/orders/${o.id}/messages`)).items).toHaveLength(3);
   });
 });

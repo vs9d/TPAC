@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Check, CheckCheck, MapPin, MessageCircle, Send } from "lucide-react";
+import { Ban, Camera, Check, CheckCheck, Flag, MapPin, MessageCircle, Send } from "lucide-react";
 import type { Api } from "./api";
 import { L, time } from "./i18n";
 import { useSocketEvent, type SocketHandle } from "./socket";
@@ -8,7 +8,13 @@ import { Sheet, useToast } from "./ui";
 export type ChatMessage = {
   id: string; order_id: string; sender_type: "customer" | "captain"; kind: "text" | "quick" | "location" | "photo";
   body: string | null; lat: number | null; lng: number | null; url: string | null; created_at: string; read_at: string | null;
+  reported?: boolean;
 };
+type Blocked = "me" | "them" | null;
+const REASONS: [string, string, string][] = [
+  ["abuse", "إساءة أو تهديد", "Abuse or threats"], ["inappropriate", "محتوى غير لائق", "Inappropriate content"],
+  ["spam", "رسائل مزعجة", "Spam"], ["other", "سبب آخر", "Something else"],
+];
 type Side = "customer" | "captain";
 
 const QUICK: Record<Side, [string, string][]> = {
@@ -28,6 +34,9 @@ export function OrderChat({ api, sock, base, orderId, side, peer, autoOpen }: {
   const toast = useToast();
   const [items, setItems] = useState<ChatMessage[]>([]);
   const [open, setOpen] = useState(false);
+  const [blocked, setBlocked] = useState<Blocked>(null);
+  const [reporting, setReporting] = useState<ChatMessage | null>(null);
+  const [confirmBlock, setConfirmBlock] = useState(false);
   const [show, setShow] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,7 +45,10 @@ export function OrderChat({ api, sock, base, orderId, side, peer, autoOpen }: {
   const path = `${base}/orders/${orderId}/messages`;
 
   const load = useCallback(async () => {
-    try { const r = await api.get<{ open: boolean; items: ChatMessage[] }>(path); setItems(r.items); setOpen(r.open); } catch { /* the order screen shows its own errors */ }
+    try {
+      const r = await api.get<{ open: boolean; blocked: Blocked; items: ChatMessage[] }>(path);
+      setItems(r.items); setOpen(r.open); setBlocked(r.blocked ?? null);
+    } catch { /* the order screen shows its own errors */ }
   }, [api, path]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (autoOpen) setShow(true); }, [autoOpen]);
@@ -46,7 +58,7 @@ export function OrderChat({ api, sock, base, orderId, side, peer, autoOpen }: {
 
   const markRead = useCallback(() => { void api.post(`${path}/read`).catch(() => {}); }, [api, path]);
   useSocketEvent(sock, "order:message", (m: ChatMessage) => {
-    if (m.order_id !== orderId) return;
+    if (m.order_id !== orderId || (blocked === "me" && m.sender_type !== side)) return;
     setItems((xs) => (xs.some((x) => x.id === m.id) ? xs : [...xs, m]));
     if (show && m.sender_type !== side) markRead();
   });
@@ -70,7 +82,12 @@ export function OrderChat({ api, sock, base, orderId, side, peer, autoOpen }: {
   const send = async (body: object) => {
     setBusy(true);
     try { add(await api.post<ChatMessage>(path, body)); return true; }
-    catch (e: any) { toast.error(e?.message ?? L("تعذّر الإرسال", "Couldn't send")); if (e?.code === "chat_closed") setOpen(false); return false; }
+    catch (e: any) {
+      toast.error(e?.message ?? L("تعذّر الإرسال", "Couldn't send"));
+      if (e?.code === "chat_closed") setOpen(false);
+      if (e?.code === "chat_blocked") void load();
+      return false;
+    }
     finally { setBusy(false); }
   };
   const sendText = async () => { const t = text.trim(); if (t && (await send({ kind: "text", body: t }))) setText(""); };
@@ -91,6 +108,24 @@ export function OrderChat({ api, sock, base, orderId, side, peer, autoOpen }: {
     finally { setBusy(false); if (file.current) file.current.value = ""; }
   };
 
+  const report = async (m: ChatMessage, reason: string) => {
+    setReporting(null);
+    try {
+      await api.post(`${path}/${m.id}/report`, { reason });
+      setItems((xs) => xs.map((x) => (x.id === m.id ? { ...x, reported: true } : x)));
+      toast.success(L("وصل بلاغك لفريق مركار، شكراً لك", "Thanks — your report was sent to the mrcar team"));
+    } catch (e: any) { toast.error(e?.message ?? L("تعذّر إرسال البلاغ", "Couldn't send the report")); }
+  };
+  const block = async (on: boolean) => {
+    setConfirmBlock(false);
+    try {
+      await (on ? api.post(`${path}/block`) : api.req("DELETE", `${path}/block`));
+      await load();
+      toast.success(on ? L("تم الحظر، لن تصلك رسائله", "Blocked — you won't get their messages") : L("أُلغي الحظر", "Unblocked"));
+    } catch (e: any) { toast.error(e?.message ?? L("تعذّر تنفيذ الطلب", "Something went wrong")); }
+  };
+  const canSend = open && !blocked;
+
   if (!open && !items.length) return null;
   return (
     <>
@@ -99,8 +134,31 @@ export function OrderChat({ api, sock, base, orderId, side, peer, autoOpen }: {
         {unread > 0 && <span className="chat-count num">{unread}</span>}
       </button>
       <Sheet open={show} onClose={() => setShow(false)} title={<span>{peer}<span className="xs muted chat-sub">{open ? L("المحادثة متاحة أثناء الطلب", "Available during the order") : L("انتهت المحادثة بانتهاء الطلب", "Closed: the order has ended")}</span></span>}>
+        <div className="chat-tools">
+          {blocked === "me"
+            ? <button className="btn ghost sm" onClick={() => void block(false)}><Ban size={15} /> {L("إلغاء الحظر", "Unblock")}</button>
+            : <button className="btn ghost sm danger-text" onClick={() => setConfirmBlock(true)}><Ban size={15} /> {L("حظر", "Block")}</button>}
+        </div>
+        {confirmBlock && (
+          <div className="chat-panel">
+            <div className="small">{L(`حظر ${peer}؟ ما راح يكدر يراسلك، وما راح تشوف رسائله. فريق مركار يُبلَّغ بالحظر.`, `Block ${peer}? They won't be able to message you and you won't see their messages. The mrcar team is told.`)}</div>
+            <div className="chat-panel-actions">
+              <button className="btn danger sm" onClick={() => void block(true)}>{L("حظر", "Block")}</button>
+              <button className="btn ghost sm" onClick={() => setConfirmBlock(false)}>{L("إلغاء", "Cancel")}</button>
+            </div>
+          </div>
+        )}
+        {reporting && (
+          <div className="chat-panel">
+            <div className="small">{L("ليش تبلّغ عن هالرسالة؟ يوصل البلاغ لفريق مركار.", "Why are you reporting this message? The mrcar team will review it.")}</div>
+            <div className="chat-panel-actions wrap">
+              {REASONS.map(([k, ar, en]) => <button key={k} className="chip" onClick={() => void report(reporting, k)}>{L(ar, en)}</button>)}
+              <button className="btn ghost sm" onClick={() => setReporting(null)}>{L("إلغاء", "Cancel")}</button>
+            </div>
+          </div>
+        )}
         <div className="chat-list" ref={list}>
-          {!items.length && <div className="chat-empty muted small">{L("ابدأ المحادثة برسالة أو اختر ردّاً سريعاً", "Start with a message or pick a quick reply")}</div>}
+          {!items.length && !blocked && <div className="chat-empty muted small">{L("ابدأ المحادثة برسالة أو اختر ردّاً سريعاً", "Start with a message or pick a quick reply")}</div>}
           {items.map((m) => {
             const mine = m.sender_type === side;
             return (
@@ -110,12 +168,20 @@ export function OrderChat({ api, sock, base, orderId, side, peer, autoOpen }: {
                   <a className="chat-loc" href={mapsUrl(m.lat, m.lng)} target="_blank" rel="noreferrer"><MapPin size={16} /> {mine ? L("أرسلت موقعك", "You shared your location") : L("الموقع — افتح بالخريطة", "Location — open in maps")}</a>
                 )}
                 {(m.kind === "text" || m.kind === "quick") && <div className="chat-text">{m.body}</div>}
-                <div className="chat-meta xs">{time(m.created_at)}{mine && (m.read_at ? <CheckCheck size={13} aria-label={L("مقروءة", "Read")} /> : <Check size={13} aria-label={L("أُرسلت", "Sent")} />)}</div>
+                <div className="chat-meta xs">
+                  {!mine && (m.reported
+                    ? <span className="chat-reported">{L("تم الإبلاغ", "Reported")}</span>
+                    : <button className="chat-flag" onClick={() => setReporting(m)} aria-label={L("الإبلاغ عن الرسالة", "Report message")}><Flag size={12} /></button>)}
+                  {time(m.created_at)}{mine && (m.read_at ? <CheckCheck size={13} aria-label={L("مقروءة", "Read")} /> : <Check size={13} aria-label={L("أُرسلت", "Sent")} />)}
+                </div>
               </div>
             );
           })}
         </div>
-        {open && (
+        {open && blocked && (
+          <div className="chat-blocked small muted">{blocked === "me" ? L("حظرت هذا الشخص، فالمراسلة متوقفة.", "You blocked this person, so messaging is off.") : L("المراسلة غير متاحة. تكدر تتواصل ويا الدعم إذا تحتاج مساعدة.", "Messaging isn't available. Contact support if you need help.")}</div>
+        )}
+        {canSend && (
           <>
             <div className="chat-quick">
               {QUICK[side].map(([ar, en]) => <button key={ar} className="chip" disabled={busy} onClick={() => void send({ kind: "quick", body: L(ar, en) })}>{L(ar, en)}</button>)}
