@@ -77,6 +77,8 @@ jobs:
           plutil -replace NSLocationWhenInUseUsageDescription -string "يستخدم مركار كابتن موقعك لإرشادك إلى سيارة الزبون ومشاركة وصولك معه أثناء الطلب. mrcar Captain uses your location to guide you to the customer and share your arrival during an order." "$P"
           plutil -replace NSCameraUsageDescription -string "يستخدم مركار كابتن الكاميرا لتصوير السيارة قبل الغسيل وبعده ولتصوير مستمسكاتك. mrcar Captain uses the camera for before/after photos of the car and your documents." "$P"
           /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$P"
+          # The captain icon: the mrcar icon with a black CAPTAIN label.
+          cp markar/mobile/icons/captain-1024.png markar/mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
       - name: Copy the web shell into the iOS project
         working-directory: markar/mobile
         run: npx cap sync ios

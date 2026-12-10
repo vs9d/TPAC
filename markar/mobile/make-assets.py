@@ -35,6 +35,23 @@ for d, legacy, fg in [("mdpi", 48, 108), ("hdpi", 72, 162), ("xhdpi", 96, 216), 
     canvas.paste(square.resize((s, s), Image.LANCZOS), (o, o))
     canvas.save(os.path.join(folder, "ic_launcher_foreground.png"))
 
+# Captain app: the same icon with a black CAPTAIN label (icons/captain-1024.png), as Android flavor resources.
+cap = Image.open(os.path.join("icons", "captain-1024.png")).convert("RGBA")
+CAP_RES = os.path.join("android", "app", "src", "captain", "res")
+def rounded_corners(im, r=0.2237):
+    m = Image.new("L", (im.width * 4, im.height * 4), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, m.width - 1, m.height - 1), radius=round(m.width * r), fill=255)
+    out = im.copy(); out.putalpha(m.resize(im.size, Image.LANCZOS)); return out
+for d, legacy, fg in [("mdpi", 48, 108), ("hdpi", 72, 162), ("xhdpi", 96, 216), ("xxhdpi", 144, 324), ("xxxhdpi", 192, 432)]:
+    folder = os.path.join(CAP_RES, f"mipmap-{d}"); os.makedirs(folder, exist_ok=True)
+    small = cap.resize((legacy, legacy), Image.LANCZOS)
+    rounded_corners(small).save(os.path.join(folder, "ic_launcher.png"))
+    circle(small).save(os.path.join(folder, "ic_launcher_round.png"))
+    canvas = Image.new("RGBA", (fg, fg), (0, 0, 0, 0))
+    s = round(fg * 0.75); o = (fg - s) // 2
+    canvas.paste(cap.resize((s, s), Image.LANCZOS), (o, o))
+    canvas.save(os.path.join(folder, "ic_launcher_foreground.png"))
+
 with open(os.path.join(RES, "values", "ic_launcher_background.xml"), "w") as f:
     f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FECA02</color>\n</resources>\n')
 
