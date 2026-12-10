@@ -19,12 +19,15 @@ import { Gifts } from "./Gifts";
 import { Loyalty } from "./Loyalty";
 import { Profile, ContentPage } from "./Profile";
 import { PayReturn } from "./PayReturn";
+import { registerNativePush } from "../shared/nativePush";
 import { GuestTab, NeedAccount, SignInPage, Splash } from "./Welcome";
 
 /** Opens straight on the home page — signed in or not. An account is asked for only when ordering or opening personal screens. */
 function App() {
   const [authed, setAuthed] = useState(api.loggedIn);
   useEffect(() => api.onAuthChange(() => setAuthed(api.loggedIn)), []);
+  // Inside the store app: ask for notification permission once signed in (booking reminders, captain on the way…).
+  useEffect(() => { if (authed) void registerNativePush(api, "/customer", "customer"); }, [authed]);
   return <><Splash /><Main authed={authed} /></>;
 }
 

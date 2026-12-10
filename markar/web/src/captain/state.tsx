@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { L } from "../shared/i18n";
+import { registerNativePush } from "../shared/nativePush";
 import { playTone, stopTone, type SoundCfg } from "../shared/sound";
 import { useConnected, useSocketEvent } from "../shared/socket";
 import { useToast } from "../shared/ui";
@@ -34,7 +35,7 @@ export function CaptainProvider({ children }: { children: ReactNode }) {
       setMe(m); setOrder(cur.order); setOffer(cur.offer); setPoolState(pl ?? []); setError(null);
     } catch (e: any) { setError(e.message); } finally { setLoading(false); }
   }, []);
-  useEffect(() => { void refresh(); api.get("/config").then(setConfig).catch(() => {}); }, [refresh]);
+  useEffect(() => { void refresh(); api.get("/config").then(setConfig).catch(() => {}); void registerNativePush(api, "/captain", "captain"); }, [refresh]);
   // Re-sync after every reconnect (offers may have expired meanwhile) and flush queued GPS fixes.
   useEffect(() => { if (connected) { flushQueue(); void refresh(); } }, [connected]);
   // GPS runs while online or on a job.

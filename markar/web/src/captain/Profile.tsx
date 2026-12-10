@@ -4,6 +4,7 @@ import { Award, BarChart3, Bell, Camera, Check, FileText, Globe, LogOut, MapPin,
 import { useLoad } from "../shared/hooks";
 import { date, dateTime, L, money, pick, time, useI18n } from "../shared/i18n";
 import { enablePush } from "../shared/push";
+import { nativeToken } from "../shared/nativePush";
 import { paymentLabel, statusLabel, StatusBadge } from "../shared/status";
 import { Avatar, Badge, Button, Empty, ErrorBox, Field, Skeleton, SkeletonCards, Stars, useConfirm, useToast } from "../shared/ui";
 import { Sessions } from "../customer/Profile";
@@ -117,7 +118,7 @@ export function CaptainProfile() {
         <Button variant="soft-danger" block icon={<LogOut size={18} />} onClick={async () => {
           if (me.is_online) { toast.error(L("حوّل نفسك إلى غير متاح أولاً", "Go offline first")); return; }
           if (!(await confirm.ask({ title: L("تسجيل الخروج؟", "Sign out?"), confirm: L("خروج", "Sign out") }))) return;
-          await api.post("/captain/logout").catch(() => {}); api.setTokens(null);
+          await api.post("/captain/logout", { nativeToken: nativeToken() }).catch(() => {}); api.setTokens(null);
         }}>{L("تسجيل الخروج", "Sign out")}</Button>
       </main>
       <Sessions open={sessions} onClose={() => setSessions(false)} base="/captain" client={api} />

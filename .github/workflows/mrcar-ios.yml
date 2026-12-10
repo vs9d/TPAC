@@ -126,7 +126,7 @@ jobs:
           security find-identity -v -p codesigning "$KC"
 
           # 3. manual signing on the app target only (Swift packages stay unsigned)
-          TEAM="$TEAM" PROFILE_NAME="$PROFILE_NAME" BUNDLE="$BUNDLE" ruby -e '
+          TEAM="$TEAM" PROFILE_NAME="$PROFILE_NAME" BUNDLE="$BUNDLE" PUSH="${PUSH:-0}" ruby -e '
             require "xcodeproj"
             pr = Xcodeproj::Project.open(ENV["PROJECT"])
             pr.targets.select { |t| t.respond_to?(:product_type) && t.product_type == "com.apple.product-type.application" }.each do |t|
@@ -138,10 +138,11 @@ jobs:
                 s["CODE_SIGN_IDENTITY[sdk=iphoneos*]"] = "Apple Distribution"
                 s["PROVISIONING_PROFILE_SPECIFIER"] = ENV["PROFILE_NAME"]
                 s["PRODUCT_BUNDLE_IDENTIFIER"] = ENV["BUNDLE"]
+                s["CODE_SIGN_ENTITLEMENTS"] = "App/App.entitlements" if ENV["PUSH"] == "1"
                 s.delete("PROVISIONING_PROFILE")
               end
               (pr.root_object.attributes["TargetAttributes"] ||= {})[t.uuid] = { "ProvisioningStyle" => "Manual", "DevelopmentTeam" => ENV["TEAM"] }
-              puts "signing #{t.name} (#{ENV["BUNDLE"]}): Manual / Apple Distribution / #{ENV["PROFILE_NAME"]}"
+              puts "signing #{t.name} (#{ENV["BUNDLE"]}): Manual / Apple Distribution / #{ENV["PROFILE_NAME"]} / push=#{ENV["PUSH"]}"
             end
             pr.save'
 

@@ -6,6 +6,7 @@ import { useLoad } from "../shared/hooks";
 import { ago, isRtl, L, money, num, pick, useI18n } from "../shared/i18n";
 import { enablePush } from "../shared/push";
 import { Badge, Button, Empty, ErrorBox, Field, Sheet, Skeleton, useConfirm, useToast } from "../shared/ui";
+import { nativeToken } from "../shared/nativePush";
 import { api, useData } from "./ctx";
 import { VehicleForm } from "./OrderFlow";
 import { Page } from "./Shell";
@@ -172,7 +173,7 @@ function MemberProfile() {
         )}
         <Button variant="soft-danger" block icon={<LogOut size={18} />} onClick={async () => {
           if (!(await confirm.ask({ title: L("تسجيل الخروج؟", "Sign out?"), confirm: L("خروج", "Sign out") }))) return;
-          await api.post("/customer/logout").catch(() => {});
+          await api.post("/customer/logout", { nativeToken: nativeToken() }).catch(() => {});
           const staff = staffApi();
           if (staff.loggedIn) { await staff.post("/admin/logout").catch(() => {}); staff.setTokens(null); }
           api.setTokens(null);

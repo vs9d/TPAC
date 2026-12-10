@@ -48,7 +48,7 @@ async function otpLogin(page, phone, name) {
     step("captain signs up");
     await cap.goto(`${BASE}/captain`);
     await otpLogin(cap, CAP_PHONE, "كابتن الاختبار");
-    await cap.getByText("حسابك قيد المراجعة").waitFor({ timeout: 15000 });
+    await cap.getByText("أهلاً بك في فريق كباتن مركار").waitFor({ timeout: 15000 });
     await shot(cap, "captain-pending");
 
     step("admin logs in and activates captain");
@@ -69,7 +69,7 @@ async function otpLogin(page, phone, name) {
 
     step("captain goes online");
     await cap.waitForTimeout(1500);
-    if (await cap.getByText("حسابك قيد المراجعة").count()) await cap.reload();
+    if (await cap.getByText("أهلاً بك في فريق كباتن مركار").count()) await cap.reload();
     await cap.getByText("أنت غير متاح").waitFor({ timeout: 15000 });
     await cap.locator(".switch, [role=switch]").first().click();
     await cap.getByText("أنت متاح لاستقبال الطلبات").waitFor({ timeout: 15000 });

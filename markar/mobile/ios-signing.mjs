@@ -62,6 +62,19 @@ if (!bundle) {
   bundle = (await api("POST", "/bundleIds", { data: { type: "bundleIds", attributes: { identifier: BUNDLE, name, platform: "IOS" } } })).data;
 }
 
+// 1b. push notifications on the App ID (so the profile carries aps-environment); the build adds the entitlement only if this worked
+let push = false;
+try {
+  const caps = await api("GET", `/bundleIds/${bundle.id}/bundleIdCapabilities?limit=200`);
+  push = caps.data.some((c) => c.attributes.capabilityType === "PUSH_NOTIFICATIONS");
+  if (!push) {
+    await api("POST", "/bundleIdCapabilities", { data: { type: "bundleIdCapabilities", attributes: { capabilityType: "PUSH_NOTIFICATIONS" },
+      relationships: { bundleId: { data: { type: "bundleIds", id: bundle.id } } } } });
+    console.error(`Enabled push notifications on ${BUNDLE}`);
+    push = true;
+  }
+} catch (e) { console.error(`Push capability not enabled (${e.message}); building without push`); }
+
 // 2. a distribution certificate from a key made here
 const keyPem = join(OUT, "dist.key");
 const csrPem = join(OUT, "dist.csr");
@@ -113,3 +126,4 @@ const q = (v) => `'${String(v).replace(/'/g, "'\\''")}'`; // shell-quoted, for `
 console.log(`PROFILE_NAME=${q(name)}`);
 console.log(`PROFILE_UUID=${q(uuid)}`);
 console.log(`P12=${q(p12)}`);
+console.log(`PUSH=${push ? 1 : 0}`);
