@@ -52,7 +52,10 @@ export class Api {
     const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
     if (!res.ok) {
       if (res.status === 401 && this.tokens) this.setTokens(null);
-      throw new ApiError(res.status, data?.error?.code ?? "error", data?.error?.message ?? "حدث خطأ، حاول مجدداً");
+      // 502/503/504 without our JSON body come from the host while the server restarts (deploys).
+      const restarting = !data?.error && res.status >= 502 && res.status <= 504;
+      throw new ApiError(res.status, data?.error?.code ?? (restarting ? "restarting" : "error"),
+        data?.error?.message ?? (restarting ? "يتم تحديث الخدمة الآن، حاول بعد دقيقة" : "حدث خطأ، حاول مجدداً"));
     }
     return data as T;
   }
