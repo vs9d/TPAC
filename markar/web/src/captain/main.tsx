@@ -2,7 +2,9 @@ import { PillNav, ScrollTop } from "../shared/nav";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Outlet, Route, Routes } from "react-router-dom";
-import { Briefcase, History as HistoryIcon, User, Wallet } from "lucide-react";
+import { Briefcase, CalendarDays, History as HistoryIcon, User, Wallet } from "lucide-react";
+import { Splash } from "../shared/splash";
+import { CaptainSchedule } from "./Schedule";
 import "../shared/styles.css";
 import { I18nProvider, L } from "../shared/i18n";
 import { OtpLogin } from "../shared/login";
@@ -23,6 +25,7 @@ function Shell() {
       <Outlet />
       <PillNav items={[
         { to: "/", end: true, icon: <Briefcase size={21} />, label: order ? L("الطلب الحالي", "Current job") : L("العمل", "Work"), dot: !!order },
+        { to: "/schedule", icon: <CalendarDays size={21} />, label: L("جدولي", "Schedule") },
         { to: "/history", icon: <HistoryIcon size={21} />, label: L("الطلبات", "Orders") },
         { to: "/wallet", icon: <Wallet size={21} />, label: L("أرباحي", "Earnings") },
         { to: "/profile", icon: <User size={21} />, label: L("حسابي", "Account") },
@@ -43,6 +46,7 @@ function App() {
       <Routes>
         <Route element={<Shell />}>
           <Route index element={<Work />} />
+          <Route path="schedule" element={<CaptainSchedule />} />
           <Route path="history" element={<History />} />
           <Route path="history/:id" element={<HistoryDetail />} />
           <Route path="wallet" element={<CaptainWallet />} />
@@ -57,5 +61,5 @@ function App() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode><I18nProvider><ToastProvider><BrowserRouter basename="/captain"><App /></BrowserRouter></ToastProvider></I18nProvider></StrictMode>,
+  <StrictMode><I18nProvider><ToastProvider><BrowserRouter basename="/captain"><Splash tag="CAPTAIN" /><App /></BrowserRouter></ToastProvider></I18nProvider></StrictMode>,
 );

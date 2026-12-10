@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { L } from "../shared/i18n";
-import { chime } from "../shared/push";
+import { playTone, stopTone, type SoundCfg } from "../shared/sound";
 import { useConnected, useSocketEvent } from "../shared/socket";
 import { useToast } from "../shared/ui";
 import { api, sock } from "./ctx";
@@ -8,8 +8,10 @@ import { flushQueue, track } from "./tracker";
 
 const ACTIVE = ["accepted", "en_route", "arrived", "washing"];
 type Offer = { offer: { id: string; order_id: string; expires_at: string; distance_m: number; eta_seconds: number; timeout_sec: number }; order: any };
+export type PoolItem = { order: any; distance_m: number; eta_seconds: number; expires_at: string; timeout_sec: number };
 type Ctx = { me: any; setMe: (m: any) => void; order: any; setOrder: (o: any) => void; offer: Offer | null; setOffer: (o: Offer | null) => void;
-  refresh: () => Promise<void>; loading: boolean; error: string | null };
+  refresh: () => Promise<void>; loading: boolean; error: string | null; config: any; pool: PoolItem[]; setPool: (fn: (p: PoolItem[]) => PoolItem[]) => void;
+  scheduleVersion: number };
 const C = createContext<Ctx>(null as any);
 
 export function CaptainProvider({ children }: { children: ReactNode }) {
@@ -18,22 +20,36 @@ export function CaptainProvider({ children }: { children: ReactNode }) {
   const [offer, setOffer] = useState<Offer | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [config, setConfig] = useState<any>(null);
+  const [pool, setPoolState] = useState<PoolItem[]>([]);
+  const [scheduleVersion, setScheduleVersion] = useState(0);
+  const setPool = useCallback((fn: (p: PoolItem[]) => PoolItem[]) => setPoolState(fn), []);
+  const sounds = (config?.sounds ?? null) as SoundCfg | null;
   const toast = useToast();
   const connected = useConnected(sock);
 
   const refresh = useCallback(async () => {
     try {
-      const [m, cur] = await Promise.all([api.get("/captain/me"), api.get("/captain/current")]);
-      setMe(m); setOrder(cur.order); setOffer(cur.offer); setError(null);
+      const [m, cur, pl] = await Promise.all([api.get("/captain/me"), api.get("/captain/current"), api.get("/captain/pool").catch(() => [])]);
+      setMe(m); setOrder(cur.order); setOffer(cur.offer); setPoolState(pl ?? []); setError(null);
     } catch (e: any) { setError(e.message); } finally { setLoading(false); }
   }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { void refresh(); api.get("/config").then(setConfig).catch(() => {}); }, [refresh]);
   // Re-sync after every reconnect (offers may have expired meanwhile) and flush queued GPS fixes.
   useEffect(() => { if (connected) { flushQueue(); void refresh(); } }, [connected]);
   // GPS runs while online or on a job.
   useEffect(() => { track({ online: !!me?.is_online, job: !!order }); }, [me?.is_online, !!order]);
 
-  useSocketEvent(sock, "offer:new", (p: Offer) => { setOffer(p); chime(); });
+  useSocketEvent(sock, "offer:new", (p: Offer) => { setOffer(p); playTone(sounds, "new_order", true); });
+  // Zone pool: every captain in the area sees the order; it disappears for everyone once someone takes it.
+  useSocketEvent(sock, "pool:new", (p: PoolItem) => {
+    setPoolState((cur) => [p, ...cur.filter((x) => x.order.id !== p.order.id)]);
+    playTone(sounds, "new_order");
+  });
+  useSocketEvent(sock, "pool:gone", (p: any) => setPoolState((cur) => cur.filter((x) => x.order.id !== p.order_id)));
+  useSocketEvent(sock, "schedule:update", () => setScheduleVersion((v) => v + 1));
+  // Stop the ringing as soon as the offer is answered, taken or gone.
+  useEffect(() => { if (!offer) stopTone(); }, [offer]);
   useSocketEvent(sock, "offer:cancelled", (p: any) => {
     setOffer((cur) => {
       if (cur?.offer.order_id !== p.order_id) return cur;
@@ -55,8 +71,9 @@ export function CaptainProvider({ children }: { children: ReactNode }) {
       return null;
     });
   });
-  useSocketEvent(sock, "notification", (n: any) => { if (!["offer", "order_cancelled", "order_reassigned"].includes(n.kind)) toast.info(n.body, n.title); if (["account", "auto_offline", "assigned", "document"].includes(n.kind)) void refresh(); });
+  useSocketEvent(sock, "notification", (n: any) => { if (!["offer", "pool", "order_cancelled", "order_reassigned"].includes(n.kind)) toast.info(n.body, n.title); if (["account", "auto_offline", "assigned", "document"].includes(n.kind)) void refresh();
+    if (["booking_new", "booking_start", "assigned", "order_cancelled", "order_reassigned"].includes(n.kind)) { setScheduleVersion((v) => v + 1); if (n.kind !== "order_cancelled") playTone(sounds, "important"); } });
 
-  return <C.Provider value={{ me, setMe, order, setOrder, offer, setOffer, refresh, loading, error }}>{children}</C.Provider>;
+  return <C.Provider value={{ me, setMe, order, setOrder, offer, setOffer, refresh, loading, error, config, pool, setPool, scheduleVersion }}>{children}</C.Provider>;
 }
 export const useCaptain = () => useContext(C);

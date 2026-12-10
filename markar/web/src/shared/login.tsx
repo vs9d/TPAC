@@ -114,7 +114,7 @@ export function OtpLogin({ api, audience, title, subtitle, askName = true, refer
       <div className="onb-art">
         {photos.map((src, i) => <img key={src} className="photo" src={src} alt="" style={{ opacity: i === slide ? 1 : 0, transition: "opacity .8s ease", transform: i === slide ? "scale(1.04)" : "scale(1)", transitionProperty: "opacity, transform", transitionDuration: ".8s, 6s" }} />)}
         <div className="onb-top">
-          <span className="glass" style={{ borderRadius: 18, padding: "6px 10px 6px 6px", display: "inline-flex" }}><Logo size={30} /></span>
+          <span className="glass" style={{ borderRadius: 18, padding: "6px 10px 6px 6px", display: "inline-flex", alignItems: "center", gap: 8 }}><Logo size={30} />{audience === "captain" && <b className="captain-tag" dir="ltr">CAPTAIN</b>}</span>
           <button className="btn sm glass" style={{ borderRadius: 999, color: "var(--text)" }} onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? "English" : "العربية"}</button>
         </div>
       </div>

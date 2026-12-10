@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Bell, Car, CheckCircle2, Clock, FileWarning, MapPin, Navigation, Phone, Power, ShieldAlert, Sparkles, Wallet, WifiOff, X } from "lucide-react";
+import { AlertTriangle, Bell, CalendarClock, Camera, Car, CheckCircle2, Clock, FileWarning, ImagePlus, MapPin, Navigation, Phone, Power, ShieldAlert, Sparkles, Users, Wallet, WifiOff, X } from "lucide-react";
 import { useLoad, useNow } from "../shared/hooks";
 import { ago, km, L, mins, money, num, pick } from "../shared/i18n";
 import { MapView, navUrl, wazeUrl, type MapMarker } from "../shared/map";
@@ -9,7 +9,10 @@ import { useConnected } from "../shared/socket";
 import { paymentLabel, statusLabel, StatusBadge } from "../shared/status";
 import { Avatar, Badge, Button, ErrorBox, Logo, Ring, Sheet, Skeleton, Switch, useConfirm, useToast } from "../shared/ui";
 import { api, sock } from "./ctx";
-import { useCaptain } from "./state";
+import { useCaptain, type PoolItem } from "./state";
+import { Onboarding } from "./Onboarding";
+import { NextBooking } from "./Schedule";
+import { clock, slotLabel } from "../shared/when";
 import { currentFix, useTracker } from "./tracker";
 
 export function Work() {
@@ -25,8 +28,10 @@ export function Work() {
         <button className="btn round" onClick={() => setNotif(true)} aria-label={L("الإشعارات", "Notifications")}><Bell size={20} /></button>
       </div>
       <main className="app-main stack">
-        {me.status !== "active" ? <AccountGate me={me} /> : order ? <Job /> : <>
+        {me.status === "pending_review" ? <Onboarding /> : me.status !== "active" ? <AccountGate me={me} /> : order ? <Job /> : <>
           <OnlineCard />
+          <PoolList />
+          <NextBooking />
           <Today />
         </>}
       </main>
@@ -165,11 +170,13 @@ function Today() {
 // ------------------------------------------------------------------ offer
 function OfferSheet() {
   const { offer, setOffer, setOrder, me } = useCaptain();
+  const t = useTracker();
   const toast = useToast();
   const now = useNow(250);
   const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
   if (!offer) return null;
   const o = offer.order;
+  const fix = t.last;
   const left = Math.max(0, Math.ceil((new Date(offer.offer.expires_at).getTime() - now) / 1000));
   const pct = (left / (offer.offer.timeout_sec || 30)) * 100;
   const c = me?.commission;
@@ -193,7 +200,13 @@ function OfferSheet() {
             <div className="small" style={{ opacity: .75 }}>{pick(o, "vehicle_type")} • {o.vehicle_snapshot?.make} {o.vehicle_snapshot?.model}</div></div>
           <div className="offer-ring" style={{ ["--p" as any]: pct }}><span className="num">{left}</span></div>
         </div>
-        <div className="grid-3" style={{ marginTop: 16 }}>
+        <div className="offer-map">
+          <MapView center={{ lat: o.lat, lng: o.lng }} zoom={14} fit fitKey={offer.offer.id}
+            markers={[{ id: "dest", kind: "customer", lat: o.lat, lng: o.lng }, ...(fix ? [{ id: "me", kind: "captain" as const, lat: fix.lat, lng: fix.lng, heading: fix.heading, state: "available" as const }] : [])]}
+            lines={fix ? [{ id: "l", points: [[fix.lat, fix.lng], [o.lat, o.lng]], dashed: true, color: "#feca02" }] : []} />
+        </div>
+        {o.scheduled_at && <div className="row small offer-when"><CalendarClock size={15} />{L("موعد محجوز", "Booked for")}: <b>{slotLabel(o.scheduled_at)}</b></div>}
+        <div className="grid-3" style={{ marginTop: 14 }}>
           <div><div className="xs" style={{ opacity: .6 }}>{L("المسافة", "Distance")}</div><b className="num">{km(offer.offer.distance_m)}</b></div>
           <div><div className="xs" style={{ opacity: .6 }}>{L("الوصول", "ETA")}</div><b className="num">{mins(offer.offer.eta_seconds)}</b></div>
           <div><div className="xs" style={{ opacity: .6 }}>{L("ربحك التقديري", "Est. earning")}</div><b className="num" style={{ color: "var(--sun-500)" }}>{est == null ? "—" : money(est)}</b></div>
@@ -301,6 +314,7 @@ function Job() {
         </div>
       </div>
 
+      <PhotosCard order={order} />
       {next && <div className="job-action"><Button variant="primary" size="lg" block loading={busy} onClick={act}>{L(next.ar, next.en)}</Button></div>}
       <Button variant="ghost" block icon={<AlertTriangle size={16} />} onClick={() => setIssue(true)}>{L("الإبلاغ عن مشكلة", "Report a problem")}</Button>
       <IssueSheet open={issue} onClose={() => setIssue(false)} orderId={order.id} />
@@ -324,5 +338,86 @@ function IssueSheet({ open, onClose, orderId }: { open: boolean; onClose: () => 
         }}>{L("إرسال للعمليات", "Send to operations")}</Button>
       </div>
     </Sheet>
+  );
+}
+
+// ------------------------------------------------------------- zone pool
+/** Zone dispatch: open orders in the captain's area; the first captain to accept takes it. */
+function PoolList() {
+  const { pool, setPool, setOrder, me } = useCaptain();
+  const toast = useToast();
+  const now = useNow(1000);
+  const [busy, setBusy] = useState<string | null>(null);
+  const live = pool.filter((p) => new Date(p.expires_at).getTime() > now);
+  if (!me?.is_online || !live.length) return null;
+  const take = async (p: PoolItem) => {
+    setBusy(p.order.id);
+    try { const r = await api.post(`/captain/pool/${p.order.id}/accept`); setPool(() => []); setOrder(r); toast.success(L("الطلب صار إلك — انطلق إلى الزبون", "The order is yours — head to the customer")); }
+    catch (e: any) { toast.error(e.message); setPool((cur) => cur.filter((x) => x.order.id !== p.order.id)); }
+    finally { setBusy(null); }
+  };
+  return (
+    <div className="card pool-card rise">
+      <div className="row between"><div className="row"><div className="dot-ic tone-sun"><Users size={18} /></div><div><b>{L("طلبات منطقتك", "Orders in your zone")}</b>
+        <div className="xs muted">{L("أول كابتن يقبل ياخذ الطلب", "First captain to accept takes it")}</div></div></div><Badge tone="aqua">{num(live.length)}</Badge></div>
+      <div className="stack-sm" style={{ marginTop: 12 }}>
+        {live.map((p) => {
+          const left = Math.max(0, Math.ceil((new Date(p.expires_at).getTime() - now) / 1000));
+          return (
+            <div key={p.order.id} className="pool-row">
+              <div className="grow" style={{ minWidth: 0 }}>
+                <div className="bold small">{pick(p.order, "service_name")} <span className="xs muted">• {pick(p.order, "vehicle_type")}</span></div>
+                <div className="xs muted ellipsis"><MapPin size={11} /> {p.order.address_text || p.order.zone_name_ar || L("موقع على الخريطة", "Pinned location")}</div>
+                <div className="xs" style={{ marginTop: 2 }}><b className="num">{km(p.distance_m)}</b> • <span className="num">{mins(p.eta_seconds)}</span> • {paymentLabel(p.order.payment_method)}{p.order.scheduled_at ? ` • ${clock(p.order.scheduled_at)}` : ""}</div>
+              </div>
+              <div className="stack-sm" style={{ alignItems: "center" }}>
+                <Button size="sm" variant="primary" loading={busy === p.order.id} disabled={!!busy} onClick={() => take(p)}>{L("قبول", "Accept")}</Button>
+                <span className="xs faint num">{left}{L("ث", "s")}</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------- car photos
+/** Optional before/after photos (the operator can switch them off; the captain can always skip). */
+function PhotosCard({ order }: { order: any }) {
+  const { config } = useCaptain();
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [kind, setKind] = useState<"before" | "after">("before");
+  const [photos, setPhotos] = useState<any[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [skipped, setSkipped] = useState<Record<string, boolean>>(() => JSON.parse(sessionStorage.getItem(`ph-skip-${order.id}`) || "{}"));
+  useEffect(() => { api.get(`/captain/orders/${order.id}`).then((r) => setPhotos(r.photos ?? [])).catch(() => {}); }, [order.id]);
+  if (!config?.photos?.enabled || !["arrived", "washing"].includes(order.status)) return null;
+  const stage: "before" | "after" = order.status === "arrived" ? "before" : "after";
+  if (skipped[stage]) return null;
+  const mine = (k: string) => photos.filter((p) => p.kind === k);
+  const skip = () => { const n = { ...skipped, [stage]: true }; setSkipped(n); sessionStorage.setItem(`ph-skip-${order.id}`, JSON.stringify(n)); };
+  const upload = async (f: File) => {
+    const fd = new FormData(); fd.append("kind", kind); fd.append("file", f);
+    setBusy(true);
+    try { setPhotos(await api.upload(`/captain/orders/${order.id}/photos`, fd)); toast.success(L("تم حفظ الصورة", "Photo saved")); }
+    catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+  };
+  const shoot = (k: "before" | "after") => { setKind(k); setTimeout(() => input.current?.click(), 0); };
+  return (
+    <div className="card photo-card rise">
+      <div className="row between">
+        <div className="row"><div className="dot-ic tone-sky"><Camera size={18} /></div><div><b>{stage === "before" ? L("صوّر السيارة قبل الغسيل", "Photo the car before washing") : L("صوّر السيارة بعد الغسيل", "Photo the car after washing")}</b>
+          <div className="xs muted">{L("اختياري — يوثّق حالة السيارة ويحميك ويحمي الزبون", "Optional — documents the car's condition for you and the customer")}</div></div></div>
+        <button className="link small" onClick={skip}>{L("تخطي", "Skip")}</button>
+      </div>
+      <div className="photo-strip">
+        {(stage === "after" ? ["before", "after"] : ["before"]).flatMap((k) => mine(k).map((p) => <a key={p.id} href={p.url} target="_blank" rel="noreferrer" className="ph"><img src={p.url} alt="" /><span>{k === "before" ? L("قبل", "Before") : L("بعد", "After")}</span></a>))}
+        <button className="ph add" disabled={busy} onClick={() => shoot(stage)}>{busy ? <span className="spin" /> : <><ImagePlus size={22} /><span>{L("التقاط", "Take")}</span></>}</button>
+        {stage === "after" && !mine("before").length && <button className="ph add ghost" disabled={busy} onClick={() => shoot("before")}><Camera size={18} /><span>{L("قبل", "Before")}</span></button>}
+      </div>
+      <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ""; }} />
+    </div>
   );
 }
