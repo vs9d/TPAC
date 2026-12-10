@@ -272,7 +272,7 @@ adminRouter.get("/captains", requirePerm("captains.view"), async (req, res) => {
             (SELECT COALESCE(sum(balance),0)::bigint FROM ledger_accounts a WHERE a.owner_type='captain' AND a.owner_id=c.id) AS balance,
             (SELECT count(*)::int FROM captain_documents d WHERE d.captain_id=c.id AND d.status='pending') AS pending_docs
        FROM captains c
-      WHERE ($1::text IS NULL OR c.name ILIKE $1 OR c.phone ILIKE $1) AND ($2::text IS NULL OR c.status=$2)
+      WHERE ($1::text IS NULL OR c.name ILIKE $1 OR c.phone ILIKE $1) AND (CASE WHEN $2::text IS NULL THEN c.status<>'deleted' ELSE c.status=$2 END)
       ORDER BY c.created_at DESC LIMIT 500`, [term, status]));
 });
 const captainSchema = z.object({

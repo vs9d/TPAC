@@ -120,6 +120,18 @@ export function CaptainProfile() {
           if (!(await confirm.ask({ title: L("تسجيل الخروج؟", "Sign out?"), confirm: L("خروج", "Sign out") }))) return;
           await api.post("/captain/logout", { nativeToken: nativeToken() }).catch(() => {}); api.setTokens(null);
         }}>{L("تسجيل الخروج", "Sign out")}</Button>
+        <button type="button" className="btn ghost sm" style={{ alignSelf: "center", color: "var(--danger)" }} onClick={async () => {
+          if (!(await confirm.ask({
+            title: L("حذف الحساب نهائياً؟", "Delete your account permanently?"), danger: true, confirm: L("حذف حسابي", "Delete my account"),
+            text: L("ستُحذف بياناتك ومستمسكاتك وصورتك ومناطق عملك ولا يمكن التراجع. يجب أن تكون بلا طلب جارٍ أو موعد قادم وأن يكون رصيدك مسوّى. طلباتك السابقة تبقى بدون اسمك لأغراض المحاسبة.",
+              "Your details, documents, photo and work areas will be erased and this can't be undone. You must have no job or upcoming appointment and a settled balance. Past jobs are kept without your name for accounting."),
+          }))) return;
+          try {
+            await api.post("/captain/me/delete");
+            toast.success(L("تم حذف حسابك", "Your account was deleted"));
+            api.setTokens(null);
+          } catch (e: any) { toast.error(e.message); }
+        }}>{L("حذف الحساب", "Delete account")}</button>
       </main>
       <Sessions open={sessions} onClose={() => setSessions(false)} base="/captain" client={api} />
       {confirm.node}

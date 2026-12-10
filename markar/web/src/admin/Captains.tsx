@@ -10,7 +10,7 @@ import { Avatar, Badge, Button, ErrorBox, Field, Segmented, Sheet, SkeletonCards
 import { api, useAdmin } from "./ctx";
 import { PageHead, Table } from "./kit";
 
-const ST: Record<string, [string, string, string]> = { active: ["فعّال", "Active", "success"], pending_review: ["قيد المراجعة", "Under review", "warning"], suspended: ["موقوف", "Suspended", "danger"] };
+const ST: Record<string, [string, string, string]> = { active: ["فعّال", "Active", "success"], pending_review: ["قيد المراجعة", "Under review", "warning"], suspended: ["موقوف", "Suspended", "danger"], deleted: ["محذوف", "Deleted", ""] };
 const DAYS: [string, string][] = [["الأحد", "Sun"], ["الاثنين", "Mon"], ["الثلاثاء", "Tue"], ["الأربعاء", "Wed"], ["الخميس", "Thu"], ["الجمعة", "Fri"], ["السبت", "Sat"]];
 const DOCS: Record<string, [string, string]> = { national_id: ["الهوية الوطنية", "National ID"], driving_license: ["إجازة السوق", "Driving licence"], vehicle_registration: ["سنوية السيارة", "Vehicle registration"], photo: ["صورة شخصية", "Photo"], other: ["أخرى", "Other"] };
 

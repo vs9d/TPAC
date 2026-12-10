@@ -1,5 +1,8 @@
 import { Router } from "express";
-import { one, pool, q } from "../db/pool.js";
+import { one, pool, q, tx } from "../db/pool.js";
+import { unlink } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { config } from "../config.js";
 import { requireAuth } from "../lib/auth.js";
 import { bad, notFound } from "../lib/errors.js";
 import { uploader } from "../lib/http.js";
@@ -56,6 +59,43 @@ captainRouter.patch("/me", async (req, res) => {
   await q(`UPDATE captains SET name=COALESCE($2,name), national_id=COALESCE($3,national_id), vehicle = vehicle || COALESCE($4::jsonb, '{}'::jsonb) WHERE id=$1`,
     [cid(req), b.name ?? null, b.nationalId ?? null, b.vehicle ? JSON.stringify(b.vehicle) : null]);
   res.json(await profile(cid(req)));
+});
+
+/**
+ * Deletes the captain's account: personal data, documents and location history are erased and the phone
+ * number is freed; past orders and money records stay for accounting, unnamed. Refused while the captain
+ * has a job or an appointment, or money left to settle, so nothing is lost.
+ */
+captainRouter.post("/me/delete", async (req, res) => {
+  const id = cid(req);
+  const files = await tx(async (c) => {
+    const k = await one("SELECT id FROM captains WHERE id=$1 AND status<>'deleted' FOR UPDATE", [id], c);
+    if (!k) throw notFound();
+    const busy = await one(
+      `SELECT 1 FROM orders WHERE captain_id=$1 AND status NOT IN ('completed','closed','cancelled')
+       UNION ALL
+       SELECT 1 FROM captain_bookings b JOIN orders o ON o.id=b.order_id
+        WHERE b.captain_id=$1 AND upper(b.during) > now() AND o.status NOT IN ('completed','closed','cancelled')
+       LIMIT 1`, [id], c);
+    if (busy) throw bad("active_order", "لديك طلب أو موعد قادم. يمكنك حذف الحساب بعد انتهائه أو نقله لكابتن آخر.");
+    const bal = await captainBalances(c, id);
+    if (bal.available || bal.pending || bal.withdrawal_hold)
+      throw bad("balance_not_settled", "لديك رصيد لم تتم تسويته بعد. اسحب رصيدك أو سوِّ المبلغ مع فريق مركار، ثم احذف الحساب.");
+    const docs = await q<{ file_path: string }>("DELETE FROM captain_documents WHERE captain_id=$1 RETURNING file_path", [id], c);
+    await q(`UPDATE captains SET status='deleted', deleted_at=now(), phone='deleted:' || id::text, name='', photo_url=NULL,
+                    national_id=NULL, vehicle='{}', is_online=false, online_since=NULL, lat=NULL, lng=NULL, heading=NULL,
+                    speed=NULL, accuracy=NULL, location_at=NULL WHERE id=$1`, [id], c);
+    await q("UPDATE captain_shifts SET ended_at=now() WHERE captain_id=$1 AND ended_at IS NULL", [id], c);
+    await q("DELETE FROM captain_zones WHERE captain_id=$1", [id], c);
+    await q("DELETE FROM captain_location_history WHERE captain_id=$1", [id], c);
+    await q("DELETE FROM push_subscriptions WHERE subject_type='captain' AND subject_id=$1", [id], c);
+    await q("DELETE FROM native_push_tokens WHERE subject_type='captain' AND subject_id=$1", [id], c);
+    await q("UPDATE sessions SET revoked_at=now() WHERE subject_type='captain' AND subject_id=$1 AND revoked_at IS NULL", [id], c);
+    return docs.map((d) => d.file_path);
+  });
+  // Document scans are removed from disk once the account is gone (best effort).
+  await Promise.all(files.map((f) => unlink(resolve(join(config.uploadDir, "private", f))).catch(() => {})));
+  res.json({ ok: true });
 });
 
 captainRouter.post("/me/photo", uploader("public").single("file"), async (req, res) => {
