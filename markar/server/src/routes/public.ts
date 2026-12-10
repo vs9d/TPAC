@@ -28,6 +28,15 @@ publicRouter.get("/health", async (_req, res) => {
   res.json({ ok: true, time: new Date().toISOString(), sms: config.smsProvider, commit: (process.env.RENDER_GIT_COMMIT || "").slice(0, 7) || undefined });
 });
 
+/** Map tiles from the environment (a provider key is public in the browser anyway). */
+function mapTiles() {
+  const url = (process.env.MAP_TILE_URL || process.env.VITE_TILE_URL || "").trim();
+  if (!/^https:\/\//.test(url)) return null;
+  const attribution = (process.env.MAP_TILE_ATTRIBUTION || process.env.VITE_TILE_ATTRIBUTION || "").trim()
+    || (url.includes("maptiler.com") ? "&copy; MapTiler &copy; OpenStreetMap contributors" : null);
+  return { tile_url: url, attribution };
+}
+
 publicRouter.get("/config", async (_req, res) => {
   const s = await getSettings();
   res.json({
@@ -45,6 +54,7 @@ publicRouter.get("/config", async (_req, res) => {
     wheel: { enabled: !!s.wheel?.enabled },
     sounds: s.sounds,
     push: { apns: apnsReady(), fcm: fcmReady() },
+    map: mapTiles(),
   });
 });
 

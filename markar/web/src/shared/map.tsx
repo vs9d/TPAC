@@ -17,6 +17,14 @@ export type MapPolygon = { id: string | number; points: [number, number][]; colo
 
 const TILE_URL = import.meta.env.VITE_TILE_URL || "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const TILE_ATTR = import.meta.env.VITE_TILE_ATTRIBUTION || "&copy; OpenStreetMap";
+
+// The map provider can also come from the server (MAP_TILE_URL on Render), so changing it needs no rebuild.
+let tiles = { url: TILE_URL, attr: TILE_ATTR };
+let tilesLoaded: Promise<void> | null = null;
+const loadTiles = () => (tilesLoaded ??= fetch("/api/config")
+  .then((r) => r.json())
+  .then((c) => { if (c?.map?.tile_url) tiles = { url: c.map.tile_url, attr: c.map.attribution || TILE_ATTR }; })
+  .catch(() => {}));
 export const BAGHDAD: LatLng = { lat: 33.3152, lng: 44.3661 };
 
 const carSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 L19 20 L12 16 L5 20 Z" fill="white"/></svg>`;
@@ -63,7 +71,8 @@ export function MapView({
     if (!el.current || map.current) return;
     const m = L.map(el.current, { zoomControl: false, attributionControl: true, dragging: interactive, scrollWheelZoom: interactive, touchZoom: interactive, doubleClickZoom: interactive })
       .setView([center.lat, center.lng], zoom);
-    L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTR, subdomains: "abc" }).addTo(m);
+    let gone = false;
+    void loadTiles().then(() => { if (!gone) L.tileLayer(tiles.url, { maxZoom: 19, attribution: tiles.attr, subdomains: "abc" }).addTo(m); });
     if (interactive) L.control.zoom({ position: document.dir === "rtl" ? "topleft" : "topright" }).addTo(m);
     m.on("moveend", () => { const c = m.getCenter(); cb.current.onMove?.({ lat: c.lat, lng: c.lng }); });
     m.on("click", (e: L.LeafletMouseEvent) => cb.current.onMapClick?.({ lat: e.latlng.lat, lng: e.latlng.lng }));
@@ -71,7 +80,7 @@ export function MapView({
     if (mapRef) mapRef.current = m;
     const ro = new ResizeObserver(() => m.invalidateSize());
     ro.observe(el.current);
-    return () => { ro.disconnect(); m.remove(); map.current = null; layers.current.markers.clear(); layers.current.lines.clear(); layers.current.polys.clear(); };
+    return () => { gone = true; ro.disconnect(); m.remove(); map.current = null; layers.current.markers.clear(); layers.current.lines.clear(); layers.current.polys.clear(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
