@@ -167,7 +167,7 @@ export function Tracking() {
           <div className="row" style={{ gap: 8, marginBottom: 10 }}><Camera size={18} /><b>{L("صور سيارتك", "Photos of your car")}</b></div>
           {(["before", "after"] as const).map((k) => photos.some((p) => p.kind === k) && <div key={k} style={{ marginBottom: 8 }}>
             <div className="xs muted" style={{ marginBottom: 6 }}>{k === "before" ? L("قبل الغسيل", "Before") : L("بعد الغسيل", "After")}</div>
-            <div className="photo-row">{photos.filter((p) => p.kind === k).map((p) => <button key={p.id} className="photo" onClick={() => setViewer(p.url)}><img src={p.url} alt="" loading="lazy" /></button>)}</div>
+            <div className="photo-row">{photos.filter((p) => p.kind === k).map((p) => <button key={p.id} className="car-photo" onClick={() => setViewer(p.url)}><img src={p.url} alt="" loading="lazy" /></button>)}</div>
           </div>)}
         </div>}
 

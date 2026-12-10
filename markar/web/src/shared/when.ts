@@ -22,14 +22,22 @@ export function slotLabel(iso: string) {
   return `${dayName(day)} ${fmt({ day: "numeric", month: "long" }).format(new Date(iso))} • ${clock(iso)}`;
 }
 
+/** Arabic count + noun with the right form: ساعة / ساعتين / 3 ساعات / 11 ساعة. */
+function arCount(n: number, one: string, two: string, few: string) {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  if (n >= 3 && n <= 10) return `${n} ${few}`;
+  return `${n} ${one}`;
+}
+
 /** Time until an appointment, in words ("بعد 3 ساعات"). */
 export function countdown(iso: string, now = Date.now()) {
   const m = Math.round((new Date(iso).getTime() - now) / 60000);
   if (m <= 0) return L("الآن", "now");
-  if (m < 60) return L(`بعد ${m} دقيقة`, `in ${m} min`);
+  if (m < 60) return L(`بعد ${arCount(m, "دقيقة", "دقيقتين", "دقائق")}`, `in ${m} min`);
   const h = Math.round(m / 60);
-  if (h < 24) return L(`بعد ${h} ساعة`, `in ${h} h`);
+  if (h < 24) return L(`بعد ${arCount(h, "ساعة", "ساعتين", "ساعات")}`, `in ${h} h`);
   const d = Math.round(h / 24);
-  return L(d === 1 ? "بعد يوم" : `بعد ${d} أيام`, d === 1 ? "in 1 day" : `in ${d} days`);
+  return L(`بعد ${arCount(d, "يوم", "يومين", "أيام")}`, d === 1 ? "in 1 day" : `in ${d} days`);
 }
 

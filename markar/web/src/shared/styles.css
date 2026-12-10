@@ -883,8 +883,8 @@ html, body { overflow-x: clip; max-width: 100%; }
 .jstep.now .jdot { background: var(--sun-500); color: var(--ink-900); box-shadow: 0 0 0 6px rgba(254,202,2,.25); animation: jpulse 1.8s ease-in-out infinite; }
 @keyframes jpulse { 50% { box-shadow: 0 0 0 10px rgba(254,202,2,.08); } }
 .photo-row { display: flex; gap: 8px; overflow-x: auto; }
-.photo { flex: none; width: 92px; height: 92px; border-radius: 16px; overflow: hidden; border: 0; padding: 0; cursor: zoom-in; background: var(--surface-2); }
-.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.car-photo { flex: none; width: 92px; height: 92px; border-radius: 16px; overflow: hidden; border: 0; padding: 0; cursor: zoom-in; background: var(--surface-2); }
+.car-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 @media (prefers-reduced-motion: reduce) { .jstep.now .jdot { animation: none; } }
 
 /* Home: now / book-ahead quick entry */
