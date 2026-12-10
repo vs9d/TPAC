@@ -179,11 +179,11 @@ export function Tracking() {
         <div className="card">
           <div className="price-row"><span className="muted">{L("الخدمة", "Service")}</span><b>{pick(order, "service_name")}</b></div>
           <div className="price-row"><span className="muted">{L("السيارة", "Car")}</span><span>{order.vehicle_snapshot.make} {order.vehicle_snapshot.model}</span></div>
-          <div className="price-row"><span className="muted">{L("طريقة الدفع", "Payment")}</span><span>{paymentLabel(order.payment_method)}</span></div>
+          <div className="price-row"><span className="muted">{L("طريقة الدفع", "Payment")}</span><span>{paymentLabel(order.payment_method)}{order.company_name ? ` — ${order.company_name}` : ""}</span></div>
           {order.items.map((i: any) => <div key={i.serviceId} className="price-row"><span className="muted">{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
           {order.subtotal - order.total > 0 && <div className="price-row discount"><span>{L("الخصومات", "Discounts")}</span><span className="num">−{money(order.subtotal - order.total)}</span></div>}
           <div className="price-row total"><span>{L("الإجمالي", "Total")}</span><span className="num">{money(order.total)}</span></div>
-          {order.refunded_amount > 0 && <div className="price-row discount"><span>{L("مسترد إلى المحفظة", "Refunded to wallet")}</span><span className="num">{money(order.refunded_amount)}</span></div>}
+          {order.refunded_amount > 0 && <div className="price-row discount"><span>{order.company_id ? L("خصم على فاتورة الشركة", "Taken off the company invoice") : L("مسترد إلى المحفظة", "Refunded to wallet")}</span><span className="num">{money(order.refunded_amount)}</span></div>}
         </div>
 
         {order.status === "closed" && (order.rated_at ? (

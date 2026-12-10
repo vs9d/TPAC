@@ -18,6 +18,7 @@ import { Subscriptions } from "./Subscriptions";
 import { Gifts } from "./Gifts";
 import { Loyalty } from "./Loyalty";
 import { Wheel } from "./Wheel";
+import { CompanyInvoice, CompanyPage } from "./Company";
 import { Profile, ContentPage } from "./Profile";
 import { PayReturn } from "./PayReturn";
 import { registerNativePush } from "../shared/nativePush";
@@ -53,6 +54,8 @@ function Main({ authed }: { authed: boolean }) {
         <Route path="service/:id" element={<ServiceDetail />} />
         <Route path="orders/:id" element={need(<Tracking />, L("سجّل دخولك لمتابعة الطلب.", "Sign in to follow the order."))} />
         <Route path="wheel" element={need(<Wheel />, L("سجّل دخولك حتى تدوّر عجلة الحظ.", "Sign in to spin the wheel."))} />
+        <Route path="company" element={need(<CompanyPage />, L("سجّل دخولك لحساب شركتك.", "Sign in to your company account."))} />
+        <Route path="company/invoices/:id" element={need(<CompanyInvoice />)} />
         <Route path="loyalty" element={need(<Loyalty />, L("سجّل دخولك لعرض نقاطك ومكافآتك.", "Sign in to see your points and rewards."))} />
         <Route path="page/:key" element={<ContentPage />} />
         <Route path="pay/return" element={need(<PayReturn />)} />

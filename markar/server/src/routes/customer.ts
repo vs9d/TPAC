@@ -15,6 +15,7 @@ import { bookableDays, daySlots, jobMinutes } from "../services/booking.js";
 import { orderPhotos } from "../services/media.js";
 import { chatRouter } from "../services/chat.js";
 import { spin, wheelState } from "../services/wheel.js";
+import { customerCompanyRouter, MY_VEHICLE } from "../services/company.js";
 import { coverageAt } from "../services/zones.js";
 import { startPayment, startTopup } from "../services/payments/index.js";
 import { quote } from "../services/pricing.js";
@@ -106,18 +107,21 @@ const vehicleSchema = z.object({
   nickname: z.string().trim().max(40).nullable().optional(), isDefault: z.boolean().optional(),
 });
 
+// Your own cars, then (for company people) the company's cars, marked with company_id / company_name.
 customerRouter.get("/vehicles", async (req, res) => {
-  res.json(await q(`SELECT v.*, t.name_ar AS type_ar, t.name_en AS type_en, t.icon FROM customer_vehicles v JOIN vehicle_types t ON t.id=v.vehicle_type_id
-                     WHERE v.user_id=$1 AND v.deleted_at IS NULL ORDER BY v.is_default DESC, v.created_at`, [uid(req)]));
+  res.json(await q(`SELECT v.*, t.name_ar AS type_ar, t.name_en AS type_en, t.icon, co.name AS company_name
+                      FROM customer_vehicles v JOIN vehicle_types t ON t.id=v.vehicle_type_id LEFT JOIN companies co ON co.id=v.company_id
+                     WHERE v.deleted_at IS NULL AND ${MY_VEHICLE.replaceAll("$2", "$1")}
+                     ORDER BY (v.company_id IS NOT NULL), v.is_default DESC, v.created_at`, [uid(req)]));
 });
 
 customerRouter.post("/vehicles", async (req, res) => {
   const b = parse(vehicleSchema, req.body);
   if (!(await one("SELECT 1 FROM vehicle_types WHERE id=$1 AND is_active", [b.vehicleTypeId]))) throw bad("vehicle_type", "نوع السيارة غير متاح");
-  const count = await one("SELECT count(*)::int n FROM customer_vehicles WHERE user_id=$1 AND deleted_at IS NULL", [uid(req)]);
+  const count = await one("SELECT count(*)::int n FROM customer_vehicles WHERE user_id=$1 AND company_id IS NULL AND deleted_at IS NULL", [uid(req)]);
   if (count.n >= 10) throw bad("vehicle_limit", "يمكنك حفظ 10 سيارات كحد أقصى");
   const isDefault = b.isDefault || count.n === 0;
-  if (isDefault) await q("UPDATE customer_vehicles SET is_default=false WHERE user_id=$1", [uid(req)]);
+  if (isDefault) await q("UPDATE customer_vehicles SET is_default=false WHERE user_id=$1 AND company_id IS NULL", [uid(req)]);
   const v = await one(`INSERT INTO customer_vehicles(user_id, vehicle_type_id, make, model, year, color, plate, nickname, is_default)
                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
     [uid(req), b.vehicleTypeId, b.make, b.model, b.year ?? null, b.color ?? null, b.plate ?? null, b.nickname ?? null, isDefault]);
@@ -126,18 +130,18 @@ customerRouter.post("/vehicles", async (req, res) => {
 
 customerRouter.patch("/vehicles/:id", async (req, res) => {
   const b = parse(vehicleSchema.partial(), req.body);
-  if (b.isDefault) await q("UPDATE customer_vehicles SET is_default=false WHERE user_id=$1", [uid(req)]);
+  if (b.isDefault) await q("UPDATE customer_vehicles SET is_default=false WHERE user_id=$1 AND company_id IS NULL", [uid(req)]);
   const v = await one(
     `UPDATE customer_vehicles SET vehicle_type_id=COALESCE($3,vehicle_type_id), make=COALESCE($4,make), model=COALESCE($5,model),
             year=COALESCE($6,year), color=COALESCE($7,color), plate=COALESCE($8,plate), nickname=COALESCE($9,nickname), is_default=COALESCE($10,is_default)
-      WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL RETURNING *`,
+      WHERE id=$1 AND user_id=$2 AND company_id IS NULL AND deleted_at IS NULL RETURNING *`,
     [String(req.params.id), uid(req), b.vehicleTypeId ?? null, b.make ?? null, b.model ?? null, b.year ?? null, b.color ?? null, b.plate ?? null, b.nickname ?? null, b.isDefault ?? null]);
   if (!v) throw notFound();
   res.json(v);
 });
 
 customerRouter.delete("/vehicles/:id", async (req, res) => {
-  await q("UPDATE customer_vehicles SET deleted_at=now(), is_default=false WHERE id=$1 AND user_id=$2", [String(req.params.id), uid(req)]);
+  await q("UPDATE customer_vehicles SET deleted_at=now(), is_default=false WHERE id=$1 AND user_id=$2 AND company_id IS NULL", [String(req.params.id), uid(req)]);
   res.json({ ok: true });
 });
 
@@ -160,14 +164,14 @@ customerRouter.delete("/addresses/:id", async (req, res) => {
 // ------------------------------------------------------------------ orders
 const orderBase = {
   serviceId: z.coerce.number().int(), addonIds: z.array(z.coerce.number().int()).max(10).optional(),
-  paymentMethod: z.enum(["cash", "wallet", "gateway", "subscription", "credit"]),
+  paymentMethod: z.enum(["cash", "wallet", "gateway", "subscription", "credit", "company"]),
   promoCode: z.string().trim().max(30).nullable().optional(), pointsToUse: z.coerce.number().int().min(0).optional(),
   subscriptionId: zId.nullable().optional(), creditId: zId.nullable().optional(),
 };
 
 customerRouter.post("/quote", async (req, res) => {
   const b = parse(z.object({ vehicleId: zId, ...orderBase }), req.body);
-  const v = await one("SELECT vehicle_type_id FROM customer_vehicles WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL", [b.vehicleId, uid(req)]);
+  const v = await one(`SELECT v.vehicle_type_id, v.company_id FROM customer_vehicles v WHERE v.id=$1 AND v.deleted_at IS NULL AND ${MY_VEHICLE}`, [b.vehicleId, uid(req)]);
   if (!v) throw bad("vehicle_not_found", "اختر سيارة");
   res.json(await quote(pool, uid(req), { ...b, vehicleTypeId: v.vehicle_type_id }));
 });
@@ -205,6 +209,7 @@ async function ownOrder(req: any) {
 }
 
 customerRouter.use("/orders/:id/messages", chatRouter("customer"));
+customerRouter.use("/company", customerCompanyRouter());
 
 customerRouter.get("/orders/:id", async (req, res) => {
   const o = await ownOrder(req);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Banknote, Briefcase, Car, Check, Clock, CreditCard, Crosshair, Crown, Gift, Home as HomeIcon, MapPin, Plus, Ticket, Wallet as WalletIcon } from "lucide-react";
+import { Banknote, Briefcase, Building2, Car, Check, Clock, CreditCard, Crosshair, Crown, Gift, Home as HomeIcon, MapPin, Plus, Ticket, Wallet as WalletIcon } from "lucide-react";
 import { uid } from "../shared/api";
 import { ServiceArt } from "../shared/art";
 import { useLoad } from "../shared/hooks";
@@ -30,13 +30,16 @@ export function OrderFlow() {
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [clientKey] = useState(uid());
   const [when, setWhen] = useState<string | null>(null);
+  // Fleet mode (from the company page): several company cars, one service, place and time.
+  const fleet = params.get("fleet") === "1";
+  const [fleetIds, setFleetIds] = useState<string[]>([]);
   const booking = !!config?.booking?.enabled;
   const STEPS: Step[] = booking ? ["vehicle", "service", "location", "when", "payment"] : ["vehicle", "service", "location", "payment"];
 
-  const vehicle = vehicles.data?.find((v) => v.id === vehicleId) ?? null;
+  const vehicle = vehicles.data?.find((v) => v.id === (fleet ? fleetIds[0] : vehicleId)) ?? null;
   // Pick the default car automatically.
   useEffect(() => {
-    if (!vehicleId && vehicles.data?.length) setVehicleId((vehicles.data.find((v) => v.is_default) ?? vehicles.data[0]).id);
+    if (!fleet && !vehicleId && vehicles.data?.length) setVehicleId((vehicles.data.find((v) => v.is_default) ?? vehicles.data[0]).id);
   }, [vehicles.data]);
   // A prefilled step can only be honoured when the earlier choices exist.
   useEffect(() => {
@@ -46,18 +49,22 @@ export function OrderFlow() {
   }, [vehicles.data]);
 
   const idx = STEPS.indexOf(step);
-  const titles: Record<Step, string> = { vehicle: L("اختر السيارة", "Choose your car"), service: L("اختر الخدمة", "Choose the service"),
+  const titles: Record<Step, string> = { vehicle: fleet ? L("سيارات الشركة", "Company cars") : L("اختر السيارة", "Choose your car"), service: L("اختر الخدمة", "Choose the service"),
     location: L("حدد الموقع", "Set the location"), when: L("متى نغسلها؟", "When should we wash it?"), payment: L("الدفع والتأكيد", "Pay & confirm") };
 
   return (
     <Page title={titles[step]}>
       <div className="steps" style={{ marginBottom: 18 }}>{STEPS.map((s, i) => <span key={s} className={i <= idx ? "on" : ""} />)}</div>
-      {step === "vehicle" && <VehicleStep vehicles={vehicles} vehicleId={vehicleId} setVehicleId={setVehicleId} onNext={() => setStep("service")} />}
-      {step === "service" && vehicle && <ServiceStep vehicle={vehicle} serviceId={serviceId} setServiceId={setServiceId} addons={addons} setAddons={setAddons} onNext={() => setStep("location")} />}
+      {step === "vehicle" && <VehicleStep vehicles={vehicles} vehicleId={vehicleId} setVehicleId={setVehicleId} onNext={() => setStep("service")}
+        fleet={fleet} fleetIds={fleetIds} setFleetIds={setFleetIds} />}
+      {step === "service" && vehicle && <ServiceStep vehicle={vehicle} fleetCount={fleet ? fleetIds.length : 0} serviceId={serviceId} setServiceId={setServiceId} addons={addons} setAddons={setAddons} onNext={() => setStep("location")} />}
       {step === "location" && <LocationStep spot={spot} setSpot={setSpot} addressText={addressText} setAddressText={setAddressText} notes={notes} setNotes={setNotes}
         onNext={() => { setPlace({ lat: spot.lat, lng: spot.lng, title: addressText || L("الموقع المحدد", "Pinned location"), addressText, notes }); setStep(booking ? "when" : "payment"); }} />}
       {step === "when" && serviceId && <WhenStep spot={spot} serviceId={serviceId} addonIds={addons} when={when} setWhen={setWhen} preferLater={params.get("when") === "later"} onNext={() => setStep("payment")} />}
-      {step === "payment" && vehicle && serviceId && <PaymentStep vehicle={vehicle} serviceId={serviceId} addons={addons} spot={spot} addressText={addressText} notes={notes}
+      {step === "payment" && fleet && vehicle && serviceId && <FleetPayment cars={(vehicles.data ?? []).filter((v) => fleetIds.includes(v.id))} serviceId={serviceId} addons={addons}
+        spot={spot} addressText={addressText} notes={notes} clientKey={clientKey} when={when} booking={booking} catalog={catalog} onEdit={(s: Step) => setStep(s)}
+        onDone={() => nav("/company", { replace: true })} />}
+      {step === "payment" && !fleet && vehicle && serviceId && <PaymentStep vehicle={vehicle} serviceId={serviceId} addons={addons} spot={spot} addressText={addressText} notes={notes}
         clientKey={clientKey} gateways={config?.gateways ?? []} allowed={config?.payment} catalog={catalog} when={when} booking={booking}
         onEdit={(s: Step) => setStep(s)}
         onPlaced={(r: any) => { if (r.checkoutUrl) location.href = r.checkoutUrl; else {
@@ -69,44 +76,68 @@ export function OrderFlow() {
 }
 
 // -------------------------------------------------------------- vehicle
-function VehicleStep({ vehicles, vehicleId, setVehicleId, onNext }: any) {
+function VehicleStep({ vehicles, vehicleId, setVehicleId, onNext, fleet, fleetIds, setFleetIds }: any) {
   const [adding, setAdding] = useState(false);
   if (vehicles.loading && !vehicles.data) return <div className="stack"><Skeleton h={76} r={20} /><Skeleton h={76} r={20} /></div>;
+  const own = (vehicles.data ?? []).filter((v: any) => !v.company_id);
+  const company = (vehicles.data ?? []).filter((v: any) => v.company_id);
+  const card = (v: any) => {
+    const on = fleet ? fleetIds.includes(v.id) : v.id === vehicleId;
+    return (
+      <button key={v.id} className={`tile ${on ? "on" : ""}`} onClick={() => fleet ? setFleetIds(on ? fleetIds.filter((x: string) => x !== v.id) : [...fleetIds, v.id]) : setVehicleId(v.id)}>
+        <div className="row">
+          <div className={`dot-ic ${v.company_id ? "tone-lime" : "tone-sky"}`}>{v.company_id ? <Building2 size={22} /> : <Car size={22} />}</div>
+          <div className="grow">
+            <div className="bold">{v.nickname || `${v.make} ${v.model}`}</div>
+            <div className="small muted">{pick(v, "type")} • {[v.year, v.color, v.plate].filter(Boolean).join(" • ")}</div>
+          </div>
+          <span className="tick">{on && <Check size={14} />}</span>
+        </div>
+      </button>
+    );
+  };
+  if (fleet) return (
+    <div className="stack">
+      {!company.length ? <Empty icon={<Building2 size={26} />} title={L("ماكو سيارات للشركة بعد", "No company cars yet")} text={L("يضيفها مدير الحساب من صفحة الشركة", "The account manager adds them on the company page")} /> : <>
+        <div className="row between"><span className="small muted">{L(`اختر السيارات (${fleetIds.length} من ${company.length})`, `Choose cars (${fleetIds.length} of ${company.length})`)}</span>
+          <button className="link small" onClick={() => setFleetIds(fleetIds.length === company.length ? [] : company.map((v: any) => v.id))}>
+            {fleetIds.length === company.length ? L("إلغاء الكل", "Clear all") : L("اختيار الكل", "Select all")}</button></div>
+        {company.map(card)}
+      </>}
+      <Button variant="primary" size="lg" block disabled={!fleetIds.length} onClick={onNext}>
+        {L("التالي", "Next")}{fleetIds.length ? <span style={{ opacity: .75 }}> • {L(`${fleetIds.length} سيارات`, `${fleetIds.length} cars`)}</span> : null}</Button>
+    </div>
+  );
   return (
     <div className="stack">
       {vehicles.error && <ErrorBox message={vehicles.error} onRetry={vehicles.reload} />}
       {vehicles.data?.length === 0 && <Empty icon={<Car size={26} />} title={L("أضف سيارتك الأولى", "Add your first car")} text={L("نحفظها لك لتطلب بضغطة في المرات القادمة", "We'll save it so next time is one tap")} />}
-      {vehicles.data?.map((v: any) => (
-        <button key={v.id} className={`tile ${v.id === vehicleId ? "on" : ""}`} onClick={() => setVehicleId(v.id)}>
-          <div className="row">
-            <div className="dot-ic tone-sky"><Car size={22} /></div>
-            <div className="grow">
-              <div className="bold">{v.nickname || `${v.make} ${v.model}`}</div>
-              <div className="small muted">{pick(v, "type")} • {[v.year, v.color, v.plate].filter(Boolean).join(" • ")}</div>
-            </div>
-            <span className="tick">{v.id === vehicleId && <Check size={14} />}</span>
-          </div>
-        </button>
-      ))}
+      {own.map(card)}
       <Button variant="secondary" block icon={<Plus size={18} />} onClick={() => setAdding(true)}>{L("إضافة سيارة", "Add a car")}</Button>
+      {company.length > 0 && <>
+        <h3 className="row" style={{ gap: 8, marginTop: 6 }}><Building2 size={18} />{L("سيارات", "Cars of")} {company[0].company_name}</h3>
+        {company.map(card)}
+      </>}
       <Button variant="primary" size="lg" block disabled={!vehicleId} onClick={onNext}>{L("التالي", "Next")}</Button>
       <VehicleForm open={adding} onClose={() => setAdding(false)} onSaved={(v) => { setAdding(false); void vehicles.reload(); setVehicleId(v.id); }} />
     </div>
   );
 }
 
-export function VehicleForm({ open, onClose, onSaved, initial }: { open: boolean; onClose: () => void; onSaved: (v: any) => void; initial?: any }) {
+export function VehicleForm({ open, onClose, onSaved, initial, base = "/customer/vehicles" }: { open: boolean; onClose: () => void; onSaved: (v: any) => void; initial?: any; base?: string }) {
   const { catalog } = useData();
   const [f, setF] = useState<any>(initial ?? { vehicleTypeId: null, make: "", model: "", year: "", color: "", plate: "", nickname: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { if (open) setF(initial ?? { vehicleTypeId: catalog?.vehicleTypes[0]?.id ?? null, make: "", model: "", year: "", color: "", plate: "", nickname: "" }); }, [open]);
+  // The car types can arrive after the sheet opens: pick the first one then.
+  useEffect(() => { if (open && !f.vehicleTypeId && catalog?.vehicleTypes[0]) setF((x: any) => x.vehicleTypeId ? x : { ...x, vehicleTypeId: catalog.vehicleTypes[0].id }); }, [open, catalog]);
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
   const save = async () => {
     setBusy(true); setErr(null);
     try {
       const body = { ...f, year: f.year ? Number(f.year) : null };
-      const v = initial?.id ? await api.patch(`/customer/vehicles/${initial.id}`, body) : await api.post("/customer/vehicles", body);
+      const v = initial?.id ? await api.patch(`${base}/${initial.id}`, body) : await api.post(base, body);
       onSaved(v);
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
@@ -135,7 +166,7 @@ export function VehicleForm({ open, onClose, onSaved, initial }: { open: boolean
 }
 
 // -------------------------------------------------------------- service
-function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNext }: any) {
+function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNext, fleetCount = 0 }: any) {
   const { catalog } = useData();
   if (!catalog) return <Skeleton h={200} r={20} />;
   const vt = vehicle.vehicle_type_id;
@@ -144,7 +175,7 @@ function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNe
   const total = (priceOf(catalog.services.find((s) => s.id === serviceId), vt) ?? 0) + addons.reduce((a: number, id: number) => a + (priceOf(catalog.services.find((s) => s.id === id), vt) ?? 0), 0);
   return (
     <div className="stack">
-      <div className="small muted">{L("الأسعار لفئة", "Prices for")} <b>{pick(vehicle, "type")}</b></div>
+      <div className="small muted">{L("الأسعار لفئة", "Prices for")} <b>{pick(vehicle, "type")}</b>{fleetCount > 1 && <> — {L(`السعر النهائي لكل سيارة حسب فئتها، مع خصم الشركة`, "each car is priced by its category, with the company discount")}</>}</div>
       {mains.map((s, i) => (
         <button key={s.id} className={`tile ${s.id === serviceId ? "on" : ""}`} style={{ padding: 10, borderRadius: 26 }} onClick={() => setServiceId(s.id)}>
           <div className="row" style={{ alignItems: "stretch", gap: 12 }}>
@@ -256,6 +287,7 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
   const toast = useToast();
   const me = home.data?.me;
   const service = catalog?.services.find((s: any) => s.id === serviceId);
+  const onAccount = !!vehicle.company_id; // a company car is always charged to the company
 
   const eligibleSubs = useMemo(() => (home.data?.subscriptions ?? []).filter((s: any) =>
     (!s.plan_snapshot.vehicle_type_ids?.length || s.plan_snapshot.vehicle_type_ids.includes(vehicle.vehicle_type_id)) &&
@@ -265,7 +297,8 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
   // Default payment method: subscription > free wash > wallet (if enough) > cash.
   useEffect(() => {
     if (method || !home.data || !credits.data) return;
-    if (eligibleSubs.length) { setMethod("subscription"); setSub(eligibleSubs[0].id); }
+    if (onAccount) setMethod("company");
+    else if (eligibleSubs.length) { setMethod("subscription"); setSub(eligibleSubs[0].id); }
     else if (eligibleCredits.length) { setMethod("credit"); setCredit(eligibleCredits[0].id); }
     else setMethod(allowed?.cash !== false ? "cash" : "wallet");
   }, [home.data, credits.data]);
@@ -279,7 +312,7 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
       .then(setQuote).catch((e) => { setQErr(e.message); if (e.code?.startsWith("promo")) setPromoApplied(null); if (e.code?.startsWith("points")) setUsePoints(false); });
   }, [method, promoApplied, usePoints, subscriptionId, creditId]);
 
-  const prepaid = method === "subscription" || method === "credit";
+  const prepaid = method === "subscription" || method === "credit" || method === "company";
   const insufficient = method === "wallet" && quote && me && me.wallet_balance < quote.total;
   const place = async () => {
     setBusy(true);
@@ -321,7 +354,9 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
       </div>
 
       <h3>{L("طريقة الدفع", "Payment method")}</h3>
-      {home.loading && !home.data ? <Skeleton h={160} r={20} /> : <div className="stack-sm">
+      {home.loading && !home.data ? <Skeleton h={160} r={20} /> : onAccount ? <div className="stack-sm">
+        <Opt id="company" icon={<Building2 size={20} />} title={`${L("على حساب", "Charged to")} ${vehicle.company_name}`} sub={L("تنضاف لفاتورة الشركة الشهرية، وما تدفع شي للكابتن", "Added to the company's monthly invoice — nothing to pay the captain")} />
+      </div> : <div className="stack-sm">
         {eligibleSubs.map((s: any) => (
           <button key={s.id} className={`tile ${method === "subscription" && subscriptionId === s.id ? "on" : ""}`} onClick={() => { setMethod("subscription"); setSub(s.id); }}>
             <div className="row"><div className="icon-tile aqua"><Ticket size={20} /></div><div className="grow"><div className="bold small">{L("الدفع بالاشتراك", "Use subscription")} — {pick(s.plan_snapshot, "name")}</div>
@@ -359,6 +394,7 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
       {qErr && <ErrorBox message={qErr} />}
       {quote && <div className="card">
         {quote.items.map((i: any) => <div key={i.serviceId} className="price-row"><span>{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
+        {quote.companyDiscount > 0 && <div className="price-row discount"><span>{L(`خصم الشركة ${quote.company?.discount_percent}%`, `Company discount ${quote.company?.discount_percent}%`)}</span><span className="num">−{money(quote.companyDiscount)}</span></div>}
         {quote.tierDiscount > 0 && <div className="price-row discount"><span>{L(`خصم مستوى ${quote.tier?.name_ar}`, "Tier discount")}</span><span className="num">−{money(quote.tierDiscount)}</span></div>}
         {quote.promoDiscount > 0 && <div className="price-row discount"><span>{L("كود الخصم", "Promo")}</span><span className="num">−{money(quote.promoDiscount)}</span></div>}
         {quote.pointsDiscount > 0 && <div className="price-row discount"><span>{L(`${num(quote.pointsUsed)} نقطة`, `${num(quote.pointsUsed)} points`)}</span><span className="num">−{money(quote.pointsDiscount)}</span></div>}
@@ -370,8 +406,91 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
         onClick={() => void place()}>
         {method === "gateway" ? L("المتابعة للدفع", "Continue to payment") : when ? L("تأكيد الحجز", "Confirm booking") : L("تأكيد الطلب", "Confirm order")}
       </Button>
-      <p className="xs faint center">{when ? L("يمكنك تعديل الموعد أو إلغاؤه من صفحة الطلب حسب سياسة الحجز", "You can change or cancel the booking from the order page, per the booking policy")
+      <p className="xs faint center">{onAccount ? L("الإلغاء قبل وصول الكابتن ما يكلف الشركة شي", "Cancelling before the captain arrives costs the company nothing") : when ? L("يمكنك تعديل الموعد أو إلغاؤه من صفحة الطلب حسب سياسة الحجز", "You can change or cancel the booking from the order page, per the booking policy")
         : L("يمكنك الإلغاء مجاناً قبل وصول الكابتن، ويعود المبلغ لمحفظتك فوراً", "Free cancellation before the captain arrives — refunds go straight to your wallet")}</p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------- fleet payment
+/** Several company cars on the company's account: one price per car, one tap books them all, and each car's result is shown. */
+function FleetPayment({ cars, serviceId, addons, spot, addressText, notes, clientKey, when, booking, catalog, onEdit, onDone }: any) {
+  const [qt, setQt] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState<any[] | null>(null);
+  const toast = useToast();
+  const service = catalog?.services.find((s: any) => s.id === serviceId);
+  const company = cars[0]?.company_name;
+  useEffect(() => {
+    api.post("/customer/company/batch-quote", { vehicleIds: cars.map((c: any) => c.id), serviceId, addonIds: addons }).then(setQt).catch((e) => setErr(e.message));
+  }, []);
+  const over = qt && qt.available != null && qt.total > qt.available;
+  const place = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post("/customer/company/batch", { vehicleIds: cars.map((c: any) => c.id), serviceId, addonIds: addons, lat: spot.lat, lng: spot.lng,
+        addressText: addressText || null, notes: notes || null, scheduledAt: when ?? null }, { "Idempotency-Key": `${clientKey}${when ? `-${when}` : ""}` });
+      setResults(r.results);
+      const ok = r.results.filter((x: any) => x.ok).length;
+      if (ok) toast.success(L(`تم حجز ${ok} من ${r.results.length} سيارات ✅`, `${ok} of ${r.results.length} cars booked ✅`));
+    } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+  };
+  const carName = (id: string) => { const v = cars.find((c: any) => c.id === id); return v ? (v.nickname || `${v.make} ${v.model}${v.plate ? ` • ${v.plate}` : ""}`) : ""; };
+
+  if (results) return (
+    <div className="stack">
+      <div className="card stack-sm">
+        <h3>{L("نتيجة الحجز", "Booking result")}</h3>
+        {results.map((x) => (
+          <div key={x.vehicleId} className="row">
+            <span className={`dot-ic ${x.ok ? "tone-lime" : "tone-peach"}`} style={{ width: 34, height: 34 }}>{x.ok ? <Check size={16} /> : "!"}</span>
+            <div className="grow"><div className="bold small">{carName(x.vehicleId)}</div>
+              <div className="xs muted">{x.ok ? <span className="num">{x.order_no}</span> : x.message}</div></div>
+          </div>))}
+      </div>
+      {results.some((x) => !x.ok) && <p className="small muted">{L("السيارات اللي ما انحجزت تكدر تحجزها بوقت ثاني من نفس الصفحة.", "Cars that weren't booked can be booked for another time.")}</p>}
+      <Button variant="primary" size="lg" block onClick={onDone}>{L("تم", "Done")}</Button>
+    </div>
+  );
+
+  return (
+    <div className="stack">
+      <div className="card">
+        <div className="row between"><span className="small muted">{L("السيارات", "Cars")}</span><button className="link" onClick={() => onEdit("vehicle")}>{L("تغيير", "Change")}</button></div>
+        <div className="bold">{L(`${cars.length} سيارات`, `${cars.length} cars`)} <span className="muted small">• {company}</span></div>
+        <hr className="divider" />
+        <div className="row between"><span className="small muted">{L("الخدمة", "Service")}</span><button className="link" onClick={() => onEdit("service")}>{L("تغيير", "Change")}</button></div>
+        <div className="bold">{pick(service, "name")}{addons.length ? <span className="muted small"> + {addons.length} {L("إضافات", "extras")}</span> : null}</div>
+        <hr className="divider" />
+        <div className="row between"><span className="small muted">{L("الموقع", "Location")}</span><button className="link" onClick={() => onEdit("location")}>{L("تغيير", "Change")}</button></div>
+        <div className="bold small">{addressText || L("الموقع المحدد على الخريطة", "Pinned on the map")}</div>
+        {booking && <>
+          <hr className="divider" />
+          <div className="row between"><span className="small muted">{L("الموعد", "Time")}</span><button className="link" onClick={() => onEdit("when")}>{L("تغيير", "Change")}</button></div>
+          <div className="bold small">{when ? slotLabel(when) : L("الآن — أقرب الكباتن المتاحين", "Now — nearest available captains")}</div>
+        </>}
+      </div>
+
+      <div className="tile on" style={{ cursor: "default" }}>
+        <div className="row"><div className="icon-tile"><Building2 size={20} /></div><div className="grow"><div className="bold small">{L("على حساب", "Charged to")} {company}</div>
+          <div className="xs muted">{L("تنضاف لفاتورة الشركة الشهرية، وما تدفع شي للكباتن", "Added to the monthly invoice — nothing to pay the captains")}</div></div></div>
+      </div>
+
+      {err && <ErrorBox message={err} />}
+      {!qt && !err && <Skeleton h={140} r={20} />}
+      {qt && <div className="card">
+        {qt.items.map((i: any) => <div key={i.vehicleId} className="price-row"><span>{carName(i.vehicleId)}</span><span className="num">{money(i.subtotal)}</span></div>)}
+        {qt.discount > 0 && <div className="price-row discount"><span>{L("خصم الشركة", "Company discount")}</span><span className="num">−{money(qt.discount)}</span></div>}
+        <div className="price-row total"><span>{L("الإجمالي", "Total")}</span><span className="num">{money(qt.total)}</span></div>
+        {qt.available != null && <div className="price-row"><span className="muted small">{L("المتاح من حد الشركة", "Left on the company limit")}</span><span className="num small">{money(qt.available)}</span></div>}
+      </div>}
+      {over && <div className="card flat small" style={{ background: "var(--warning-bg)", borderColor: "transparent" }}>{L("المجموع أكثر من المتاح بحساب الشركة، فبعض السيارات ما راح تنحجز. قلل السيارات أو تواصل مع الإدارة.", "The total is over the company's limit, so some cars won't be booked.")}</div>}
+      {when && cars.length > 1 && <p className="xs muted">{L("كل سيارة تحتاج كابتن فاضي بنفس الموعد. إذا ما كفّوا الكباتن، يطلعلك أي سيارة ما انحجزت.", "Each car needs a free captain at that time; any car that can't be booked is listed after.")}</p>}
+
+      <Button variant="primary" size="lg" block loading={busy} disabled={!qt} onClick={() => void place()}>
+        {when ? L(`تأكيد حجز ${cars.length} سيارات`, `Book ${cars.length} cars`) : L(`اطلب لـ ${cars.length} سيارات`, `Order for ${cars.length} cars`)}
+      </Button>
     </div>
   );
 }

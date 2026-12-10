@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Bell, Briefcase, LayoutDashboard, CalendarCheck, Car, Crown, ChevronLeft, ChevronRight, FileText, Globe, Home as HomeIcon, LogOut, MapPin, MessageCircle, Monitor, Pencil, Phone, Plus, Shield, Trash2, HelpCircle, Wallet as WalletIcon } from "lucide-react";
+import { Bell, Briefcase, Building2, LayoutDashboard, CalendarCheck, Car, Crown, ChevronLeft, ChevronRight, FileText, Globe, Home as HomeIcon, LogOut, MapPin, MessageCircle, Monitor, Pencil, Phone, Plus, Shield, Trash2, HelpCircle, Wallet as WalletIcon } from "lucide-react";
 import { Api } from "../shared/api";
 import { useLoad } from "../shared/hooks";
 import { ago, isRtl, L, money, num, pick, useI18n } from "../shared/i18n";
@@ -65,6 +65,8 @@ function MemberProfile() {
   const me = useLoad<any>(api, "/customer/me");
   const vehicles = useLoad<any[]>(api, "/customer/vehicles");
   const addresses = useLoad<any[]>(api, "/customer/addresses");
+  const company = useLoad<any>(api, "/customer/company");
+  const myCars = vehicles.data?.filter((v) => !v.company_id) ?? null;
   const { catalog, config } = useData();
   const { locale, setLocale } = useI18n();
   const toast = useToast();
@@ -113,10 +115,19 @@ function MemberProfile() {
           </button>
         )}
 
+        {company.data && (
+          <Link to="/company" className="card row tap">
+            <div className="icon-tile success"><Building2 size={20} /></div>
+            <div className="grow"><div className="bold">{company.data.company.name}</div>
+              <div className="xs muted">{company.data.role === "manager" ? L("حساب الشركة — السيارات والأشخاص والفواتير", "Company account — cars, people and invoices") : L("حساب الشركة — احجز لسيارات الشركة", "Company account — book the company's cars")}</div></div>
+            <Chevron size={18} className="faint" />
+          </Link>
+        )}
+
         <div className="card">
           <div className="card-title"><h3>{L("سياراتي", "My cars")}</h3><Button size="sm" variant="secondary" icon={<Plus size={14} />} onClick={() => setVehicle(null)}>{L("إضافة", "Add")}</Button></div>
-          {!vehicles.data ? <Skeleton h={50} /> : !vehicles.data.length ? <div className="small muted">{L("لم تضف سيارة بعد", "No cars yet")}</div> : (
-            <div className="list">{vehicles.data.map((v) => (
+          {!myCars ? <Skeleton h={50} /> : !myCars.length ? <div className="small muted">{L("لم تضف سيارة بعد", "No cars yet")}</div> : (
+            <div className="list">{myCars.map((v) => (
               <div key={v.id} className="list-row">
                 <div className="icon-tile"><Car size={18} /></div>
                 <div className="grow">

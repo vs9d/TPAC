@@ -27,6 +27,7 @@ export const StatusBadge = ({ status }: { status: string }) => {
 export const PAYMENT: Record<string, { ar: string; en: string }> = {
   cash: { ar: "نقداً عند الاستلام", en: "Cash" }, wallet: { ar: "المحفظة", en: "Wallet" }, gateway: { ar: "دفع إلكتروني", en: "Online" },
   subscription: { ar: "اشتراك", en: "Subscription" }, credit: { ar: "غسلة مجانية", en: "Free wash" },
+  company: { ar: "على حساب الشركة", en: "Company account" },
 };
 export const paymentLabel = (m: string) => (PAYMENT[m] ? L(PAYMENT[m].ar, PAYMENT[m].en) : m);
 
@@ -46,6 +47,7 @@ export const LEDGER_KIND: Record<string, { ar: string; en: string }> = {
   admin_debit: { ar: "خصم من فريق مركار", en: "Debit by mrcar" }, earning_release: { ar: "تحرير أرباح", en: "Earnings released" },
   withdrawal_hold: { ar: "طلب سحب", en: "Withdrawal requested" }, withdrawal_paid: { ar: "سحب مدفوع", en: "Withdrawal paid" },
   withdrawal_rejected: { ar: "سحب مرفوض", en: "Withdrawal rejected" }, cash_settlement: { ar: "تسوية نقدية", en: "Cash settlement" },
-  captain_reward: { ar: "مكافأة", en: "Bonus" },
+  captain_reward: { ar: "مكافأة", en: "Bonus" }, wheel_prize: { ar: "جائزة عجلة الحظ", en: "Wheel prize" },
+  company_invoice_paid: { ar: "تسديد فاتورة شركة", en: "Company invoice paid" },
 };
 export const ledgerKind = (k: string) => (LEDGER_KIND[k] ? L(LEDGER_KIND[k].ar, LEDGER_KIND[k].en) : k);

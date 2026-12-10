@@ -2,7 +2,7 @@ import { one, q, type Db } from "../db/pool.js";
 import { bad } from "../lib/errors.js";
 import { getSettings } from "../lib/settings.js";
 
-export type PaymentMethod = "cash" | "wallet" | "gateway" | "subscription" | "credit";
+export type PaymentMethod = "cash" | "wallet" | "gateway" | "subscription" | "credit" | "company";
 
 export type QuoteInput = {
   vehicleTypeId: number;
@@ -21,12 +21,14 @@ export type Quote = {
   tierDiscount: number;
   promoDiscount: number;
   pointsDiscount: number;
+  companyDiscount: number;
   pointsUsed: number;
   total: number;
   grossValue: number;
   promoId: number | null;
   tier: { key: string; name_ar: string; discount_percent: number } | null;
   coveredBy: "subscription" | "credit" | null;
+  company: { id: string; name: string; discount_percent: number } | null;
 };
 
 const ROUND = 250; // smallest practical cash denomination in IQD
@@ -53,8 +55,8 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
 
   const items = [main, ...(addons as typeof rows)].map((r) => ({ serviceId: r.id, kind: r.kind, name_ar: r.name_ar, name_en: r.name_en, price: r.price! }));
   const subtotal = items.reduce((s, i) => s + i.price, 0);
-  const base: Quote = { items, subtotal, tierDiscount: 0, promoDiscount: 0, pointsDiscount: 0, pointsUsed: 0, total: subtotal,
-    grossValue: subtotal, promoId: null, tier: null, coveredBy: null };
+  const base: Quote = { items, subtotal, tierDiscount: 0, promoDiscount: 0, pointsDiscount: 0, companyDiscount: 0, pointsUsed: 0, total: subtotal,
+    grossValue: subtotal, promoId: null, tier: null, coveredBy: null, company: null };
 
   if (input.paymentMethod === "subscription") {
     if (!input.subscriptionId) throw bad("subscription_required", "اختر الاشتراك");
@@ -76,6 +78,17 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
     if (c.service_id !== input.serviceId || addonIds.length) throw bad("credit_service", "هذه الغسلة تشمل الخدمة الأساسية المحددة فقط بدون إضافات");
     if (c.vehicle_type_id && c.vehicle_type_id !== input.vehicleTypeId) throw bad("credit_vehicle", "نوع السيارة غير مشمول بهذه الغسلة");
     return { ...base, total: 0, grossValue: c.unit_value, coveredBy: "credit" };
+  }
+
+  // On the company's account: the company's own discount, no personal promos, tiers or points.
+  if (input.paymentMethod === "company") {
+    const co = await one(`SELECT c.id, c.name, c.status, c.discount_percent FROM company_members m JOIN companies c ON c.id=m.company_id
+                           WHERE m.user_id=$1 ${lock ? "FOR UPDATE OF c" : ""}`, [userId], db);
+    if (!co) throw bad("company_required", "حسابك غير مرتبط بشركة");
+    if (co.status !== "active") throw bad("company_suspended", "حساب الشركة موقوف، تواصل مع الإدارة");
+    const pct = Number(co.discount_percent);
+    const d = Math.min(subtotal, floorTo((subtotal * pct) / 100));
+    return { ...base, companyDiscount: d, total: subtotal - d, company: { id: co.id, name: co.name, discount_percent: pct } };
   }
 
   const settings = await getSettings(db);

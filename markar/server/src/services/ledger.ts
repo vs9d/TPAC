@@ -4,7 +4,8 @@ import { AppError } from "../lib/errors.js";
 
 export type OwnerType = "customer" | "captain" | "system";
 export type SystemAccount = "escrow" | "company_revenue" | "promo_expense" | "deferred_revenue" | "gift_liability"
-  | "gateway_clearing" | "captain_payouts" | "rewards_expense" | "refund_expense" | "adjustments";
+  | "gateway_clearing" | "captain_payouts" | "rewards_expense" | "refund_expense" | "adjustments"
+  | "company_receivable" | "company_receipts";
 
 const NEGATIVE_OK: Record<string, boolean> = { wallet: false, pending: false, withdrawal_hold: false, available: true };
 

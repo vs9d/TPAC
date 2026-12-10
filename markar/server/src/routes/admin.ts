@@ -30,9 +30,12 @@ import { extname } from "node:path";
 import { adminDashboard, captainStats, salesSeries } from "../services/stats.js";
 import { emit, rooms } from "../realtime/bus.js";
 import { wheelStats } from "../services/wheel.js";
+import { adminCompanyRouter, adminInvoiceRouter } from "../services/company.js";
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth("admin"));
+adminRouter.use("/companies", adminCompanyRouter());
+adminRouter.use("/company-invoices", adminInvoiceRouter());
 const aid = (req: Request) => req.auth!.id;
 
 adminRouter.get("/me", async (req, res) => {
@@ -671,7 +674,7 @@ adminRouter.put("/settings/:key", requirePerm("settings.manage"), async (req, re
 adminRouter.get("/roles", async (_req, res) => res.json(await q("SELECT * FROM admin_roles ORDER BY id")));
 export const ALL_PERMISSIONS = ["dashboard.view", "map.view", "orders.view", "orders.manage", "orders.refund", "customers.view", "customers.manage",
   "wallets.adjust", "captains.view", "captains.manage", "captains.finance", "rewards.manage", "zones.manage", "catalog.manage", "subscriptions.manage",
-  "loyalty.manage", "payments.manage", "finance.view", "notifications.send", "content.manage", "settings.manage", "staff.manage", "audit.view"];
+  "loyalty.manage", "payments.manage", "finance.view", "notifications.send", "content.manage", "settings.manage", "staff.manage", "audit.view", "companies.manage"];
 adminRouter.get("/permissions", (_req, res) => res.json(ALL_PERMISSIONS));
 adminRouter.post("/roles", requirePerm("staff.manage"), async (req, res) => {
   const b = parse(z.object({ key: t(2, 40), name_ar: t(), name_en: t(), permissions: z.array(z.enum(ALL_PERMISSIONS as [string, ...string[]])) }), req.body);
@@ -743,6 +746,7 @@ function checkSetting(key: string, v: any) {
     num("offer_timeout_sec", 10, 600, "مدة قبول الطلب (ثانية)");
   }
   if (key === "wheel") num("expiry_days", 1, 90, "صلاحية جوائز العجلة (يوم)");
+  if (key === "companies" && typeof v.auto_invoice !== "boolean") throw bad("setting_range", "الفوترة الشهرية: تشغيل أو إيقاف");
   if (key === "booking") {
     num("days_ahead", 0, 60, "أيام الحجز المسبق"); num("slot_min", 10, 240, "طول الفترة (دقيقة)"); num("lead_min", 0, 1440, "أقل مدة قبل الموعد");
     num("buffer_min", 0, 120, "استراحة الكابتن بين الطلبات"); num("start_lead_min", 5, 240, "بدء التوجه قبل الموعد");

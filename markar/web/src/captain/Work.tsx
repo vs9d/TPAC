@@ -214,7 +214,7 @@ function OfferSheet() {
         </div>
         {o.items?.length > 1 && <div className="xs" style={{ marginTop: 10, opacity: .8 }}>{L("إضافات", "Add-ons")}: {o.items.filter((i: any) => i.kind === "addon").map((i: any) => pick(i, "name")).join("، ")}</div>}
         <div className="row small" style={{ marginTop: 10, opacity: .85 }}><MapPin size={14} />{o.address_text || o.zone_name_ar || L("موقع على الخريطة", "Pinned location")}</div>
-        <div className="row small" style={{ marginTop: 6, opacity: .85 }}><Wallet size={14} />{paymentLabel(o.payment_method)}{o.payment_method === "cash" ? ` — ${L("تحصيل", "collect")} ${money(o.total)}` : ""}</div>
+        <div className="row small" style={{ marginTop: 6, opacity: .85 }}><Wallet size={14} />{paymentLabel(o.payment_method)}{o.payment_method === "cash" ? ` — ${L("تحصيل", "collect")} ${money(o.total)}` : ""}{o.payment_method === "company" ? ` — ${o.company_name ?? ""} • ${L("لا تستلم نقد", "collect nothing")}` : ""}</div>
         <div className="row" style={{ marginTop: 18 }}>
           <Button className="grow" variant="primary" size="lg" loading={busy === "accept"} disabled={!!busy || left === 0} onClick={accept}>{L("قبول الطلب", "Accept")}</Button>
           <Button variant="secondary" size="lg" loading={busy === "decline"} disabled={!!busy} onClick={decline} style={{ background: "rgba(255,255,255,.08)", color: "#fff", border: 0 }}><X size={18} />{L("رفض", "Decline")}</Button>
@@ -313,7 +313,7 @@ function Job() {
           <div className="xs muted">{pick(order, "vehicle_type")}{order.vehicle_snapshot?.color ? ` • ${order.vehicle_snapshot.color}` : ""}{order.vehicle_snapshot?.plate ? ` • ${order.vehicle_snapshot.plate}` : ""}</div></div></div>
         <div style={{ marginTop: 10 }}>
           {order.items?.map((i: any) => <div key={i.serviceId} className="price-row"><span>{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
-          <div className="price-row total"><span>{order.payment_method === "cash" ? L("المطلوب تحصيله نقداً", "Collect in cash") : L("مدفوع", "Paid")} — {paymentLabel(order.payment_method)}</span><span className="num">{money(order.payment_method === "cash" ? order.total : order.total)}</span></div>
+          <div className="price-row total"><span>{order.payment_method === "cash" ? L("المطلوب تحصيله نقداً", "Collect in cash") : order.payment_method === "company" ? L("لا تستلم شي — يُدفع بفاتورة الشركة", "Collect nothing — billed to the company") : L("مدفوع", "Paid")} — {paymentLabel(order.payment_method)}</span><span className="num">{money(order.payment_method === "cash" ? order.total : order.total)}</span></div>
         </div>
       </div>
 

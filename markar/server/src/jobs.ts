@@ -8,6 +8,7 @@ import { expireGifts, subscriptionHousekeeping } from "./services/commerce.js";
 import { closeExpiredPools, expireOffers, sweepSearching } from "./services/dispatch.js";
 import { activateDueBookings, lateWatch } from "./services/booking.js";
 import { cancelOrder } from "./services/orders.js";
+import { autoInvoice } from "./services/company.js";
 
 /**
  * Background work. Only the instance holding the Postgres advisory lock runs it, so any number of API
@@ -55,6 +56,7 @@ export function startJobs() {
     for (const o of stale) await cancelOrder(o.id, { type: "system", id: null }, "لم تكتمل عملية الدفع خلال 30 دقيقة").catch(() => {});
   });
   every(10 * 60_000, "rewards", () => evaluateRewards());
+  every(30 * 60_000, "company-invoices", autoInvoice);
   every(60 * 60_000, "location-purge", purgeLocationHistory);
 
   return async () => {

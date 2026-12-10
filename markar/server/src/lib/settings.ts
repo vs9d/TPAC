@@ -16,6 +16,7 @@ export type Settings = {
   photos: { enabled: boolean; show_to_customer: boolean };
   sounds: { enabled: boolean; new_order: string; important: string; new_order_url: string; important_url: string };
   wheel: { enabled: boolean; expiry_days: number };
+  companies: { auto_invoice: boolean };
   support: { phone: string; whatsapp: string; email: string; hours_ar: string; hours_en: string };
 };
 

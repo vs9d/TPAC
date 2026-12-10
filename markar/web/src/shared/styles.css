@@ -1029,8 +1029,38 @@ html, body { overflow-x: clip; max-width: 100%; }
 .wheel-code { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 12px;
   border: 2px dashed #1F2A30; font-weight: 800; letter-spacing: 1px; direction: ltr; }
 .wheel-code.sm { padding: 3px 8px; border-width: 1.5px; font-size: 12px; margin-bottom: 2px; }
-.wheel-prize { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line, #eee); }
+.wheel-prize { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .wheel-prize:last-child { border-bottom: 0; }
 .wheel-rules ul { margin: 6px 0 0; padding-inline-start: 18px; display: grid; gap: 3px; }
 .card.center, .center { text-align: center; }
 @media (prefers-reduced-motion: reduce) { .wheel-banner-icon { animation: none; } }
+
+/* ---------------------------------------------------------- company accounts */
+.company-hero { display: grid; gap: 14px; }
+.company-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.company-stats > div { background: var(--surface-2); border-radius: 16px; padding: 10px; display: grid; gap: 2px; min-width: 0; }
+.company-stats .k { font-size: 12px; color: var(--ink-500); }
+.company-stats b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.invoice-doc { background: #fff; border-radius: 20px; padding: 18px; box-shadow: var(--sh-1); display: grid; gap: 16px; }
+.inv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.inv-logo { height: 30px; display: block; margin-bottom: 4px; }
+.inv-title { text-align: end; display: grid; gap: 4px; justify-items: end; }
+.inv-title h2 { margin: 0; font-size: 22px; }
+.inv-meta { display: grid; grid-template-columns: 1fr auto; gap: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+.inv-dates { display: grid; gap: 6px; text-align: end; }
+.inv-dates > div { display: grid; }
+.inv-table-wrap { overflow-x: auto; margin: 0 -4px; }
+.inv-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.inv-table th { text-align: start; font-size: 12px; color: var(--ink-500); font-weight: 600; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+.inv-table td { padding: 9px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.inv-table .end { text-align: end; white-space: nowrap; }
+.inv-totals { display: grid; gap: 4px; max-width: 380px; margin-inline-start: auto; width: 100%; }
+.inv-foot { border-top: 1px dashed var(--border); padding-top: 10px; margin: 0; }
+@media (max-width: 420px) { .inv-meta { grid-template-columns: 1fr; } .inv-dates { text-align: start; } }
+@media print {
+  body * { visibility: hidden; }
+  .invoice-doc, .invoice-doc * { visibility: visible; }
+  .invoice-doc { position: absolute; inset: 0; box-shadow: none; border-radius: 0; padding: 24px; }
+  .no-print { display: none !important; }
+}

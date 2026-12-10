@@ -10,6 +10,7 @@ import { Effects, notify, notifyAdmins } from "./notify.js";
 import { addEvent, broadcastOrder, loadOrder, STATUS_TEXT } from "./orderView.js";
 import { quote, type PaymentMethod } from "./pricing.js";
 import { assertCoverage } from "./zones.js";
+import { assertCompanyCredit, companyRefund, MY_VEHICLE } from "./company.js";
 import { assertBookable, emitScheduleChange, holdOnDemand, jobMinutes, releaseBooking, reserveCaptain } from "./booking.js";
 
 export type CreateOrderInput = {
@@ -45,8 +46,10 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
   const orderId = await tx(async (c) => {
     const vehicle = await one(
       `SELECT v.*, t.name_ar AS type_ar, t.name_en AS type_en FROM customer_vehicles v JOIN vehicle_types t ON t.id=v.vehicle_type_id
-        WHERE v.id=$1 AND v.user_id=$2 AND v.deleted_at IS NULL`, [input.vehicleId, userId], c);
+        WHERE v.id=$1 AND v.deleted_at IS NULL AND ${MY_VEHICLE}`, [input.vehicleId, userId], c);
     if (!vehicle) throw bad("vehicle_not_found", "اختر سيارة من سياراتك المحفوظة");
+    if (vehicle.company_id && input.paymentMethod !== "company") throw bad("company_car_payment", "سيارات الشركة تُحجز على حساب الشركة");
+    if (input.paymentMethod === "company" && !vehicle.company_id) throw bad("company_car_required", "الدفع على حساب الشركة لسيارات الشركة فقط");
     const start = input.scheduledAt ? new Date(input.scheduledAt) : null;
     if (start && Number.isNaN(start.getTime())) throw bad("slot_invalid", "موعد غير صالح");
     const zone = await assertCoverage(c, input.lat, input.lng, start ?? undefined);
@@ -58,6 +61,7 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
       subscriptionId: input.subscriptionId, creditId: input.creditId,
     }, true);
     if (input.paymentMethod === "gateway" && qt.total <= 0) throw bad("nothing_to_pay", "المبلغ صفر، اختر طريقة دفع أخرى");
+    if (qt.company) await assertCompanyCredit(c, qt.company.id, qt.total); // the company row is locked by quote()
 
     const status = input.paymentMethod === "gateway" ? "awaiting_payment" : start ? "scheduled" : "received";
     let o: any;
@@ -65,16 +69,18 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
       o = await one(
         `INSERT INTO orders(user_id, vehicle_id, vehicle_type_id, vehicle_snapshot, service_id, addon_ids, items, lat, lng, address_text, notes,
                             zone_id, status, payment_method, payment_status, gateway, subtotal, promo_discount, tier_discount, points_discount, total,
-                            promo_id, points_redeemed, subscription_id, credit_id, gross_value, client_key, scheduled_at, duration_min)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29) RETURNING *`,
+                            promo_id, points_redeemed, subscription_id, credit_id, gross_value, client_key, scheduled_at, duration_min,
+                            company_id, company_discount)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31) RETURNING *`,
         [userId, vehicle.id, vehicle.vehicle_type_id,
-          JSON.stringify({ make: vehicle.make, model: vehicle.model, year: vehicle.year, color: vehicle.color, plate: vehicle.plate, type_ar: vehicle.type_ar, type_en: vehicle.type_en }),
+          JSON.stringify({ make: vehicle.make, model: vehicle.model, year: vehicle.year, color: vehicle.color, plate: vehicle.plate, type_ar: vehicle.type_ar, type_en: vehicle.type_en,
+            ...(qt.company ? { company: qt.company.name } : {}) }),
           input.serviceId, input.addonIds ?? [], JSON.stringify(qt.items), input.lat, input.lng, input.addressText ?? null, input.notes?.slice(0, 500) ?? null,
           zone?.id ?? null, status, input.paymentMethod, input.paymentMethod === "gateway" ? "pending" : "unpaid",
           input.paymentMethod === "gateway" ? (input.gateway ?? null) : null,
           qt.subtotal, qt.promoDiscount, qt.tierDiscount, qt.pointsDiscount, qt.total, qt.promoId, qt.pointsUsed,
           input.paymentMethod === "subscription" ? input.subscriptionId : null, input.paymentMethod === "credit" ? input.creditId : null,
-          qt.grossValue, input.clientKey ?? null, start, minutes], c);
+          qt.grossValue, input.clientKey ?? null, start, minutes, qt.company?.id ?? null, qt.companyDiscount], c);
     } catch (e: any) {
       if (e?.code === "23505" && e?.constraint === "orders_client_key") throw conflict("duplicate_order", "تم إرسال هذا الطلب مسبقاً");
       throw e;
@@ -244,6 +250,14 @@ export async function completeOrder(captainId: string, orderId: string) {
         { account: await sys(c, "promo_expense"), amount: -discounts },
         { account: revenue, amount: commission },
       ];
+    } else if (o.payment_method === "company") {
+      // Nothing is collected now: the company owes the total and pays it with its monthly invoice.
+      entries = [
+        { account: await sys(c, "company_receivable"), amount: -o.total },
+        { account: await sys(c, "promo_expense"), amount: -discounts },
+        { account: await captainAcc(c, captainId, "pending"), amount: earning },
+        { account: revenue, amount: commission },
+      ];
     } else if (o.payment_method === "wallet" || o.payment_method === "gateway") {
       entries = [
         { account: await sys(c, "escrow"), amount: -o.total },
@@ -264,12 +278,14 @@ export async function completeOrder(captainId: string, orderId: string) {
       await post(c, { kind: "order_settlement", key: `order:${orderId}:settle`, description: `تسوية الطلب ${o.order_no}`, orderId,
         meta: { gross, commission, earning, total: o.total, method: o.payment_method }, entries });
     }
-    await q(`UPDATE orders SET status='closed', closed_at=now(), payment_status = CASE WHEN payment_status='unpaid' THEN 'paid' ELSE payment_status END,
-                    paid_at = COALESCE(paid_at, now()), updated_at=now() WHERE id=$1`, [orderId], c);
+    // A company order stays unpaid until its invoice is settled.
+    await q(`UPDATE orders SET status='closed', closed_at=now(),
+                    payment_status = CASE WHEN payment_status='unpaid' AND payment_method<>'company' THEN 'paid' ELSE payment_status END,
+                    paid_at = CASE WHEN payment_method='company' THEN paid_at ELSE COALESCE(paid_at, now()) END, updated_at=now() WHERE id=$1`, [orderId], c);
     await addEvent(c, orderId, "closed", "system", null, "تمت تسوية المستحقات");
 
     let earned = 0;
-    if (o.total > 0) {
+    if (o.total > 0 && !o.company_id) { // company money earns no personal points
       earned = await pointsForAmount(c, o.user_id, o.total);
       if (earned > 0) await addPoints(c, o.user_id, earned, "order", orderId, `نقاط الطلب ${o.order_no}`);
     }
@@ -398,6 +414,7 @@ export async function adminRefund(orderId: string, amount: number, reason: strin
   return tx(async (c) => {
     const o = await one("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [orderId], c);
     if (!o) throw notFound();
+    if (o.company_id) return companyRefund(c, o, amount, reason, adminId);
     if (o.payment_status !== "paid" && o.payment_status !== "partially_refunded") throw conflict("not_refundable", "لا يوجد مبلغ مدفوع قابل للاسترداد");
     if (!["closed", "completed"].includes(o.status)) throw conflict("not_refundable", "ألغِ الطلب الجاري بدلاً من الاسترداد الجزئي");
     const refundable = o.total - o.refunded_amount;
@@ -413,6 +430,7 @@ export async function adminRefund(orderId: string, amount: number, reason: strin
     return { refunded };
   }).then(async (r) => {
     const o = await loadOrder(pool, orderId);
+    if (o.company_id) { await broadcastOrder(pool, orderId); return r; }
     await notify({ to: { type: "customer", id: o.user_id }, kind: "wallet", title: "تم إرجاع مبلغ إلى محفظتك",
       body: `${amount.toLocaleString("en")} د.ع للطلب ${o.order_no}`, data: { order_id: orderId } });
     await broadcastOrder(pool, orderId);
