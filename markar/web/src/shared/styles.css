@@ -232,6 +232,8 @@ select.input { background-image: linear-gradient(45deg, transparent 50%, var(--i
 .stat { display: flex; flex-direction: column; gap: 4px; }
 .stat .label { font-size: var(--fs-sm); color: var(--text-2); display: flex; gap: 6px; align-items: center; }
 .stat .value { font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Money in a half-width tile: shrink with the screen instead of cutting the amount off. */
+.stat .value.fit { font-size: clamp(13px, 4vw, 18px); text-overflow: clip; }
 .stat .delta { font-size: var(--fs-xs); font-weight: 600; }
 .delta.up { color: var(--success); } .delta.down { color: var(--danger); }
 

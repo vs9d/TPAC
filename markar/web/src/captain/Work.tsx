@@ -129,7 +129,7 @@ function Today() {
         </Link>
         <Link to="/wallet" className="card tap row" style={{ borderRadius: 26 }}>
           <div className="dot-ic tone-gold"><Wallet size={22} /></div>
-          <div className="stat" style={{ minWidth: 0 }}><span className="label">{L("أرباح اليوم", "Earned today")}</span><span className="value num" style={{ fontSize: 18 }}>{d ? money(d.earnings) : "—"}</span></div>
+          <div className="stat" style={{ minWidth: 0 }}><span className="label">{L("أرباح اليوم", "Earned today")}</span><span className="value num fit">{d ? money(d.earnings) : "—"}</span></div>
         </Link>
       </div>
 
