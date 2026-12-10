@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useLoad } from "../shared/hooks";
 import { date, dateTime, L, money, num, pick } from "../shared/i18n";
-import { Badge, ErrorBox, Segmented, SkeletonCards } from "../shared/ui";
+import { Badge, Button, ErrorBox, Segmented, SkeletonCards, useToast } from "../shared/ui";
 import { api, useAdmin } from "./ctx";
 import { CrudPage, OnOff, PageHead, Table } from "./kit";
 
@@ -91,4 +91,65 @@ export function RewardRules() {
       { name: "is_active", label: L("مفعّلة", "Active"), type: "bool" }]}
     columns={[{ label: L("المكافأة", "Bonus"), render: (r) => <b>{pick(r, "name")}</b> }, { label: L("المعيار", "Metric"), render: (r) => `${r.kind} ≥ ${Number(r.threshold)}` }, { label: L("الفترة", "Period"), render: (r) => r.period },
       { label: L("المبلغ", "Amount"), render: (r) => <span className="num">{money(r.amount)}</span> }, { label: L("الحالة", "Status"), render: (r) => <OnOff on={r.is_active} /> }]} />;
+}
+
+const WHEEL_KINDS = () => [
+  { value: "wash", label: L("غسلة مجانية", "Free wash") }, { value: "percent", label: L("خصم بالنسبة %", "Percent off") },
+  { value: "wallet", label: L("رصيد محفظة (د.ع)", "Wallet credit (IQD)") }, { value: "points", label: L("نقاط ولاء", "Loyalty points") },
+  { value: "none", label: L("حظ أوفر (بدون جائزة)", "Better luck (no prize)") }];
+
+/** Wheel of fortune: switch it on, set how long prizes last, and manage the slices and their odds. */
+export function WheelAdmin() {
+  const { catalog, can } = useAdmin();
+  const toast = useToast();
+  const settings = useLoad<any>(api, "/admin/settings");
+  const stats = useLoad<any>(api, "/admin/wheel/stats");
+  const prizes = useLoad<any[]>(api, "/admin/wheel-prizes");
+  const w = settings.data?.wheel ?? { enabled: false, expiry_days: 7 };
+  const [days, setDays] = useState<string>("");
+  const services = (catalog?.services ?? []).filter((s: any) => s.kind === "main").map((s: any) => ({ value: s.id, label: pick(s, "name") }));
+  const total = (prizes.data ?? []).filter((p) => p.is_active).reduce((n, p) => n + Number(p.weight), 0) || 1;
+  const save = async (v: any) => {
+    try { await api.put("/admin/settings/wheel", { ...w, ...v }); await settings.reload(); toast.success(L("تم الحفظ", "Saved")); }
+    catch (e: any) { toast.error(e.message); }
+  };
+  const allowed = can("loyalty.manage");
+  return (
+    <>
+      <div className="card pad" style={{ marginBottom: 16 }}>
+        <div className="row between wrap" style={{ gap: 12 }}>
+          <div>
+            <h3 style={{ margin: 0 }}>{L("عجلة الحظ", "Wheel of fortune")} <OnOff on={!!w.enabled} /></h3>
+            <div className="small muted">{L("دورة مجانية وحدة يومياً لكل زبون. السيرفر يختار الجائزة حسب الاحتمالات.", "One free spin per customer per day. The server picks the prize by its odds.")}</div>
+          </div>
+          {allowed && <Button variant={w.enabled ? "secondary" : "primary"} onClick={() => void save({ enabled: !w.enabled })}>{w.enabled ? L("إيقاف العجلة", "Turn off") : L("تشغيل العجلة", "Turn on")}</Button>}
+        </div>
+        <div className="row wrap" style={{ gap: 10, marginTop: 12, alignItems: "end" }}>
+          <label className="field" style={{ margin: 0 }}><span className="small">{L("صلاحية الجوائز (أيام)", "Prizes valid for (days)")}</span>
+            <input className="input num" type="number" min={1} max={90} style={{ width: 110 }} value={days || String(w.expiry_days ?? 7)} onChange={(e) => setDays(e.target.value)} disabled={!allowed} /></label>
+          {allowed && days && <Button variant="secondary" onClick={() => { void save({ expiry_days: Number(days) }); setDays(""); }}>{L("حفظ", "Save")}</Button>}
+          {stats.data && <span className="small muted">{L("دورات اليوم", "Spins today")}: <b className="num">{num(stats.data.spins_today)}</b></span>}
+        </div>
+        {stats.data && <div className="row wrap" style={{ gap: 6, marginTop: 10 }}>
+          {stats.data.today.filter((r: any) => r.kind !== "none").map((r: any) => <Badge key={r.id}>{r.label_ar}: <span className="num">{num(r.given)}{r.daily_limit != null ? ` / ${num(r.daily_limit)}` : ""}</span></Badge>)}
+        </div>}
+      </div>
+      <CrudPage path="wheel-prizes" perm="loyalty.manage" title={L("خانات العجلة", "Wheel slices")}
+        sub={L("الوزن = فرصة الظهور (وزن 10 من مجموع 100 = 10%). الحد اليومي يوقف الجائزة بعد ما تنطى هذا العدد باليوم. وزن 0 = تظهر بالعجلة بس ما تطلع.", "Weight = chance (10 out of a total of 100 = 10%). The daily limit stops a prize after that many are given in a day. Weight 0 = shown but never drawn.")}
+        fields={[{ name: "label_ar", label: L("النص بالعربية", "Arabic label"), required: true, half: true }, { name: "label_en", label: L("النص بالإنجليزية", "English label"), required: true, half: true },
+          { name: "kind", label: L("النوع", "Kind"), type: "select", default: "none", options: WHEEL_KINDS() },
+          { name: "value", label: L("القيمة (النسبة % أو المبلغ أو النقاط)", "Value (% or IQD or points)"), type: "number", default: 0 },
+          { name: "max_discount", label: L("أقصى خصم (د.ع) للنسبة", "Max discount (IQD) for %"), type: "number", nullable: true },
+          { name: "service_id", label: L("الخدمة (للغسلة المجانية)", "Service (free wash)"), type: "select", nullable: true, options: services },
+          { name: "weight", label: L("الوزن (فرصة الظهور)", "Weight (odds)"), type: "number", default: 10, half: true },
+          { name: "daily_limit", label: L("الحد اليومي (فارغ = بلا حد)", "Daily limit (empty = none)"), type: "number", nullable: true, half: true },
+          { name: "color", label: L("اللون", "Color"), type: "color", default: "#FECA02", half: true }, { name: "sort", label: L("الترتيب", "Order"), type: "number", half: true },
+          { name: "is_active", label: L("مفعّلة", "Active"), type: "bool", default: true }]}
+        columns={[{ label: L("الخانة", "Slice"), render: (r) => <span className="row" style={{ gap: 8 }}><span style={{ width: 14, height: 14, borderRadius: 4, background: r.color, display: "inline-block" }} /><b>{r.label_ar}</b></span> },
+          { label: L("النوع", "Kind"), render: (r) => WHEEL_KINDS().find((k) => k.value === r.kind)?.label ?? r.kind },
+          { label: L("الفرصة", "Chance"), render: (r) => <span className="num">{r.is_active ? `${((Number(r.weight) / total) * 100).toFixed(1)}%` : "—"}</span> },
+          { label: L("الحد اليومي", "Daily limit"), render: (r) => <span className="num">{r.daily_limit ?? "∞"}</span> },
+          { label: L("الحالة", "Status"), render: (r) => <OnOff on={r.is_active} /> }]} />
+    </>
+  );
 }

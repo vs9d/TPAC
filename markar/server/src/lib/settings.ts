@@ -15,6 +15,7 @@ export type Settings = {
     hours: Record<string, [string, string][]>; break_from: string; break_to: string; customer_change_until_min: number; customer_cancel_until_min: number; late_alert_min: number; zone_min?: Record<string, number> };
   photos: { enabled: boolean; show_to_customer: boolean };
   sounds: { enabled: boolean; new_order: string; important: string; new_order_url: string; important_url: string };
+  wheel: { enabled: boolean; expiry_days: number };
   support: { phone: string; whatsapp: string; email: string; hours_ar: string; hours_en: string };
 };
 

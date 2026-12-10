@@ -104,6 +104,11 @@ export function Home() {
           <button onClick={() => nav(chosen ? `/order?service=${chosen}` : "/order")}><Zap size={17} /><span><b>{L("الآن", "Now")}</b><small>{L("أقرب كابتن خلال دقائق", "Nearest captain in minutes")}</small></span></button>
           <button onClick={() => nav(chosen ? `/order?service=${chosen}&when=later` : "/order?when=later")}><CalendarClock size={17} /><span><b>{L("حجز مسبق", "Book ahead")}</b><small>{L(`حتى ${config.booking.days_ahead} أيام قادمة`, `Up to ${config.booking.days_ahead} days ahead`)}</small></span></button>
         </div>}
+        {config?.wheel?.enabled && <button className="wheel-banner rise" onClick={() => nav("/wheel")}>
+          <span className="wheel-banner-icon" aria-hidden>🎡</span>
+          <span className="grow"><b>{L("جرّب حظك اليوم", "Try your luck today")}</b><small>{L("دورة مجانية كل يوم: غسلة مجانية، خصومات، ورصيد", "A free spin every day: free washes, discounts and credit")}</small></span>
+          <Chevron size={18} />
+        </button>}
       </section>
 
       <main className="app-main v2">

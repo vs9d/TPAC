@@ -29,6 +29,7 @@ import { mkdirSync } from "node:fs";
 import { extname } from "node:path";
 import { adminDashboard, captainStats, salesSeries } from "../services/stats.js";
 import { emit, rooms } from "../realtime/bus.js";
+import { wheelStats } from "../services/wheel.js";
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth("admin"));
@@ -444,13 +445,14 @@ adminRouter.delete("/zones/:id", requirePerm("zones.manage"), async (req, res) =
 
 // ------------------------------------------------- generic managed content
 type Field = { name: string; schema: z.ZodTypeAny; json?: boolean };
-function crud(path: string, table: string, perm: string, fields: Field[], opts: { orderBy?: string; softDelete?: boolean } = {}) {
+function crud(path: string, table: string, perm: string, fields: Field[], opts: { orderBy?: string; softDelete?: boolean; where?: string } = {}) {
   const shape = Object.fromEntries(fields.map((f) => [f.name, f.schema]));
   const schema = z.object(shape);
   const cols = fields.map((f) => f.name);
   const val = (f: Field, v: unknown) => (f.json && v != null ? JSON.stringify(v) : v);
   adminRouter.get(`/${path}`, async (_req, res) => {
-    res.json(await q(`SELECT * FROM ${table} ${opts.softDelete ? "WHERE deleted_at IS NULL" : ""} ORDER BY ${opts.orderBy ?? "id"}`));
+    const where = [opts.softDelete ? "deleted_at IS NULL" : "", opts.where ?? ""].filter(Boolean).join(" AND ");
+    res.json(await q(`SELECT * FROM ${table} ${where ? `WHERE ${where}` : ""} ORDER BY ${opts.orderBy ?? "id"}`));
   });
   adminRouter.post(`/${path}`, requirePerm(perm), async (req, res) => {
     const b: any = parse(schema, req.body);
@@ -501,7 +503,14 @@ crud("promo-codes", "promo_codes", "catalog.manage", [
   { name: "kind", schema: z.enum(["percent", "fixed"]) }, { name: "value", schema: z.coerce.number().positive() }, { name: "max_discount", schema: opt(z.coerce.number().int()) },
   { name: "min_order", schema: z.coerce.number().int().min(0) }, { name: "max_uses", schema: opt(z.coerce.number().int().min(1)) },
   { name: "per_user_limit", schema: z.coerce.number().int().min(1) }, { name: "starts_at", schema: opt(ts) }, { name: "ends_at", schema: opt(ts) },
-  { name: "is_active", schema: z.boolean() }]);
+  { name: "is_active", schema: z.boolean() }], { where: "owner_user_id IS NULL" }); // codes won on the wheel stay out of the list
+crud("wheel-prizes", "wheel_prizes", "loyalty.manage", [
+  { name: "label_ar", schema: t(1, 40) }, { name: "label_en", schema: t(1, 40) }, { name: "kind", schema: z.enum(["wash", "percent", "wallet", "points", "none"]) },
+  { name: "value", schema: z.coerce.number().min(0).max(1_000_000) }, { name: "max_discount", schema: opt(z.coerce.number().int().min(0)) },
+  { name: "service_id", schema: opt(z.coerce.number().int()) }, { name: "weight", schema: z.coerce.number().int().min(0).max(10000) },
+  { name: "daily_limit", schema: opt(z.coerce.number().int().min(0)) }, { name: "color", schema: t(4, 20) },
+  { name: "sort", schema: z.coerce.number().int() }, { name: "is_active", schema: z.boolean() }], { orderBy: "sort, id" });
+adminRouter.get("/wheel/stats", requirePerm("loyalty.manage"), async (_req, res) => res.json(await wheelStats()));
 crud("plans", "subscription_plans", "subscriptions.manage", [
   { name: "name_ar", schema: t() }, { name: "name_en", schema: t() }, { name: "description_ar", schema: opt(t(0, 1000)) }, { name: "description_en", schema: opt(t(0, 1000)) },
   { name: "price", schema: z.coerce.number().int().min(0) }, { name: "washes", schema: z.coerce.number().int().min(1).max(100) },
@@ -733,6 +742,7 @@ function checkSetting(key: string, v: any) {
     if (!["nearest", "zone_pool"].includes(v.mode)) throw bad("setting_range", "طريقة التوزيع غير معروفة");
     num("offer_timeout_sec", 10, 600, "مدة قبول الطلب (ثانية)");
   }
+  if (key === "wheel") num("expiry_days", 1, 90, "صلاحية جوائز العجلة (يوم)");
   if (key === "booking") {
     num("days_ahead", 0, 60, "أيام الحجز المسبق"); num("slot_min", 10, 240, "طول الفترة (دقيقة)"); num("lead_min", 0, 1440, "أقل مدة قبل الموعد");
     num("buffer_min", 0, 120, "استراحة الكابتن بين الطلبات"); num("start_lead_min", 5, 240, "بدء التوجه قبل الموعد");

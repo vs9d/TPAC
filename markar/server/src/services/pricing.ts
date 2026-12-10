@@ -92,6 +92,7 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
     const code = input.promoCode.trim().toUpperCase();
     const p = await one(`SELECT * FROM promo_codes WHERE upper(code)=$1 ${forUpdate}`, [code], db);
     const now = new Date();
+    if (p?.owner_user_id && p.owner_user_id !== userId) throw bad("promo_invalid", "كود الخصم غير صالح");
     if (!p || !p.is_active || (p.starts_at && new Date(p.starts_at) > now) || (p.ends_at && new Date(p.ends_at) <= now)) throw bad("promo_invalid", "كود الخصم غير صالح");
     if (p.max_uses != null && p.used_count >= p.max_uses) throw bad("promo_exhausted", "انتهى عدد استخدامات كود الخصم");
     if (subtotal < p.min_order) throw bad("promo_min_order", `الحد الأدنى للطلب لهذا الكود ${p.min_order.toLocaleString("en")} د.ع`);

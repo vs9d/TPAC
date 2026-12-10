@@ -14,6 +14,7 @@ import { cancelOrder, createOrder, listOrderTrail, rateOrder, reportIssue, resch
 import { bookableDays, daySlots, jobMinutes } from "../services/booking.js";
 import { orderPhotos } from "../services/media.js";
 import { chatRouter } from "../services/chat.js";
+import { spin, wheelState } from "../services/wheel.js";
 import { coverageAt } from "../services/zones.js";
 import { startPayment, startTopup } from "../services/payments/index.js";
 import { quote } from "../services/pricing.js";
@@ -304,6 +305,10 @@ customerRouter.get("/credits", async (req, res) => {
                      JOIN services s ON s.id=w.service_id LEFT JOIN vehicle_types vt ON vt.id=w.vehicle_type_id
                     WHERE w.user_id=$1 AND w.status='available' AND (w.expires_at IS NULL OR w.expires_at > now()) ORDER BY w.expires_at NULLS LAST`, [uid(req)]));
 });
+
+// ------------------------------------------------------------ wheel of fortune
+customerRouter.get("/wheel", async (req, res) => res.json(await wheelState(uid(req))));
+customerRouter.post("/wheel/spin", async (req, res) => res.json(await spin(uid(req))));
 
 // ------------------------------------------------------------------- gifts
 customerRouter.get("/gifts", async (req, res) => {

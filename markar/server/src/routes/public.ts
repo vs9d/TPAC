@@ -42,6 +42,7 @@ publicRouter.get("/config", async (_req, res) => {
     booking: { enabled: s.booking?.enabled ?? false, days_ahead: s.booking?.days_ahead ?? 0, change_until_min: s.booking?.customer_change_until_min, cancel_until_min: s.booking?.customer_cancel_until_min },
     dispatch_mode: s.dispatch.mode ?? "nearest",
     photos: s.photos,
+    wheel: { enabled: !!s.wheel?.enabled },
     sounds: s.sounds,
     push: { apns: apnsReady(), fcm: fcmReady() },
   });

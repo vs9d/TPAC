@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Award, BarChart3, Bell, CalendarClock, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Settings as SettingsIcon, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
+import { Award, FerrisWheel, BarChart3, Bell, CalendarClock, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Settings as SettingsIcon, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
 import "../shared/styles.css";
 import { I18nProvider, isRtl, L, useI18n } from "../shared/i18n";
 import { chime } from "../shared/push";
@@ -18,7 +18,7 @@ import { CaptainDetail, Captains } from "./Captains";
 import { Zones } from "./Zones";
 import { Availability } from "./Availability";
 import { Banners, Faqs, Prices, PromoCodes, Services, VehicleTypes } from "./Catalog";
-import { Plans, SoldSubscriptions, Gifts, LoyaltyRewards, LoyaltyTiers, RewardRules } from "./Programs";
+import { Plans, SoldSubscriptions, Gifts, LoyaltyRewards, LoyaltyTiers, RewardRules, WheelAdmin } from "./Programs";
 import { Finance, Gateways, Payments, Transactions, Withdrawals } from "./Finance";
 import { Campaigns } from "./Campaigns";
 import { Audit, ContentPages, Settings, Staff } from "./System";
@@ -45,6 +45,7 @@ const NAV: { group: [string, string]; items: Item[] }[] = [
     { to: "/gifts", icon: Gift, ar: "الهدايا", en: "Gifts", perm: "customers.view" },
     { to: "/loyalty-tiers", icon: Crown, ar: "مستويات الولاء", en: "Loyalty tiers", perm: "loyalty.manage" },
     { to: "/loyalty-rewards", icon: Award, ar: "مكافآت النقاط", en: "Point rewards", perm: "loyalty.manage" },
+    { to: "/wheel", icon: FerrisWheel, ar: "عجلة الحظ", en: "Wheel of fortune", perm: "loyalty.manage" },
     { to: "/reward-rules", icon: Award, ar: "مكافآت الكباتن", en: "Captain bonuses", perm: "rewards.manage" },
   ] },
   { group: ["المالية", "Finance"], items: [
@@ -226,6 +227,7 @@ function App() {
           <Route path="gifts" element={g("customers.view", <Gifts />)} />
           <Route path="loyalty-tiers" element={g("loyalty.manage", <LoyaltyTiers />)} />
           <Route path="loyalty-rewards" element={g("loyalty.manage", <LoyaltyRewards />)} />
+          <Route path="wheel" element={g("loyalty.manage", <WheelAdmin />)} />
           <Route path="reward-rules" element={g("rewards.manage", <RewardRules />)} />
           <Route path="finance" element={g("finance.view", <Finance />)} />
           <Route path="transactions" element={g("finance.view", <Transactions />)} />

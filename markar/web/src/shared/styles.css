@@ -1009,3 +1009,28 @@ html, body { overflow-x: clip; max-width: 100%; }
 .chat-reported { margin-inline-end: auto; font-weight: 600; color: var(--danger); }
 .chat-blocked { text-align: center; padding: 10px 8px calc(10px + env(safe-area-inset-bottom, 0)); }
 .admin-reported { display: inline-block; margin-inline-start: 6px; padding: 1px 7px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; }
+
+/* ---------------------------------------------------------------- wheel of fortune */
+.wheel-banner { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; padding: 12px 14px;
+  border-radius: 22px; background: linear-gradient(120deg, #1F2A30, #24424a); color: #fff; box-shadow: 0 6px 20px rgba(31, 42, 48, .18); }
+.wheel-banner b { display: block; }
+.wheel-banner small { display: block; opacity: .8; font-size: 12px; margin-top: 2px; }
+.wheel-banner-icon { font-size: 30px; line-height: 1; animation: wheel-idle 6s linear infinite; }
+@keyframes wheel-idle { to { transform: rotate(360deg); } }
+.wheel-card { display: grid; gap: 14px; }
+.wheel-wrap { position: relative; width: min(320px, 82vw); aspect-ratio: 1; margin: 4px auto 0; }
+.wheel-svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 10px 22px rgba(0, 0, 0, .18)); }
+.wheel-pointer { position: absolute; top: -6px; left: 50%; transform: translateX(-50%); z-index: 2; width: 0; height: 0;
+  border-inline: 15px solid transparent; border-top: 28px solid #E11D48; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .3)); }
+.wheel-next { text-align: center; padding: 12px; border-radius: 16px; background: var(--surface-2, #f6f6f8); }
+.wheel-result { text-align: center; display: grid; justify-items: center; gap: 6px; margin-top: 14px; }
+.wheel-result h3 { margin: 4px 0 0; }
+.wheel-result.won { background: linear-gradient(160deg, #FFF6CC, #fff); }
+.wheel-code { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 12px;
+  border: 2px dashed #1F2A30; font-weight: 800; letter-spacing: 1px; direction: ltr; }
+.wheel-code.sm { padding: 3px 8px; border-width: 1.5px; font-size: 12px; margin-bottom: 2px; }
+.wheel-prize { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line, #eee); }
+.wheel-prize:last-child { border-bottom: 0; }
+.wheel-rules ul { margin: 6px 0 0; padding-inline-start: 18px; display: grid; gap: 3px; }
+.card.center, .center { text-align: center; }
+@media (prefers-reduced-motion: reduce) { .wheel-banner-icon { animation: none; } }
