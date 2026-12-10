@@ -191,7 +191,7 @@ customerRouter.get("/orders", async (req, res) => {
     `SELECT o.id, o.order_no, o.status, o.total, o.payment_method, o.created_at, o.closed_at, o.rating, o.vehicle_snapshot, o.vehicle_id, o.scheduled_at, o.duration_min,
             o.service_id, o.addon_ids, o.lat, o.lng, o.address_text, s.name_ar AS service_name_ar, s.name_en AS service_name_en, c.name AS captain_name
        FROM orders o JOIN services s ON s.id=o.service_id LEFT JOIN captains c ON c.id=o.captain_id
-      WHERE o.user_id=$1 AND ($2 = '' OR ($2='active' AND o.status NOT IN ('closed','cancelled')) OR ($2='past' AND o.status IN ('closed','cancelled'))
+      WHERE o.user_id=$1 AND ($2 = '' OR ($2='active' AND o.status NOT IN ('closed','cancelled','scheduled') AND NOT (o.status='awaiting_payment' AND o.scheduled_at IS NOT NULL)) OR ($2='past' AND o.status IN ('closed','cancelled'))
              OR ($2='upcoming' AND o.scheduled_at IS NOT NULL AND o.status IN ('awaiting_payment','scheduled')))
       ORDER BY CASE WHEN $2='upcoming' THEN o.scheduled_at END ASC, o.created_at DESC LIMIT 100`, [uid(req), status]));
 });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Bell, CalendarCheck, Check, ChevronLeft, ChevronRight, Clock, CreditCard, Crown, Droplet, Droplets, Gift, MapPin, RefreshCw, Ticket } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, CalendarCheck, Check, CalendarClock, ChevronLeft, ChevronRight, Clock, CreditCard, Crown, Droplet, Droplets, Gift, MapPin, RefreshCw, Ticket, Zap } from "lucide-react";
 import { useLoad } from "../shared/hooks";
 import { isRtl, L, money, num, pick, date } from "../shared/i18n";
 import { locate } from "../shared/map";
@@ -10,6 +10,7 @@ import { CUSTOMER_STEPS, StatusBadge } from "../shared/status";
 import { PHOTOS, ServiceArt } from "../shared/art";
 import { Button, ErrorBox, Gauge, Logo, Ring, Skeleton } from "../shared/ui";
 import { api, priceOf, sock, useData } from "./ctx";
+import { clock, countdown, dayName, dayNum, monthName } from "./Schedule";
 
 export type PickedPlace = { lat: number; lng: number; title: string; addressText?: string | null; notes?: string | null };
 export const PLACE_KEY = "markar.place";
@@ -23,7 +24,7 @@ function greeting() {
 
 export function Home() {
   const { data, loading, error, reload } = useLoad<any>(api, api.loggedIn ? "/customer/home" : null);
-  const { catalog } = useData();
+  const { catalog, config } = useData();
   const nav = useNavigate();
   const [place, setP] = useState<PickedPlace | null>(getPlace());
   const [coverage, setCoverage] = useState<{ ok: boolean; message?: string; zone?: any } | null>(null);
@@ -99,12 +100,30 @@ export function Home() {
             <span className="go"><Arrow size={22} /></span>
           </span>
         </button>
+        {config?.booking?.enabled && <div className="quick-when rise">
+          <button onClick={() => nav(chosen ? `/order?service=${chosen}` : "/order")}><Zap size={17} /><span><b>{L("الآن", "Now")}</b><small>{L("أقرب كابتن خلال دقائق", "Nearest captain in minutes")}</small></span></button>
+          <button onClick={() => nav(chosen ? `/order?service=${chosen}&when=later` : "/order?when=later")}><CalendarClock size={17} /><span><b>{L("حجز مسبق", "Book ahead")}</b><small>{L(`حتى ${config.booking.days_ahead} أيام قادمة`, `Up to ${config.booking.days_ahead} days ahead`)}</small></span></button>
+        </div>}
       </section>
 
       <main className="app-main v2">
         {error && <ErrorBox message={error} onRetry={reload} />}
 
         {data?.activeOrders?.map((o: any) => {
+          if (o.scheduled_at && ["scheduled", "awaiting_payment"].includes(o.status)) {
+            const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baghdad" }).format(new Date(o.scheduled_at));
+            return (
+              <Link key={o.id} to={`/orders/${o.id}`} className="card tap ink rise" style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 14, borderRadius: 28 }}>
+                <div className="date-tile" style={{ background: "rgba(255,255,255,.1)" }}><span className="xs">{dayName(day)}</span><b className="num">{dayNum(day)}</b><span className="xs">{monthName(day)}</span></div>
+                <div className="grow">
+                  <div className="row between"><span className="xs muted">{L("موعدك القادم", "Your next booking")}</span><StatusBadge status={o.status} /></div>
+                  <div className="bold" style={{ marginTop: 4 }}>{pick(o, "service_name")} • <span className="num">{clock(o.scheduled_at)}</span></div>
+                  <div className="small muted">{o.captain_name ? L(`الكابتن ${o.captain_name}`, `Captain ${o.captain_name}`) : ""} {countdown(o.scheduled_at)}</div>
+                </div>
+                <span className="btn round dark-glass" aria-hidden><Chevron size={18} /></span>
+              </Link>
+            );
+          }
           const idx = Math.max(0, CUSTOMER_STEPS.indexOf(o.status));
           return (
             <Link key={o.id} to={`/orders/${o.id}`} className="card tap ink rise" style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 14, borderRadius: 28 }}>

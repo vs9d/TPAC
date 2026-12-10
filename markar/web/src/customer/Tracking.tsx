@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { AlertTriangle, Car, Check, CheckCircle2, ChevronLeft, ChevronRight, Home as HomeIcon, MapPin, Phone, Radio, RefreshCw, Search, Sparkles, Star, WifiOff, X } from "lucide-react";
+import { AlertTriangle, CalendarClock, Camera, Car, Check, CheckCircle2, ChevronLeft, ChevronRight, Flag, Home as HomeIcon, MapPin, PackageCheck, Phone, Radio, RefreshCw, Search, Sparkles, Star, Timer, WifiOff, X } from "lucide-react";
 import { useNow } from "../shared/hooks";
 import { ago, isRtl, km, L, mins, money, pick, time } from "../shared/i18n";
 import { MapView, type MapMarker } from "../shared/map";
@@ -9,6 +9,7 @@ import { CUSTOMER_STEPS, paymentLabel, statusLabel, StatusBadge } from "../share
 import { Avatar, Button, ErrorBox, Field, Ring, Sheet, Skeleton, StarInput, Stars, useConfirm, useToast } from "../shared/ui";
 import { api, sock } from "./ctx";
 import { Page } from "./Shell";
+import { countdown, RescheduleSheet, slotLabel } from "./Schedule";
 
 const LIVE_STALE_MS = 30_000;
 const TRACKING = ["accepted", "en_route", "arrived", "washing"];
@@ -27,11 +28,14 @@ export function Tracking() {
   const [err, setErr] = useState<string | null>(null);
   const [rateOpen, setRateOpen] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [photos, setPhotos] = useState<any[]>([]);
+  const [viewer, setViewer] = useState<string | null>(null);
 
   const load = async () => {
     try {
       const r = await api.get(`/customer/orders/${id}`);
-      setOrder(r.order); setEvents(r.events); setTrail(r.trail.map((p: any) => [p.lat, p.lng]));
+      setOrder(r.order); setEvents(r.events); setTrail(r.trail.map((p: any) => [p.lat, p.lng])); setPhotos(r.photos ?? []);
       if (r.order.captain_lat != null) setLive({ lat: r.order.captain_lat, lng: r.order.captain_lng, heading: r.order.captain_heading, at: r.order.captain_location_at,
         eta_seconds: r.order.eta_seconds, distance_m: r.order.distance_m });
       if (r.order.status === "closed" && !r.order.rated_at) setRateOpen(true);
@@ -51,7 +55,7 @@ export function Tracking() {
   useSocketEvent(sock, "order:update", (o: any) => {
     if (o.id !== id) return;
     setOrder((prev: any) => {
-      if (prev && prev.status !== o.status) void api.get(`/customer/orders/${id}`).then((r) => setEvents(r.events));
+      if (prev && prev.status !== o.status) void api.get(`/customer/orders/${id}`).then((r) => { setEvents(r.events); setPhotos(r.photos ?? []); });
       return o;
     });
     if (o.status === "closed" && !o.rated_at) setRateOpen(true);
@@ -79,7 +83,8 @@ export function Tracking() {
   const movingLive = !!live && ["accepted", "en_route"].includes(order.status);
   const trip = movingLive && order.distance_m ? 1 - (live!.distance_m ?? order.distance_m) / order.distance_m : 0;
   const ringValue = order.status === "closed" ? 1 : order.status === "cancelled" ? 1 : movingLive ? Math.max(0.04, Math.min(0.98, trip)) : Math.max(0.04, (stepIdx + 1) / CUSTOMER_STEPS.length);
-  const cancellable = ["awaiting_payment", "received", "searching", "no_captain", "accepted", "en_route"].includes(order.status);
+  const cancellable = ["awaiting_payment", "scheduled", "received", "searching", "no_captain", "accepted", "en_route"].includes(order.status);
+  const booked = order.status === "scheduled" || (order.status === "awaiting_payment" && order.scheduled_at);
 
   return (
     <div className="app">
@@ -98,7 +103,21 @@ export function Tracking() {
 
       <div className="track-sheet stack">
         <div className="grab" />
-        <div className="status-card rise">
+        {booked && <div className="booking-hero rise">
+          <div className="row" style={{ gap: 12 }}>
+            <div className="icon-tile" style={{ background: "rgba(255,255,255,.14)", color: "var(--sun-500)" }}><CalendarClock size={22} /></div>
+            <div className="grow">
+              <div className="xs" style={{ opacity: .7 }}>{L("موعد غسلتك", "Your wash is booked for")}</div>
+              <div className="bold" style={{ fontSize: 18 }}>{slotLabel(order.scheduled_at)}</div>
+            </div>
+            <span className="chip-s num" style={{ background: "var(--sun-500)", color: "var(--ink-900)", padding: "4px 10px" }}><Timer size={13} />{countdown(order.scheduled_at, now)}</span>
+          </div>
+          <p className="xs" style={{ opacity: .75, marginTop: 10 }}>{L("سيبدأ الكابتن التوجه إليك قبل الموعد بقليل، وستصلك إشعارات بكل مرحلة.", "Your captain heads out shortly before the time — you'll be notified at every step.")}</p>
+          {order.status === "scheduled" && <div className="row" style={{ marginTop: 12 }}>
+            <Button size="sm" variant="primary" icon={<CalendarClock size={15} />} onClick={() => setMoveOpen(true)}>{L("تعديل الموعد", "Change time")}</Button>
+          </div>}
+        </div>}
+        {!booked && <div className="status-card rise">
           <Ring value={ringValue} size={92} stroke={9} color={order.status === "cancelled" ? "var(--danger)" : "var(--sun-500)"}>
             {movingLive ? <><b className="num" style={{ fontSize: 17 }}>{mins(live!.eta_seconds ?? order.eta_seconds)}</b><small>{L("للوصول", "to arrive")}</small></>
               : <b className="num" style={{ fontSize: 18 }}>{Math.round(ringValue * 100)}%</b>}
@@ -112,7 +131,7 @@ export function Tracking() {
             {order.status === "searching" && <p className="muted small" style={{ marginTop: 4 }}><Search size={14} style={{ verticalAlign: -2 }} /> {L("نرسل طلبك لأقرب كابتن متاح الآن…", "Offering your order to the nearest available captain…")}</p>}
             {order.status === "no_captain" && <p className="muted small" style={{ marginTop: 4 }}>{L("جميع الكباتن القريبين مشغولون حالياً. أعد المحاولة بعد قليل أو ألغِ الطلب واسترد المبلغ فوراً.", "All nearby captains are busy. Try again shortly or cancel for an instant refund.")}</p>}
           </div>
-        </div>
+        </div>}
         {order.status === "awaiting_payment" && <Button variant="primary" size="lg" block onClick={async () => {
           try { const r = await api.post(`/customer/orders/${id}/pay`, {}); location.href = r.checkoutUrl; } catch (e: any) { toast.error(e.message); } }}>{L("إكمال الدفع", "Complete payment")}</Button>}
         {order.status === "no_captain" && <Button variant="primary" size="lg" block icon={<RefreshCw size={18} />} onClick={async () => {
@@ -122,6 +141,7 @@ export function Tracking() {
           <div className="card row">
             <Avatar src={order.captain_photo} name={order.captain_name || L("كابتن", "Captain")} size="lg" />
             <div className="grow">
+              {booked && <div className="xs muted">{L("الكابتن المحجوز لك", "Your booked captain")}</div>}
               <div className="bold">{order.captain_name || L("كابتن مركار", "Markar captain")}</div>
               <div className="row small muted" style={{ gap: 6 }}>{Number(order.captain_rating_count) > 0 ? <><Stars value={Number(order.captain_rating)} size={13} /><span className="num">{Number(order.captain_rating).toFixed(1)}</span></> : <span className="badge info">{L("كابتن جديد", "New captain")}</span>}</div>
               {order.captain_vehicle?.plate && <div className="xs faint">{[order.captain_vehicle.make, order.captain_vehicle.model, order.captain_vehicle.plate].filter(Boolean).join(" • ")}</div>}
@@ -138,23 +158,18 @@ export function Tracking() {
             </div>
             <Car size={30} color="var(--ink-900)" />
           </div>
-          {order.status === "cancelled" ? <div className="row" style={{ marginTop: 14 }}><X size={18} color="var(--danger)" /><span>{L("أُلغي الطلب", "Cancelled")}{order.cancel_reason ? ` — ${order.cancel_reason}` : ""}</span></div> : (
-            <HSteps status={order.status} near={movingLive && order.status === "en_route" && ((live!.eta_seconds ?? Infinity) <= 300 || (live!.distance_m ?? Infinity) <= 800)} />
-          )}
-          {order.status !== "cancelled" && (
-            <details style={{ marginTop: 10 }}>
-              <summary className="small link" style={{ cursor: "pointer", listStyle: "none" }}>{L("تفاصيل المراحل والأوقات", "Step details & times")}</summary>
-              <div className="timeline" style={{ marginTop: 12 }}>
-                {CUSTOMER_STEPS.map((s, i) => (
-                  <div key={s} className={`tl-step ${i < stepIdx || order.status === "closed" ? "done" : i === stepIdx ? "now" : ""}`}>
-                    <div className="tl-dot">{(i < stepIdx || order.status === "closed") && <Check size={12} strokeWidth={3} />}</div>
-                    <div className="tl-text grow row between"><span className="small">{statusLabel(s)}</span><span className="xs faint">{eventAt(s) ? time(eventAt(s)) : ""}</span></div>
-                  </div>
-                ))}
-              </div>
-            </details>
-          )}
+          {order.status === "cancelled" ? <div className="row" style={{ marginTop: 14 }}><X size={18} color="var(--danger)" /><span>{L("أُلغي الطلب", "Cancelled")}{order.cancel_reason ? ` — ${order.cancel_reason}` : ""}</span></div>
+            : !booked && <Journey status={order.status} eventAt={eventAt} near={movingLive && order.status === "en_route" && ((live!.eta_seconds ?? Infinity) <= 300 || (live!.distance_m ?? Infinity) <= 800)}
+                eta={movingLive ? (live!.eta_seconds ?? order.eta_seconds) : null} />}
         </div>
+
+        {photos.length > 0 && <div className="card">
+          <div className="row" style={{ gap: 8, marginBottom: 10 }}><Camera size={18} /><b>{L("صور سيارتك", "Photos of your car")}</b></div>
+          {(["before", "after"] as const).map((k) => photos.some((p) => p.kind === k) && <div key={k} style={{ marginBottom: 8 }}>
+            <div className="xs muted" style={{ marginBottom: 6 }}>{k === "before" ? L("قبل الغسيل", "Before") : L("بعد الغسيل", "After")}</div>
+            <div className="photo-row">{photos.filter((p) => p.kind === k).map((p) => <button key={p.id} className="photo" onClick={() => setViewer(p.url)}><img src={p.url} alt="" loading="lazy" /></button>)}</div>
+          </div>)}
+        </div>}
 
         <div className="card">
           <div className="price-row"><span className="muted">{L("الخدمة", "Service")}</span><b>{pick(order, "service_name")}</b></div>
@@ -172,11 +187,11 @@ export function Tracking() {
 
         <div className="row">
           {cancellable && <Button className="grow" variant="soft-danger" onClick={async () => {
-            const ok = await confirm.ask({ title: L("إلغاء الطلب؟", "Cancel order?"), danger: true, confirm: L("نعم، ألغِ الطلب", "Yes, cancel"),
+            const ok = await confirm.ask({ title: booked ? L("إلغاء الحجز؟", "Cancel booking?") : L("إلغاء الطلب؟", "Cancel order?"), danger: true, confirm: L("نعم، ألغِ", "Yes, cancel"),
               text: order.payment_status === "paid" && order.total > 0 ? L("سيعود المبلغ المدفوع إلى محفظتك فوراً.", "The amount paid returns to your wallet instantly.") : undefined });
             if (!ok) return;
             try { setOrder(await api.post(`/customer/orders/${id}/cancel`, { reason: L("ألغاه الزبون", "Cancelled by customer") })); toast.success(L("تم إلغاء الطلب", "Order cancelled")); } catch (e: any) { toast.error(e.message); }
-          }}>{L("إلغاء الطلب", "Cancel order")}</Button>}
+          }}>{booked ? L("إلغاء الحجز", "Cancel booking") : L("إلغاء الطلب", "Cancel order")}</Button>}
           {!["cancelled"].includes(order.status) && <Button className="grow" variant="secondary" icon={<AlertTriangle size={16} />} onClick={() => setIssueOpen(true)}>{L("الإبلاغ عن مشكلة", "Report a problem")}</Button>}
         </div>
         <Button variant="ghost" block onClick={() => nav("/")}>{L("العودة للرئيسية", "Back to home")}</Button>
@@ -184,26 +199,48 @@ export function Tracking() {
 
       <RateSheet open={rateOpen} onClose={() => setRateOpen(false)} order={order} onDone={() => { setRateOpen(false); void load(); }} />
       <IssueSheet open={issueOpen} onClose={() => setIssueOpen(false)} orderId={order.id} />
+      {booked && <RescheduleSheet open={moveOpen} onClose={() => setMoveOpen(false)} order={order} onDone={(o) => { setMoveOpen(false); setOrder(o); }} />}
+      {viewer && <div className="overlay" onClick={() => setViewer(null)} style={{ alignItems: "center" }}><img src={viewer} alt="" style={{ maxWidth: "94vw", maxHeight: "86vh", borderRadius: 18 }} /></div>}
       {confirm.node}
     </div>
   );
 }
 
-const ORDER_RANK: Record<string, number> = { awaiting_payment: 0, received: 0, searching: 0, no_captain: 0, accepted: 1, en_route: 2, arrived: 3, washing: 4, completed: 5, closed: 5 };
+/**
+ * The seven moments after a captain takes the job, each with the time it happened.
+ * "Almost there" is folded into "on the way" with the live ETA.
+ */
+const JOURNEY: { key: string; at: string[]; ar: string; en: string; icon: React.ReactNode }[] = [
+  { key: "confirmed", at: ["accepted"], ar: "تم تأكيد طلبك", en: "Order confirmed", icon: <CheckCircle2 size={17} /> },
+  { key: "preparing", at: ["accepted"], ar: "الكابتن يستعد للتوجه إليك", en: "Captain getting ready", icon: <PackageCheck size={17} /> },
+  { key: "en_route", at: ["en_route"], ar: "الكابتن في الطريق إليك", en: "Captain on the way", icon: <Car size={17} /> },
+  { key: "arrived", at: ["arrived"], ar: "الكابتن وصل إلى موقعك", en: "Captain arrived", icon: <HomeIcon size={17} /> },
+  { key: "washing", at: ["washing"], ar: "بدأت عملية غسل السيارة", en: "Washing started", icon: <Sparkles size={17} /> },
+  { key: "completed", at: ["completed"], ar: "اكتملت عملية الغسيل", en: "Wash complete", icon: <Star size={17} /> },
+  { key: "closed", at: ["closed"], ar: "تم إنهاء الطلب", en: "Order finished", icon: <Flag size={17} /> },
+];
+const RANK: Record<string, number> = { accepted: 1, en_route: 2, arrived: 3, washing: 4, completed: 5, closed: 6 };
 
-/** Horizontal tracker: confirmed → on the way → almost there → arrived → washed. "Almost there" lights up from live GPS (≤5 min or ≤800 m). */
-function HSteps({ status, near }: { status: string; near: boolean }) {
-  const r = ORDER_RANK[status] ?? 0;
-  const steps: { label: string; icon: React.ReactNode; done: boolean; now: boolean }[] = [
-    { label: L("تم تأكيد الطلب", "Confirmed"), icon: <CheckCircle2 size={19} />, done: r >= 1, now: r === 0 },
-    { label: L("في الطريق", "On the way"), icon: <Car size={19} />, done: r >= 3 || (r === 2 && near), now: r === 2 && !near },
-    { label: L("قريباً عندك", "Almost there"), icon: <MapPin size={19} />, done: r >= 3, now: r === 2 && near },
-    { label: L("وصل", "Arrived"), icon: <HomeIcon size={19} />, done: r >= 4, now: r === 3 },
-    { label: L("تم الغسيل", "Washed"), icon: <Sparkles size={19} />, done: r >= 5, now: r === 4 },
-  ];
+function Journey({ status, eventAt, near, eta }: { status: string; eventAt: (s: string) => string | undefined; near: boolean; eta: number | null }) {
+  const r = RANK[status] ?? -1;
+  if (r < 0) return null;
   return (
-    <div className="hsteps" role="list">
-      {steps.map((s, i) => <div key={i} role="listitem" className={`hstep ${s.done ? "done" : s.now ? "now" : ""}`}><span className="b">{s.done ? <Check size={18} strokeWidth={3} /> : s.icon}</span><span>{s.label}</span></div>)}
+    <div className="journey" role="list">
+      {JOURNEY.map((j, i) => {
+        const done = i < r || (status === "closed" && i === r);
+        const now = i === r && status !== "closed";
+        const t = done || now ? eventAt(j.at[0]) : undefined;
+        return (
+          <div key={j.key} role="listitem" className={`jstep ${done ? "done" : now ? "now" : ""}`}>
+            <span className="jdot">{done ? <Check size={14} strokeWidth={3} /> : j.icon}</span>
+            <div className="grow">
+              <div className="small">{L(j.ar, j.en)}</div>
+              {now && j.key === "en_route" && eta != null && <div className="xs" style={{ color: "var(--aqua-600)" }}>{near ? L("قريب جداً منك", "Almost there") : L(`يصل خلال ${mins(eta)}`, `Arriving in ${mins(eta)}`)}</div>}
+            </div>
+            <span className="xs faint num">{t && j.key !== "preparing" ? time(t) : ""}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }

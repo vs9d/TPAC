@@ -104,6 +104,12 @@ async function otpLogin(page, phone, name) {
     await shot(cus, "customer-location");
     await cus.getByRole("button", { name: "تأكيد الموقع" }).click();
     await cus.waitForTimeout(1000);
+    // "When" step (scheduled booking enabled): keep "Now" and continue.
+    if (await cus.getByText("موعد لاحق").count()) {
+      await shot(cus, "customer-when");
+      await cus.getByRole("button", { name: "التالي" }).click();
+      await cus.waitForTimeout(800);
+    }
     await cus.getByText("نقداً عند الاستلام").click();
     await shot(cus, "customer-confirm");
     await cus.getByRole("button", { name: "تأكيد الطلب" }).click();

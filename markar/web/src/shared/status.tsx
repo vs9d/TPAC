@@ -5,6 +5,7 @@ export const CUSTOMER_STEPS = ["received", "searching", "accepted", "en_route", 
 
 export const STATUS: Record<string, { ar: string; en: string; tone: string }> = {
   awaiting_payment: { ar: "بانتظار الدفع", en: "Awaiting payment", tone: "warning" },
+  scheduled: { ar: "موعد محجوز", en: "Booked", tone: "info" },
   received: { ar: "تم استلام الطلب", en: "Received", tone: "info" },
   searching: { ar: "جاري البحث عن كابتن", en: "Finding a captain", tone: "info" },
   no_captain: { ar: "لا يوجد كابتن متاح", en: "No captain available", tone: "danger" },

@@ -10,9 +10,9 @@ import { Badge, Button, Empty, ErrorBox, Field, Sheet, Skeleton, Switch, useToas
 import { api, priceOf, useData } from "./ctx";
 import { getPlace, setPlace } from "./Home";
 import { Page } from "./Shell";
+import { slotLabel, WhenStep } from "./Schedule";
 
-type Step = "vehicle" | "service" | "location" | "payment";
-const STEPS: Step[] = ["vehicle", "service", "location", "payment"];
+type Step = "vehicle" | "service" | "location" | "when" | "payment";
 
 export function OrderFlow() {
   const [params] = useSearchParams();
@@ -29,6 +29,9 @@ export function OrderFlow() {
   const [addressText, setAddressText] = useState(initial?.addressText ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [clientKey] = useState(uid());
+  const [when, setWhen] = useState<string | null>(null);
+  const booking = !!config?.booking?.enabled;
+  const STEPS: Step[] = booking ? ["vehicle", "service", "location", "when", "payment"] : ["vehicle", "service", "location", "payment"];
 
   const vehicle = vehicles.data?.find((v) => v.id === vehicleId) ?? null;
   // Pick the default car automatically.
@@ -44,7 +47,7 @@ export function OrderFlow() {
 
   const idx = STEPS.indexOf(step);
   const titles: Record<Step, string> = { vehicle: L("اختر السيارة", "Choose your car"), service: L("اختر الخدمة", "Choose the service"),
-    location: L("حدد الموقع", "Set the location"), payment: L("الدفع والتأكيد", "Pay & confirm") };
+    location: L("حدد الموقع", "Set the location"), when: L("متى نغسلها؟", "When should we wash it?"), payment: L("الدفع والتأكيد", "Pay & confirm") };
 
   return (
     <Page title={titles[step]}>
@@ -52,11 +55,15 @@ export function OrderFlow() {
       {step === "vehicle" && <VehicleStep vehicles={vehicles} vehicleId={vehicleId} setVehicleId={setVehicleId} onNext={() => setStep("service")} />}
       {step === "service" && vehicle && <ServiceStep vehicle={vehicle} serviceId={serviceId} setServiceId={setServiceId} addons={addons} setAddons={setAddons} onNext={() => setStep("location")} />}
       {step === "location" && <LocationStep spot={spot} setSpot={setSpot} addressText={addressText} setAddressText={setAddressText} notes={notes} setNotes={setNotes}
-        onNext={() => { setPlace({ lat: spot.lat, lng: spot.lng, title: addressText || L("الموقع المحدد", "Pinned location"), addressText, notes }); setStep("payment"); }} />}
+        onNext={() => { setPlace({ lat: spot.lat, lng: spot.lng, title: addressText || L("الموقع المحدد", "Pinned location"), addressText, notes }); setStep(booking ? "when" : "payment"); }} />}
+      {step === "when" && serviceId && <WhenStep spot={spot} serviceId={serviceId} addonIds={addons} when={when} setWhen={setWhen} preferLater={params.get("when") === "later"} onNext={() => setStep("payment")} />}
       {step === "payment" && vehicle && serviceId && <PaymentStep vehicle={vehicle} serviceId={serviceId} addons={addons} spot={spot} addressText={addressText} notes={notes}
-        clientKey={clientKey} gateways={config?.gateways ?? []} allowed={config?.payment} catalog={catalog}
+        clientKey={clientKey} gateways={config?.gateways ?? []} allowed={config?.payment} catalog={catalog} when={when} booking={booking}
         onEdit={(s: Step) => setStep(s)}
-        onPlaced={(r: any) => { if (r.checkoutUrl) location.href = r.checkoutUrl; else { toast.success(L("تم إرسال طلبك، نبحث الآن عن أقرب كابتن", "Order placed — finding the nearest captain")); nav(`/orders/${r.order.id}`, { replace: true }); } }} />}
+        onPlaced={(r: any) => { if (r.checkoutUrl) location.href = r.checkoutUrl; else {
+          toast.success(r.order.status === "scheduled" ? L("تم تأكيد موعدك ✅", "Your booking is confirmed ✅") : L("تم إرسال طلبك، نبحث الآن عن أقرب كابتن", "Order placed — finding the nearest captain"));
+          nav(`/orders/${r.order.id}`, { replace: true }); } }}
+        onSlotGone={() => { setWhen(null); setStep("when"); }} />}
     </Page>
   );
 }
@@ -233,7 +240,7 @@ function LocationStep({ spot, setSpot, addressText, setAddressText, notes, setNo
 }
 
 // -------------------------------------------------------------- payment
-function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, clientKey, gateways, allowed, catalog, onEdit, onPlaced }: any) {
+function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, clientKey, gateways, allowed, catalog, when, booking, onEdit, onPlaced, onSlotGone }: any) {
   const home = useLoad<any>(api, "/customer/home");
   const credits = useLoad<any[]>(api, "/customer/credits");
   const [method, setMethod] = useState<string>("");
@@ -279,9 +286,14 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
     try {
       const r = await api.post("/customer/orders", { vehicleId: vehicle.id, serviceId, addonIds: addons, lat: spot.lat, lng: spot.lng, addressText: addressText || null, notes: notes || null,
         paymentMethod: method, gateway: method === "gateway" ? (gateway || gateways[0]?.key) : null, promoCode: prepaid ? null : promoApplied, pointsToUse: prepaid ? 0 : pointsToUse || 0,
-        subscriptionId: method === "subscription" ? subscriptionId : null, creditId: method === "credit" ? creditId : null }, { "Idempotency-Key": clientKey });
+        subscriptionId: method === "subscription" ? subscriptionId : null, creditId: method === "credit" ? creditId : null, scheduledAt: when ?? null },
+        { "Idempotency-Key": `${clientKey}${when ? `-${when}` : ""}` });
       onPlaced(r);
-    } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+    } catch (e: any) {
+      toast.error(e.message);
+      // Somebody took the last captain at that time: back to the time step to pick another.
+      if (["slot_full", "slot_too_soon", "slot_closed", "slot_invalid"].includes(e.code)) onSlotGone();
+    } finally { setBusy(false); }
   };
 
   const Opt = ({ id, icon, title, sub, disabled, right }: any) => (
@@ -301,6 +313,11 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
         <hr className="divider" />
         <div className="row between"><span className="small muted">{L("الموقع", "Location")}</span><button className="link" onClick={() => onEdit("location")}>{L("تغيير", "Change")}</button></div>
         <div className="bold small">{addressText || L("الموقع المحدد على الخريطة", "Pinned on the map")}</div>
+        {booking && <>
+          <hr className="divider" />
+          <div className="row between"><span className="small muted">{L("الموعد", "Time")}</span><button className="link" onClick={() => onEdit("when")}>{L("تغيير", "Change")}</button></div>
+          <div className="bold small">{when ? slotLabel(when) : L("الآن — أقرب كابتن متاح", "Now — nearest available captain")}</div>
+        </>}
       </div>
 
       <h3>{L("طريقة الدفع", "Payment method")}</h3>
@@ -351,9 +368,10 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
 
       <Button variant="primary" size="lg" block loading={busy} disabled={!quote || !!insufficient || !method || (method === "gateway" && !gateway && gateways.length > 1)}
         onClick={() => void place()}>
-        {method === "gateway" ? L("المتابعة للدفع", "Continue to payment") : L("تأكيد الطلب", "Confirm order")}
+        {method === "gateway" ? L("المتابعة للدفع", "Continue to payment") : when ? L("تأكيد الحجز", "Confirm booking") : L("تأكيد الطلب", "Confirm order")}
       </Button>
-      <p className="xs faint center">{L("يمكنك الإلغاء مجاناً قبل وصول الكابتن، ويعود المبلغ لمحفظتك فوراً", "Free cancellation before the captain arrives — refunds go straight to your wallet")}</p>
+      <p className="xs faint center">{when ? L("يمكنك تعديل الموعد أو إلغاؤه من صفحة الطلب حسب سياسة الحجز", "You can change or cancel the booking from the order page, per the booking policy")
+        : L("يمكنك الإلغاء مجاناً قبل وصول الكابتن، ويعود المبلغ لمحفظتك فوراً", "Free cancellation before the captain arrives — refunds go straight to your wallet")}</p>
     </div>
   );
 }
