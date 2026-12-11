@@ -1108,3 +1108,16 @@ html, body { overflow-x: clip; max-width: 100%; }
 @keyframes stamp-wiggle { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-12deg) scale(1.08); } 50% { transform: rotate(10deg); } 75% { transform: rotate(-5deg); } }
 @keyframes stamp-glow { 0%,100% { box-shadow: 0 0 0 0 rgba(255,214,10,.6); transform: scale(1); } 50% { box-shadow: 0 0 0 10px rgba(255,214,10,0); transform: scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .stamp, .stamp-bar span { animation: none !important; transition: none; } }
+
+/* ---------------------------------------------------------------- family order */
+.family-banner { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; padding: 12px 14px;
+  border-radius: 22px; background: linear-gradient(120deg, #0b8fa0, #20b9c9); color: #fff; box-shadow: 0 6px 20px rgba(5, 164, 181, .22); }
+.family-banner b { display: block; }
+.family-banner small { display: block; opacity: .88; font-size: 12px; margin-top: 2px; }
+.family-banner-icon { width: 44px; height: 44px; border-radius: 15px; display: grid; place-items: center; background: rgba(255,255,255,.18); flex: none; }
+.fam-faces { display: flex; flex: none; min-width: 46px; }
+.fam-faces span { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--aqua-600, #05a4b5); color: #fff;
+  border: 2px solid #fff; margin-inline-start: -10px; box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+.fam-faces span:first-child { margin-inline-start: 0; }
+.fam-progress { height: 8px; border-radius: 99px; background: rgba(5,164,181,.12); overflow: hidden; }
+.fam-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #05a4b5, #34c9d6); transition: width .5s ease; }

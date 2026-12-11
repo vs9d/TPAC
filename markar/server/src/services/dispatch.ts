@@ -36,6 +36,9 @@ export async function findCandidates(db: Db, order: any, limit = 8, pool = false
                          WHERE b.captain_id = c.id AND bo.status = 'scheduled' AND bo.id <> $9
                            AND b.during && tstzrange(now(), now() + make_interval(mins => $17)))
         AND NOT EXISTS (SELECT 1 FROM dispatch_offers f WHERE f.order_id = $9 AND f.captain_id = c.id AND f.round = $10)
+        -- family order: a captain still busy with another lane's cars is not this lane's captain
+        AND ($18::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM orders g WHERE g.group_id = $18 AND g.id <> $9 AND g.group_lane IS DISTINCT FROM $19::smallint
+                                                AND g.captain_id = c.id AND g.status NOT IN ('completed','closed','cancelled')))
         AND ($12::int IS NULL
              OR NOT EXISTS (SELECT 1 FROM captain_zones cz WHERE cz.captain_id = c.id)
              OR EXISTS (SELECT 1 FROM captain_zones cz WHERE cz.captain_id = c.id AND cz.zone_id = $12))
@@ -45,7 +48,7 @@ export async function findCandidates(db: Db, order: any, limit = 8, pool = false
       LIMIT $15`,
     [order.lat, order.lng, s.dispatch.location_fresh_sec, box.minLat, box.maxLat, box.minLng, box.maxLng, radiusM,
       order.id, order.dispatch_round, order.excluded_captains ?? [], order.zone_id, order.payment_method,
-      s.captain_wallet.max_cash_debt, limit, pool, (order.duration_min ?? 45) + 45], db);
+      s.captain_wallet.max_cash_debt, limit, pool, (order.duration_min ?? 45) + 45, order.group_id ?? null, order.group_lane ?? null], db);
   return s.captain.enforce_schedule ? rows.filter((c) => withinHours(c.schedule)) : rows;
 }
 

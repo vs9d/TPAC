@@ -12,8 +12,9 @@ import { BranchSoon } from "./BranchSoon";
 import { getPlace, setPlace } from "./Home";
 import { Page } from "./Shell";
 import { slotLabel, WhenStep } from "./Schedule";
+import { CaptainsStep, FamilyPayment } from "./Family";
 
-type Step = "vehicle" | "service" | "location" | "when" | "payment";
+type Step = "vehicle" | "service" | "captains" | "location" | "when" | "payment";
 
 export function OrderFlow() {
   const [params] = useSearchParams();
@@ -35,13 +36,18 @@ export function OrderFlow() {
   // Fleet mode (from the company page): several company cars, one service, place and time.
   const fleet = params.get("fleet") === "1";
   const [fleetIds, setFleetIds] = useState<string[]>([]);
+  // Family order: several of the customer's own cars and the number of captains.
+  const family = !fleet && params.get("family") === "1";
+  const multi = fleet || family;
+  const [captains, setCaptains] = useState(1);
   const booking = !!config?.booking?.enabled;
-  const STEPS: Step[] = booking ? ["vehicle", "service", "location", "when", "payment"] : ["vehicle", "service", "location", "payment"];
+  const STEPS: Step[] = ["vehicle", "service", ...(family ? ["captains" as Step] : []), "location", ...(booking ? ["when" as Step] : []), "payment"];
 
-  const vehicle = vehicles.data?.find((v) => v.id === (fleet ? fleetIds[0] : vehicleId)) ?? null;
+  const vehicle = vehicles.data?.find((v) => v.id === (multi ? fleetIds[0] : vehicleId)) ?? null;
+  const familyCars = family ? (vehicles.data ?? []).filter((v) => fleetIds.includes(v.id)) : [];
   // Pick the default car automatically.
   useEffect(() => {
-    if (!fleet && !vehicleId && vehicles.data?.length) setVehicleId((vehicles.data.find((v) => v.is_default) ?? vehicles.data[0]).id);
+    if (!multi && !vehicleId && vehicles.data?.length) setVehicleId((vehicles.data.find((v) => v.is_default) ?? vehicles.data[0]).id);
   }, [vehicles.data]);
   // A prefilled step can only be honoured when the earlier choices exist.
   useEffect(() => {
@@ -51,23 +57,28 @@ export function OrderFlow() {
   }, [vehicles.data]);
 
   const idx = STEPS.indexOf(step);
-  const titles: Record<Step, string> = { vehicle: fleet ? L("سيارات الشركة", "Company cars") : L("اختر السيارة", "Choose your car"), service: L("اختر الخدمة", "Choose the service"),
+  const titles: Record<Step, string> = { vehicle: fleet ? L("سيارات الشركة", "Company cars") : family ? L("سيارات العائلة", "Family cars") : L("اختر السيارة", "Choose your car"), service: L("اختر الخدمة", "Choose the service"),
+    captains: L("كم كابتن تريد؟", "How many captains?"),
     location: L("حدد الموقع", "Set the location"), when: L("متى نغسلها؟", "When should we wash it?"), payment: L("الدفع والتأكيد", "Pay & confirm") };
 
   return (
     <Page title={titles[step]}>
       <div className="steps" style={{ marginBottom: 18 }}>{STEPS.map((s, i) => <span key={s} className={i <= idx ? "on" : ""} />)}</div>
       {step === "vehicle" && <VehicleStep vehicles={vehicles} vehicleId={vehicleId} setVehicleId={setVehicleId} onNext={() => setStep("service")}
-        fleet={fleet} fleetIds={fleetIds} setFleetIds={setFleetIds} />}
-      {step === "service" && vehicle && <ServiceStep vehicle={vehicle} fleetCount={fleet ? fleetIds.length : 0} serviceId={serviceId} setServiceId={setServiceId} addons={addons} setAddons={setAddons}
-        two={!fleet && two} setTwo={fleet ? undefined : setTwo} onNext={() => setStep("location")} />}
+        fleet={fleet} family={family} maxCars={config?.family?.max_cars ?? 6} fleetIds={fleetIds} setFleetIds={setFleetIds} />}
+      {step === "service" && vehicle && <ServiceStep vehicle={vehicle} fleetCount={multi ? fleetIds.length : 0} family={family} serviceId={serviceId} setServiceId={setServiceId} addons={addons} setAddons={setAddons}
+        two={!multi && two} setTwo={multi ? undefined : setTwo} onNext={() => setStep(family ? "captains" : "location")} />}
+      {step === "captains" && family && serviceId && <CaptainsStep cars={familyCars} serviceId={serviceId} captains={captains} setCaptains={setCaptains} onNext={() => setStep("location")} />}
       {step === "location" && <LocationStep spot={spot} setSpot={setSpot} addressText={addressText} setAddressText={setAddressText} notes={notes} setNotes={setNotes}
         onNext={() => { setPlace({ lat: spot.lat, lng: spot.lng, title: addressText || L("الموقع المحدد", "Pinned location"), addressText, notes }); setStep(booking ? "when" : "payment"); }} />}
-      {step === "when" && serviceId && <WhenStep spot={spot} serviceId={serviceId} addonIds={addons} captains={two && !fleet ? 2 : 1} when={when} setWhen={setWhen} preferLater={params.get("when") === "later"} onNext={() => setStep("payment")} />}
+      {step === "when" && serviceId && <WhenStep spot={spot} serviceId={serviceId} addonIds={addons} captains={family ? captains : two && !multi ? 2 : 1} when={when} setWhen={setWhen} preferLater={params.get("when") === "later"} onNext={() => setStep("payment")} />}
       {step === "payment" && fleet && vehicle && serviceId && <FleetPayment cars={(vehicles.data ?? []).filter((v) => fleetIds.includes(v.id))} serviceId={serviceId} addons={addons}
         spot={spot} addressText={addressText} notes={notes} clientKey={clientKey} when={when} booking={booking} catalog={catalog} onEdit={(s: Step) => setStep(s)}
         onDone={() => nav("/company", { replace: true })} />}
-      {step === "payment" && !fleet && vehicle && serviceId && <PaymentStep vehicle={vehicle} serviceId={serviceId} addons={addons} two={two && catalog?.services.find((x) => x.id === serviceId)?.extra_captain_fee != null} spot={spot} addressText={addressText} notes={notes}
+      {step === "payment" && family && vehicle && serviceId && <FamilyPayment cars={familyCars} serviceId={serviceId} addons={addons} captains={captains}
+        spot={spot} addressText={addressText} notes={notes} clientKey={clientKey} when={when} booking={booking} onEdit={(s: Step) => setStep(s)}
+        onSlotGone={() => { setWhen(null); setStep("when"); }} />}
+      {step === "payment" && !multi && vehicle && serviceId && <PaymentStep vehicle={vehicle} serviceId={serviceId} addons={addons} two={two && catalog?.services.find((x) => x.id === serviceId)?.extra_captain_fee != null} spot={spot} addressText={addressText} notes={notes}
         clientKey={clientKey} gateways={config?.gateways ?? []} allowed={config?.payment} catalog={catalog} when={when} booking={booking}
         onEdit={(s: Step) => setStep(s)}
         onPlaced={(r: any) => { if (r.checkoutUrl) location.href = r.checkoutUrl; else {
@@ -79,15 +90,16 @@ export function OrderFlow() {
 }
 
 // -------------------------------------------------------------- vehicle
-function VehicleStep({ vehicles, vehicleId, setVehicleId, onNext, fleet, fleetIds, setFleetIds }: any) {
+function VehicleStep({ vehicles, vehicleId, setVehicleId, onNext, fleet, family = false, maxCars = 6, fleetIds, setFleetIds }: any) {
   const [adding, setAdding] = useState(false);
   if (vehicles.loading && !vehicles.data) return <div className="stack"><Skeleton h={76} r={20} /><Skeleton h={76} r={20} /></div>;
   const own = (vehicles.data ?? []).filter((v: any) => !v.company_id);
   const company = (vehicles.data ?? []).filter((v: any) => v.company_id);
   const card = (v: any) => {
-    const on = fleet ? fleetIds.includes(v.id) : v.id === vehicleId;
+    const on = fleet || family ? fleetIds.includes(v.id) : v.id === vehicleId;
+    const full = family && !on && fleetIds.length >= maxCars;
     return (
-      <button key={v.id} className={`tile ${on ? "on" : ""}`} onClick={() => fleet ? setFleetIds(on ? fleetIds.filter((x: string) => x !== v.id) : [...fleetIds, v.id]) : setVehicleId(v.id)}>
+      <button key={v.id} className={`tile ${on ? "on" : ""}`} disabled={full} style={full ? { opacity: .5 } : undefined} onClick={() => fleet || family ? setFleetIds(on ? fleetIds.filter((x: string) => x !== v.id) : [...fleetIds, v.id]) : setVehicleId(v.id)}>
         <div className="row">
           <div className={`dot-ic ${v.company_id ? "tone-lime" : "tone-sky"}`}>{v.company_id ? <Building2 size={22} /> : <Car size={22} />}</div>
           <div className="grow">
@@ -99,6 +111,24 @@ function VehicleStep({ vehicles, vehicleId, setVehicleId, onNext, fleet, fleetId
       </button>
     );
   };
+  if (family) return (
+    <div className="stack">
+      {vehicles.error && <ErrorBox message={vehicles.error} onRetry={vehicles.reload} />}
+      <div className="card flat row" style={{ gap: 12, background: "var(--sky-50, #eef7fb)", borderColor: "transparent" }}>
+        <div className="dot-ic tone-sky"><Users size={22} /></div>
+        <span className="small">{L(`اختار سيارات البيت اللي تريد نغسلها (من 2 لحد ${maxCars}). بالخطوة الجاية تختار عدد الكباتن.`, `Pick the cars to wash (2 to ${maxCars}). Next you choose how many captains.`)}</span>
+      </div>
+      {own.length > 1 && <div className="row between"><span className="small muted">{L(`اخترت ${fleetIds.length} من ${own.length}`, `${fleetIds.length} of ${own.length} chosen`)}</span>
+        <button className="link small" onClick={() => setFleetIds(fleetIds.length ? [] : own.slice(0, maxCars).map((v: any) => v.id))}>
+          {fleetIds.length ? L("إلغاء الكل", "Clear all") : L("اختيار الكل", "Select all")}</button></div>}
+      {own.map(card)}
+      {own.length < 2 && <p className="small muted">{L("تحتاج سيارتين على الأقل. ضيف سيارات البيت وترجع هنا.", "You need at least two cars — add your household's cars.")}</p>}
+      <Button variant="secondary" block icon={<Plus size={18} />} onClick={() => setAdding(true)}>{L("إضافة سيارة", "Add a car")}</Button>
+      <Button variant="primary" size="lg" block disabled={fleetIds.length < 2} onClick={onNext}>
+        {L("التالي", "Next")}{fleetIds.length ? <span style={{ opacity: .75 }}> • {L(`${fleetIds.length} سيارات`, `${fleetIds.length} cars`)}</span> : null}</Button>
+      <VehicleForm open={adding} onClose={() => setAdding(false)} onSaved={(v) => { setAdding(false); void vehicles.reload(); if (fleetIds.length < maxCars) setFleetIds([...fleetIds, v.id]); }} />
+    </div>
+  );
   if (fleet) return (
     <div className="stack">
       {!company.length ? <Empty icon={<Building2 size={26} />} title={L("ماكو سيارات للشركة بعد", "No company cars yet")} text={L("يضيفها مدير الحساب من صفحة الشركة", "The account manager adds them on the company page")} /> : <>
@@ -174,7 +204,7 @@ export function VehicleForm({ open, onClose, onSaved, initial, base = "/customer
 }
 
 // -------------------------------------------------------------- service
-function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNext, fleetCount = 0, two = false, setTwo }: any) {
+function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNext, fleetCount = 0, family = false, two = false, setTwo }: any) {
   const { catalog } = useData();
   if (!catalog) return <Skeleton h={200} r={20} />;
   const vt = vehicle.vehicle_type_id;
@@ -185,7 +215,8 @@ function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNe
   const total = (priceOf(chosen, vt) ?? 0) + addons.reduce((a: number, id: number) => a + (priceOf(catalog.services.find((s) => s.id === id), vt) ?? 0), 0) + (fee != null && two ? fee : 0);
   return (
     <div className="stack">
-      <div className="small muted">{L("الأسعار لفئة", "Prices for")} <b>{pick(vehicle, "type")}</b>{fleetCount > 1 && <> — {L(`السعر النهائي لكل سيارة حسب فئتها، مع خصم الشركة`, "each car is priced by its category, with the company discount")}</>}</div>
+      <div className="small muted">{L("الأسعار لفئة", "Prices for")} <b>{pick(vehicle, "type")}</b>{fleetCount > 1 && <> — {family ? L("نفس الخدمة لكل السيارات، وكل سيارة سعرها حسب فئتها", "the same service for every car, each priced by its category")
+        : L(`السعر النهائي لكل سيارة حسب فئتها، مع خصم الشركة`, "each car is priced by its category, with the company discount")}</>}</div>
       {mains.map((s, i) => (
         <button key={s.id} className={`tile ${s.id === serviceId ? "on" : ""}`} style={{ padding: 10, borderRadius: 26 }} onClick={() => setServiceId(s.id)}>
           <div className="row" style={{ alignItems: "stretch", gap: 12 }}>

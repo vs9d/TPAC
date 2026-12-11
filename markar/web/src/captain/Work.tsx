@@ -321,6 +321,12 @@ function Job() {
         {order.notes && <div className="card flat small" style={{ marginTop: 10, background: "var(--warning-bg)" }}>📝 {order.notes}</div>}
       </div>
 
+      {order.group_id && <div className="card row" style={{ gap: 10, background: "var(--sky-50, #eef7fb)", borderColor: "transparent" }}>
+        <span className="fam-faces" aria-hidden><span><Users size={14} /></span></span>
+        <div className="grow"><div className="bold small">{L(`طلب عائلة — سيارة ${order.group_seq} من ${order.group_lane_cars ?? order.group_seq}`, `Family order — car ${order.group_seq} of ${order.group_lane_cars ?? order.group_seq}`)}</div>
+          <div className="xs muted">{(order.group_lane_cars ?? 1) > order.group_seq ? L("لما تخلص هاي، السيارة الجاية تطلعلك هنا مباشرة", "When you finish, your next car appears here straight away")
+            : L("هاي آخر سيارة إلك بهذا الطلب", "This is your last car in this order")}</div></div>
+      </div>}
       {helperRole && <div className="card helper-card">
         <Avatar name={order.captain_name} />
         <div className="grow"><div className="xs muted">{L("أنت الكابتن الثاني — الكابتن الأساسي", "You're the second captain — main captain")} <span className="vip-tag">VIP</span></div>

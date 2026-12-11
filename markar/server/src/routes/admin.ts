@@ -1,3 +1,4 @@
+import { familySummary } from "../services/family.js";
 import { Router, type Request } from "express";
 import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -145,7 +146,8 @@ adminRouter.get("/orders/:id", requirePerm("orders.view"), async (req, res) => {
                                          FROM ledger_transactions t JOIN ledger_entries e ON e.transaction_id=t.id JOIN ledger_accounts a ON a.id=e.account_id
                                         WHERE t.order_id=$1 GROUP BY t.id ORDER BY t.created_at`, [o.id]) : Promise.resolve([]),
   ]);
-  res.json({ order: forAudience(o, "admin"), events, trail, offers, ledger, photos: await orderPhotos(pool, o, "admin"), messages: await listMessages(o.id) });
+  res.json({ order: forAudience(o, "admin"), events, trail, offers, ledger, photos: await orderPhotos(pool, o, "admin"), messages: await listMessages(o.id),
+    family: o.group_id ? await familySummary(pool, o.group_id) : null });
 });
 adminRouter.post("/orders/:id/reschedule", requirePerm("orders.manage"), async (req, res) => {
   const b = parse(z.object({ scheduledAt: z.string().datetime({ offset: true }) }), req.body);
@@ -882,6 +884,14 @@ function checkSetting(key: string, v: any) {
   }
   if (key === "wheel") num("expiry_days", 1, 90, "صلاحية جوائز العجلة (يوم)");
   if (key === "two_captains") num("helper_share_percent", 0, 100, "نصيب الكابتن الثاني (%)");
+  if (key === "family") {
+    num("max_cars", 2, 20, "أكثر عدد سيارات بالطلب");
+    num("max_captains", 1, 10, "أكثر عدد كباتن بالطلب");
+    const fees = v.captain_fees;
+    if (!Array.isArray(fees) || fees.length > 10 || fees.some((x: unknown) => typeof x !== "number" || !Number.isFinite(x) || x < 0 || x > 1_000_000))
+      throw bad("setting_range", "سعر كل كابتن: رقم من 0 إلى 1,000,000");
+    v.captain_fees = fees.map((x: number) => Math.round(x));
+  }
   if (key === "stamps") { num("washes_needed", 1, 20, "عدد الغسلات للحصول على غسلة مجانية"); num("expiry_days", 1, 365, "صلاحية الغسلة المجانية (يوم)"); }
   if (key === "vehicle_fields") {
     for (const k of Object.keys(v)) {

@@ -15,6 +15,8 @@ export type QuoteInput = {
   creditId?: string | null;
   /** VIP: a second captain for the service's extra fee. */
   secondCaptain?: boolean;
+  /** Family order: this car carries the fee of captain number `index` (2nd, 3rd, ...). */
+  familyCaptain?: { index: number; fee: number } | null;
   /** The branch serving the address: its own prices and the services it offers. */
   branchId?: number | null;
 };
@@ -69,6 +71,10 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
     if (input.paymentMethod === "subscription" || input.paymentMethod === "credit") throw bad("second_captain_payment", "الكابتن الثاني غير متاح مع الاشتراك أو الغسلة المجانية");
     extraCaptainFee = Number(main.extra_captain_fee);
     items.push({ serviceId: main.id, kind: "extra_captain", name_ar: "كابتن ثاني", name_en: "Second captain", price: extraCaptainFee });
+  }
+  if (input.familyCaptain && input.familyCaptain.fee > 0) {
+    const n = input.familyCaptain.index;
+    items.push({ serviceId: main.id, kind: "family_captain", name_ar: `الكابتن رقم ${n}`, name_en: `Captain #${n}`, price: input.familyCaptain.fee });
   }
   const subtotal = items.reduce((s, i) => s + i.price, 0);
   const base: Quote = { items, subtotal, tierDiscount: 0, promoDiscount: 0, pointsDiscount: 0, companyDiscount: 0, pointsUsed: 0, total: subtotal,

@@ -25,6 +25,7 @@ export type Settings = {
   order_note?: { enabled: boolean; text_ar: string; text_en: string };
   home_hero?: { image_url: string; title_ar: string; title_en: string; subtitle_ar: string; subtitle_en: string };
   two_captains?: { helper_share_percent: number };
+  family?: { enabled: boolean; max_cars: number; max_captains: number; captain_fees: number[] };
   stamps?: { enabled: boolean; washes_needed: number; service_id: number | null; expiry_days: number };
   vehicle_fields?: Record<VehicleField, { show: boolean; required: boolean }>;
   captain_documents?: { docs: CaptainDoc[] };

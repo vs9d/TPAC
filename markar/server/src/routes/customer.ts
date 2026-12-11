@@ -22,6 +22,7 @@ import { branchAt, coverageAt } from "../services/zones.js";
 import { joinWaitlist } from "../services/branches.js";
 import { refreshPayment, startPayment, startTopup } from "../services/payments/index.js";
 import { quote } from "../services/pricing.js";
+import { cancelFamily, createFamily, familyFor, quoteFamily } from "../services/family.js";
 
 export const customerRouter = Router();
 customerRouter.use(requireAuth("customer"));
@@ -211,11 +212,36 @@ customerRouter.post("/orders", async (req, res) => {
   res.status(r.duplicate ? 200 : 201).json({ order, checkoutUrl });
 });
 
+// ------------------------------------------------------------------ family order («طلب للعائلة»)
+const familyBody = z.object({
+  vehicleIds: z.array(zId).min(2).max(20), serviceId: z.coerce.number().int(), addonIds: z.array(z.coerce.number().int()).max(10).optional(),
+  captains: z.coerce.number().int().min(1).max(10), lat: zLat, lng: zLng, paymentMethod: z.enum(["cash", "wallet"]),
+  addressText: z.string().max(200).nullable().optional(), notes: z.string().max(500).nullable().optional(),
+  scheduledAt: z.string().datetime({ offset: true }).nullable().optional(),
+});
+customerRouter.post("/family/quote", async (req, res) => {
+  res.json(await quoteFamily(uid(req), parse(familyBody, req.body)));
+});
+customerRouter.post("/family", async (req, res) => {
+  const b = parse(familyBody, req.body);
+  const key = String(req.headers["idempotency-key"] ?? "").slice(0, 60) || null;
+  const r = await createFamily(uid(req), b, key);
+  res.status(r.duplicate ? 200 : 201).json(await familyFor(uid(req), r.groupId));
+});
+customerRouter.get("/family/:id", async (req, res) => {
+  res.json(await familyFor(uid(req), parse(zId, req.params.id)));
+});
+customerRouter.post("/family/:id/cancel", async (req, res) => {
+  const b = parse(z.object({ reason: z.string().trim().max(300).optional() }), req.body ?? {});
+  const results = await cancelFamily(uid(req), parse(zId, req.params.id), b.reason || "ألغى الزبون طلب العائلة");
+  res.json({ results, family: await familyFor(uid(req), parse(zId, req.params.id)) });
+});
+
 customerRouter.get("/orders", async (req, res) => {
   const status = String(req.query.status ?? "");
   res.json(await q(
     `SELECT o.id, o.order_no, o.status, o.total, o.payment_method, o.created_at, o.closed_at, o.rating, o.vehicle_snapshot, o.vehicle_id, o.scheduled_at, o.duration_min,
-            o.service_id, o.addon_ids, o.lat, o.lng, o.address_text, s.name_ar AS service_name_ar, s.name_en AS service_name_en, c.name AS captain_name
+            o.service_id, o.addon_ids, o.lat, o.lng, o.address_text, o.group_id, o.group_lane, o.group_seq, s.name_ar AS service_name_ar, s.name_en AS service_name_en, c.name AS captain_name
        FROM orders o JOIN services s ON s.id=o.service_id LEFT JOIN captains c ON c.id=o.captain_id
       WHERE o.user_id=$1 AND ($2 = '' OR ($2='active' AND o.status NOT IN ('closed','cancelled','scheduled') AND NOT (o.status='awaiting_payment' AND o.scheduled_at IS NOT NULL)) OR ($2='past' AND o.status IN ('closed','cancelled'))
              OR ($2='upcoming' AND o.scheduled_at IS NOT NULL AND o.status IN ('awaiting_payment','scheduled')))

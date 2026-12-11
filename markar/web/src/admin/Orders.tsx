@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, CalendarClock, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, CalendarClock, RefreshCw, Search, Users } from "lucide-react";
 import { localDay, slotLabel } from "../shared/when";
 import { useLoad, useNow } from "../shared/hooks";
 import { ago, dateTime, km, L, mins, money, num, pick, time } from "../shared/i18n";
@@ -208,6 +208,17 @@ export function OrderDetail() {
               {o.cancel_reason && <><dt>{L("سبب الإلغاء", "Cancel reason")}</dt><dd>{o.cancel_reason}</dd></>}
             </dl>
           </div>
+          {data.family && <div className="card stack-sm">
+            <div className="row between"><h3 className="row" style={{ gap: 6 }}><Users size={18} />{L("طلب عائلة", "Family order")}</h3>
+              <span className="xs muted">{L(`${data.family.length} سيارات • ${new Set(data.family.map((f: any) => f.group_lane)).size} كباتن`, `${data.family.length} cars • ${new Set(data.family.map((f: any) => f.group_lane)).size} captains`)}</span></div>
+            {data.family.map((f: any) => (
+              <Link key={f.id} to={`/orders/${f.id}`} className="row" style={{ gap: 8, padding: "6px 8px", borderRadius: 12, background: f.id === o.id ? "var(--sky-50, #eef7fb)" : undefined }}>
+                <span className="chip-s tone-sky xs" style={{ padding: "2px 8px" }}>{L(`كابتن ${f.group_lane} • ${f.group_seq}`, `Captain ${f.group_lane} • ${f.group_seq}`)}</span>
+                <span className="grow small">{f.vehicle_snapshot?.make} {f.vehicle_snapshot?.model} <span className="xs muted num">{f.order_no}</span>
+                  {f.captain_name && <span className="xs muted"> • {f.captain_name}</span>}</span>
+                {f.status === "received" ? <Badge>{L("بالدور", "Queued")}</Badge> : <StatusBadge status={f.status} />}
+              </Link>))}
+          </div>}
           <div className="card">
             {o.items.map((i: any) => <div key={`${i.kind}-${i.serviceId}`} className="price-row"><span>{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
             {o.promo_discount > 0 && <div className="price-row discount"><span>{L("كود خصم", "Promo")}</span><span className="num">−{money(o.promo_discount)}</span></div>}

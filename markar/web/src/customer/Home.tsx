@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Bell, CalendarCheck, Check, CalendarClock, ChevronLeft, ChevronRight, Clock, CreditCard, Crown, Droplet, Droplets, Gift, MapPin, RefreshCw, Ticket, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, CalendarCheck, Check, CalendarClock, ChevronLeft, ChevronRight, Clock, CreditCard, Crown, Droplet, Droplets, Gift, MapPin, RefreshCw, Ticket, Users, Zap } from "lucide-react";
 import { useLoad } from "../shared/hooks";
 import { isRtl, L, money, num, pick, date } from "../shared/i18n";
 import { locate } from "../shared/map";
@@ -113,6 +113,11 @@ export function Home() {
             <small>{instantOff(config) ? L("متوقف حالياً", "Paused for now") : L("أقرب كابتن خلال دقائق", "Nearest captain in minutes")}</small></span></button>
           <button onClick={() => nav(chosen ? `/order?service=${chosen}&when=later` : "/order?when=later")}><CalendarClock size={17} /><span><b>{L("حجز مسبق", "Book ahead")}</b><small>{L(`حتى ${config.booking.days_ahead} أيام قادمة`, `Up to ${config.booking.days_ahead} days ahead`)}</small></span></button>
         </div>}
+        {config?.family?.enabled && <button className="family-banner rise" onClick={() => nav("/order?family=1")}>
+          <span className="family-banner-icon" aria-hidden><Users size={22} /></span>
+          <span className="grow"><b>{L("طلب للعائلة", "Family order")}</b><small>{L("كل سيارات البيت بطلب واحد، وتختار عدد الكباتن", "All the cars at home in one order — you choose how many captains")}</small></span>
+          <Chevron size={18} />
+        </button>}
         {config?.wheel?.enabled && <button className="wheel-banner rise" onClick={() => nav("/wheel")}>
           <span className="wheel-banner-icon" aria-hidden>🎡</span>
           <span className="grow"><b>{L("جرّب حظك اليوم", "Try your luck today")}</b><small>{L("دورة مجانية كل يوم: غسلة مجانية، خصومات، ورصيد", "A free spin every day: free washes, discounts and credit")}</small></span>

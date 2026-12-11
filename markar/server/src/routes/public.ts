@@ -1,3 +1,4 @@
+import { familyConfig } from "../services/family.js";
 import { vehicleFields } from "../services/vehicles.js";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
@@ -58,6 +59,7 @@ publicRouter.get("/config", async (_req, res) => {
     captain_wallet: { min_withdrawal: s.captain_wallet.min_withdrawal },
     booking: { enabled: s.booking?.enabled ?? false, days_ahead: s.booking?.days_ahead ?? 0, change_until_min: s.booking?.customer_change_until_min, cancel_until_min: s.booking?.customer_cancel_until_min },
     instant: { enabled: s.orders.instant_enabled !== false, message_ar: s.orders.instant_off_ar ?? "", message_en: s.orders.instant_off_en ?? "" },
+    family: familyConfig(s),
     dispatch_mode: s.dispatch.mode ?? "nearest",
     photos: s.photos,
     wheel: { enabled: !!s.wheel?.enabled },

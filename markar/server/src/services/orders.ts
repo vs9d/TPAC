@@ -12,6 +12,7 @@ import { quote, type PaymentMethod } from "./pricing.js";
 import { assertCoverage } from "./zones.js";
 import { emitHelperGone, requestHelper } from "./helpers.js";
 import { assertCompanyCredit, companyRefund, MY_VEHICLE } from "./company.js";
+import { chainNextCar, promoteNextCar } from "./family.js";
 import { assertBookable, emitScheduleChange, holdOnDemand, jobMinutes, releaseBooking, reserveCaptain, reserveHelper } from "./booking.js";
 
 export type CreateOrderInput = {
@@ -45,7 +46,25 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
   }
 
   const fx = new Effects();
-  const orderId = await tx(async (c) => {
+  const orderId = await tx(async (c) => (await placeOrder(c, fx, userId, input)).id);
+  await fx.flush();
+  return { orderId, duplicate: false };
+}
+
+/** A car of a family order: its captain («lane»), its turn with that captain, and that captain's fee when it is the lane's first car. */
+export type GroupSlot = {
+  id: string; lane: number; seq: number; captains: number; fee: number;
+  /** On-demand cars after the lane's first wait in 'received' until their captain finishes the car before. */
+  queued: boolean;
+  /** Scheduled: the lane's captain (cars after the first) and the captains of the other lanes. */
+  captainId?: string | null; exclude?: string[];
+};
+
+/** Creates one order inside the caller's transaction. Payment and entitlements are taken atomically with the row. */
+export async function placeOrder(c: Db, fx: Effects, userId: string, input: CreateOrderInput & { group?: GroupSlot }) {
+  const s = await getSettings(c);
+  const g = input.group;
+  {
     const vehicle = await one(
       `SELECT v.*, t.name_ar AS type_ar, t.name_en AS type_en FROM customer_vehicles v JOIN vehicle_types t ON t.id=v.vehicle_type_id
         WHERE v.id=$1 AND v.deleted_at IS NULL AND ${MY_VEHICLE}`, [input.vehicleId, userId], c);
@@ -58,11 +77,13 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
     if (!start && s.orders.instant_enabled === false) throw new AppError(422, "instant_off", s.orders.instant_off_ar || "الطلب الفوري متوقف حالياً");
     const zone = await assertCoverage(c, input.lat, input.lng, start ?? undefined);
     const minutes = await jobMinutes(c, input.serviceId, input.addonIds ?? []);
-    if (start) await assertBookable(c, start, zone?.id ?? null, minutes, zone?.hours, input.secondCaptain ? 2 : 1);
+    // A family booking checks the slot once, for all its captains; the later cars follow at shifted times.
+    if (start && (!g || (g.lane === 1 && g.seq === 1))) await assertBookable(c, start, zone?.id ?? null, minutes, zone?.hours, g ? g.captains : input.secondCaptain ? 2 : 1);
     const qt = await quote(c, userId, {
       vehicleTypeId: vehicle.vehicle_type_id, serviceId: input.serviceId, addonIds: input.addonIds,
       paymentMethod: input.paymentMethod, promoCode: input.promoCode, pointsToUse: input.pointsToUse,
       subscriptionId: input.subscriptionId, creditId: input.creditId, secondCaptain: input.secondCaptain, branchId: zone?.branch_id ?? null,
+      familyCaptain: g && g.seq === 1 && g.fee > 0 ? { index: g.lane, fee: g.fee } : null,
     }, true);
     if (input.paymentMethod === "gateway" && qt.total <= 0) throw bad("nothing_to_pay", "المبلغ صفر، اختر طريقة دفع أخرى");
     if (qt.company) await assertCompanyCredit(c, qt.company.id, qt.total); // the company row is locked by quote()
@@ -90,12 +111,17 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
       if (e?.code === "23505" && e?.constraint === "orders_client_key") throw conflict("duplicate_order", "تم إرسال هذا الطلب مسبقاً");
       throw e;
     }
+    if (g) await q("UPDATE orders SET group_id=$2, group_lane=$3, group_seq=$4 WHERE id=$1", [o.id, g.id, g.lane, g.seq], c);
     // A customer's first order in a branch city makes them that branch's customer.
     if (zone?.branch_id) await q("UPDATE users SET branch_id=$2 WHERE id=$1 AND branch_id IS NULL", [userId, zone.branch_id], c);
 
     // An appointment takes a captain's time now (released again if payment never arrives).
+    let captainId: string | null = null;
     if (start) {
-      const cap = await reserveCaptain(c, o.id, start, minutes, zone?.id ?? null);
+      const cap = await reserveCaptain(c, o.id, start, minutes, zone?.id ?? null, g?.captainId ?? null, "main", g?.exclude ?? []);
+      if (g?.captainId && cap.id !== g.captainId)
+        throw conflict("slot_full", "وقت الكابتن ما يكفي لكل السيارات بهذا الموعد، اختر وقت ثاني أو زيد عدد الكباتن");
+      captainId = cap.id;
       await q("UPDATE orders SET captain_id=$2 WHERE id=$1", [o.id, cap.id], c);
       if (qt.captainsNeeded === 2) await reserveHelper(c, o.id, start, minutes, zone?.id ?? null, cap.id);
     }
@@ -127,16 +153,14 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
     }
     if (qt.pointsUsed > 0) await addPoints(c, userId, -qt.pointsUsed, "redeem_order", o.id, `خصم على الطلب ${o.order_no}`);
 
-    await addEvent(c, o.id, status, "customer", userId);
-    if (status === "received") await startSearch(c, o.id);
-    fx.add(() => afterPlaced(o.id));
-    return o.id as string;
-  });
-  await fx.flush();
-  return { orderId, duplicate: false };
+    await addEvent(c, o.id, status, "customer", userId, g?.queued ? "بالدور: ينتظر الكابتن يخلص السيارة اللي قبلها" : null);
+    if (status === "received" && !g?.queued) await startSearch(c, o.id);
+    if (!g) fx.add(() => afterPlaced(o.id)); // a family order announces itself once, for all its cars
+    return { id: o.id as string, captainId, minutes };
+  }
 }
 
-async function startSearch(c: Db, orderId: string) {
+export async function startSearch(c: Db, orderId: string) {
   await q("UPDATE orders SET status='searching', search_started_at=now(), updated_at=now() WHERE id=$1", [orderId], c);
   await addEvent(c, orderId, "searching", "system", null);
 }
@@ -319,6 +343,8 @@ export async function completeOrder(captainId: string, orderId: string) {
                     payment_status = CASE WHEN payment_status='unpaid' AND payment_method<>'company' THEN 'paid' ELSE payment_status END,
                     paid_at = CASE WHEN payment_method='company' THEN paid_at ELSE COALESCE(paid_at, now()) END, updated_at=now() WHERE id=$1`, [orderId], c);
     await addEvent(c, orderId, "closed", "system", null, "تمت تسوية المستحقات");
+    // Family order: the captain's next car at the same place becomes their job now.
+    await chainNextCar(c, o, captainId, fx);
 
     // Stamp card: every N paid washes, the next one is free.
     const st = s.stamps;
@@ -389,6 +415,8 @@ export async function cancelOrder(orderId: string, actor: { type: "customer" | "
     const offers = await q("UPDATE dispatch_offers SET status='cancelled', responded_at=now() WHERE order_id=$1 AND status='pending' RETURNING captain_id", [orderId], c);
     await addEvent(c, orderId, "cancelled", actor.type, actor.id, reason);
     await releaseBooking(c, orderId, "drop");
+    // Family order: the next car of that captain does not wait for a car that will never be washed.
+    await promoteNextCar(c, o, fx);
 
     // Give everything back.
     if (o.payment_status === "paid" && (o.payment_method === "wallet" || o.payment_method === "gateway") && o.total > 0) {

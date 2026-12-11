@@ -49,7 +49,7 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
 const SECTIONS: [string, string, string][] = [["dispatch", "توزيع الطلبات", "Dispatch"], ["booking", "الحجز المسبق وساعات العمل", "Booking & hours"],
   ["sounds", "نغمات الإشعارات", "Notification sounds"], ["photos", "تصوير السيارة", "Car photos"], ["commission", "العمولة", "Commission"], ["orders", "الطلبات والدفع", "Orders & payment"], ["coverage", "التغطية", "Coverage"],
   ["captain", "الكباتن", "Captains"], ["captain_wallet", "محافظ الكباتن", "Captain wallets"], ["wallet", "محافظ الزبائن", "Customer wallets"], ["loyalty", "الولاء والنقاط", "Loyalty"],
-  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["stamps", "بطاقة الأختام", "Stamp card"], ["vehicle_fields", "معلومات سيارة الزبون", "Customer car details"], ["captain_documents", "مستمسكات الكابتن", "Captain documents"], ["store", "روابط المتاجر", "App stores"]];
+  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["family", "طلب العائلة", "Family order"], ["stamps", "بطاقة الأختام", "Stamp card"], ["vehicle_fields", "معلومات سيارة الزبون", "Customer car details"], ["captain_documents", "مستمسكات الكابتن", "Captain documents"], ["store", "روابط المتاجر", "App stores"]];
 
 export function Settings() {
   const { data, error, reload } = useLoad<any>(api, "/admin/settings");
@@ -73,7 +73,8 @@ export function Settings() {
         {sec === "home_hero" && <HeroEditor draft={draft} setDraft={setDraft} />}
         {sec === "vehicle_fields" && <VehicleFieldsEditor draft={draft} setDraft={setDraft} />}
         {sec === "captain_documents" && <DocsEditor draft={draft} setDraft={setDraft} />}
-        {sec !== "vehicle_fields" && sec !== "captain_documents" && Object.entries(draft).map(([k, v]) => {
+        {sec === "family" && <FamilyEditor draft={draft} setDraft={setDraft} />}
+        {sec !== "vehicle_fields" && sec !== "captain_documents" && sec !== "family" && Object.entries(draft).map(([k, v]) => {
           if (sec === "sounds" && k !== "enabled") return null;
           if (sec === "home_hero" && k === "image_url") return null;
           if (k === "zone_min") return null;
@@ -410,6 +411,49 @@ function HeroEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => voi
 // ---------------------------------------------------------------- what customers / captains are asked for
 const CAR_FIELDS: [string, string, string, string][] = [["make", "شركة السيارة", "Make", "تويوتا"], ["model", "الموديل", "Model", "كامري"], ["year", "سنة الصنع", "Year", "2022"],
   ["color", "اللون", "Colour", "أبيض"], ["plate", "رقم اللوحة", "Plate", "بغداد 12345"], ["nickname", "اسم مختصر", "Nickname", "سيارة العائلة"]];
+
+/** «طلب للعائلة»: on/off, the limits, and the price of each captain (the 1st, the 2nd, ...). */
+function FamilyEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => void }) {
+  const maxCaptains = Math.max(1, Math.min(10, Math.trunc(draft.max_captains || 1)));
+  const fees: number[] = Array.from({ length: maxCaptains }, (_, i) => Number(draft.captain_fees?.[i] ?? draft.captain_fees?.at?.(-1) ?? 0));
+  const setFee = (i: number, v: number) => { const f = [...fees]; f[i] = v; setDraft({ ...draft, captain_fees: f }); };
+  const ex = (cars: number, caps: number) => fees.slice(0, caps).reduce((a, b) => a + b, 0);
+  const iq = (n: number) => `${n.toLocaleString("en")} د.ع`;
+  return (
+    <div className="stack">
+      <div className="row between">
+        <div><div className="small bold">{L("تفعيل طلب العائلة", "Family order on")}</div>
+          <div className="xs muted">{L("الزبون يختار أكثر من سيارة من سياراته وعدد الكباتن، والسيارات تتوزع على الكباتن", "The customer picks several of their cars and how many captains; the cars are split across them")}</div></div>
+        <Switch on={!!draft.enabled} onChange={(x) => setDraft({ ...draft, enabled: x })} />
+      </div>
+      <div className="row wrap" style={{ gap: 12 }}>
+        <Field label={L("أكثر عدد سيارات بالطلب", "Max cars per order")}>
+          <input className="input ltr num" type="number" min={2} max={20} value={String(draft.max_cars ?? 6)} onChange={(e) => setDraft({ ...draft, max_cars: Number(e.target.value) || 0 })} /></Field>
+        <Field label={L("أكثر عدد كباتن بالطلب", "Max captains per order")}>
+          <input className="input ltr num" type="number" min={1} max={10} value={String(draft.max_captains ?? 3)}
+            onChange={(e) => { const n = Number(e.target.value) || 0; setDraft({ ...draft, max_captains: n, captain_fees: Array.from({ length: Math.max(1, Math.min(10, n)) }, (_, i) => fees[i] ?? fees.at(-1) ?? 0) }); }} /></Field>
+      </div>
+      <div>
+        <div className="small bold">{L("سعر كل كابتن", "Price of each captain")}</div>
+        <div className="xs muted">{L("يضاف على سعر غسيل السيارات. خلي الأول 0 إذا تريد الكابتن الأول مشمول بالسعر.", "Added on top of the washes. Leave the first at 0 to include the first captain.")}</div>
+      </div>
+      <div className="stack-sm">
+        {fees.map((f, i) => (
+          <div key={i} className="row" style={{ gap: 10 }}>
+            <span className="chip-s tone-sky" style={{ minWidth: 112, justifyContent: "center" }}>{L(`الكابتن ${["الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر"][i]}`, `Captain #${i + 1}`)}</span>
+            <input className="input ltr num grow" type="number" min={0} step={250} value={String(f)} onChange={(e) => setFee(i, e.target.value === "" ? 0 : Number(e.target.value))} aria-label={`fee ${i + 1}`} />
+            <span className="xs muted">{L("د.ع", "IQD")}</span>
+          </div>))}
+      </div>
+      <div className="card flat stack-xs" style={{ background: "var(--sky-50, #f2f8fc)" }}>
+        <b className="small">{L("أمثلة على اللي يدفعه الزبون فوك سعر الغسيل", "What the customer pays on top of the washes")}</b>
+        {[[3, 1], [3, 2], [4, 3]].filter(([, k]) => k <= maxCaptains).map(([cars, k]) => (
+          <div key={`${cars}-${k}`} className="row between small"><span>{L(`${cars} سيارات بـ ${k} ${k === 1 ? "كابتن" : "كباتن"}`, `${cars} cars, ${k} captains`)}</span><b className="num">{iq(ex(cars, k))}</b></div>))}
+        <span className="xs muted">{L("كل كابتن يغسل سياراته وحدة ورا الثانية، فكل ما زاد الكباتن خلص الطلب أسرع.", "Each captain washes their cars one after another, so more captains finish sooner.")}</span>
+      </div>
+    </div>
+  );
+}
 
 function VehicleFieldsEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => void }) {
   const set = (k: string, p: { show?: boolean; required?: boolean }) => {

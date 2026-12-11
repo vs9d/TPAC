@@ -30,7 +30,8 @@ export async function loadOrder(db: Db, id: string) {
             c.lat AS captain_lat, c.lng AS captain_lng, c.heading AS captain_heading, c.location_at AS captain_location_at,
             z.name_ar AS zone_name_ar, co.name AS company_name,
             h.name AS helper_name, h.phone AS helper_phone, h.photo_url AS helper_photo, h.rating_avg AS helper_rating,
-            br.name_ar AS branch_name_ar, br.name_en AS branch_name_en, br.support_phone AS branch_support_phone, br.support_whatsapp AS branch_support_whatsapp
+            br.name_ar AS branch_name_ar, br.name_en AS branch_name_en, br.support_phone AS branch_support_phone, br.support_whatsapp AS branch_support_whatsapp,
+            CASE WHEN o.group_id IS NULL THEN NULL ELSE (SELECT count(*)::int FROM orders g WHERE g.group_id = o.group_id AND g.group_lane = o.group_lane AND g.status <> 'cancelled') END AS group_lane_cars
        FROM orders o
        JOIN services s ON s.id = o.service_id
        JOIN vehicle_types vt ON vt.id = o.vehicle_type_id

@@ -1,3 +1,4 @@
+import { FamilyPage } from "./Family";
 import { ScrollTop } from "../shared/nav";
 import { ServiceDetail } from "./ServiceDetail";
 import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
@@ -54,6 +55,7 @@ function Main({ authed }: { authed: boolean }) {
         <Route path="order" element={need(<OrderFlow />)} />
         <Route path="service/:id" element={<ServiceDetail />} />
         <Route path="orders/:id" element={need(<Tracking />, L("سجّل دخولك لمتابعة الطلب.", "Sign in to follow the order."))} />
+        <Route path="family/:id" element={need(<FamilyPage />, L("سجّل دخولك لمتابعة الطلب.", "Sign in to follow the order."))} />
         <Route path="wheel" element={need(<Wheel />, L("سجّل دخولك حتى تدوّر عجلة الحظ.", "Sign in to spin the wheel."))} />
         <Route path="company" element={need(<CompanyPage />, L("سجّل دخولك لحساب شركتك.", "Sign in to your company account."))} />
         <Route path="company/invoices/:id" element={need(<CompanyInvoice />)} />
