@@ -897,6 +897,11 @@ html, body { overflow-x: clip; max-width: 100%; }
 .quick-when span { display: flex; flex-direction: column; min-width: 0; }
 .quick-when b { font-size: 14px; }
 .quick-when small { font-size: 11.5px; opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the "Now" / "Book ahead" buttons in the brand's sky turquoise */
+.quick-when button { background: #05a3b3; border-color: transparent; color: #fff; box-shadow: 0 8px 20px -10px rgba(5,163,179,.7); }
+.quick-when button > svg { background: rgba(255,255,255,.2); color: #fff; }
+.quick-when small { opacity: .85; }
+.home-wordmark { height: 26px; width: auto; display: block; }
 
 /* Captain flavour of the opening + login */
 .splash { grid-template-rows: auto; }

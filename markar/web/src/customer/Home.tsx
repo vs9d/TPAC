@@ -8,7 +8,7 @@ import { NotificationsSheet } from "../shared/notifications";
 import { useSocketEvent } from "../shared/socket";
 import { CUSTOMER_STEPS, StatusBadge } from "../shared/status";
 import { PHOTOS, ServiceArt } from "../shared/art";
-import { Button, ErrorBox, Gauge, Logo, Ring, Skeleton } from "../shared/ui";
+import { Button, ErrorBox, Gauge, Ring, Skeleton } from "../shared/ui";
 import { api, priceOf, sock, useData } from "./ctx";
 import { clock, countdown, dayName, dayNum, monthName } from "./Schedule";
 import { StampCard } from "./Stamps";
@@ -78,7 +78,7 @@ export function Home() {
             </div>
           </div>
           <div className="row" style={{ gap: 8 }}>
-            <Logo size={30} word={false} />
+            <img className="home-wordmark" src="/img/wordmark.png" alt="mrcar" />
             {guest ? <button className="btn sm dark" style={{ borderRadius: 999 }} onClick={() => nav("/signin?mode=login")}>{L("دخول", "Sign in")}</button> : (
             <button className="btn round" onClick={() => setNotif(true)} aria-label={L("الإشعارات", "Notifications")}>
               <Bell size={20} />{data?.unread > 0 && <span className="dot-badge" />}
