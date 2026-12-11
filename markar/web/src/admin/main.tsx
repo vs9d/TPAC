@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Award, FerrisWheel, BarChart3, Bell, CalendarClock, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Settings as SettingsIcon, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
+import { Award, Building2, FerrisWheel, BarChart3, Bell, CalendarClock, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Settings as SettingsIcon, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
 import "../shared/styles.css";
 import { I18nProvider, isRtl, L, useI18n } from "../shared/i18n";
 import { chime } from "../shared/push";
@@ -14,6 +14,7 @@ import { Dashboard } from "./Dashboard";
 import { LiveMap } from "./LiveMap";
 import { OrderDetail, Orders } from "./Orders";
 import { CustomerDetail, Customers } from "./Customers";
+import { Companies, CompanyDetail } from "./Companies";
 import { CaptainDetail, Captains } from "./Captains";
 import { Zones } from "./Zones";
 import { Availability } from "./Availability";
@@ -33,6 +34,7 @@ const NAV: { group: [string, string]; items: Item[] }[] = [
     { to: "/orders", icon: ClipboardList, ar: "الطلبات", en: "Orders", perm: "orders.view" },
     { to: "/availability", icon: CalendarClock, ar: "التوفر والمواعيد", en: "Availability", perm: "orders.view" },
     { to: "/customers", icon: Users, ar: "الزبائن", en: "Customers", perm: "customers.view" },
+    { to: "/companies", icon: Building2, ar: "الشركات", en: "Companies", perm: "companies.manage" },
     { to: "/captains", icon: Car, ar: "الكباتن", en: "Captains", perm: "captains.view" },
     { to: "/zones", icon: MapPinned, ar: "المناطق", en: "Zones", perm: "zones.manage" },
   ] },
@@ -217,6 +219,8 @@ function App() {
           <Route path="availability" element={g("orders.view", <Availability />)} />
           <Route path="customers" element={g("customers.view", <Customers />)} />
           <Route path="customers/:id" element={g("customers.view", <CustomerDetail />)} />
+          <Route path="companies" element={g("companies.manage", <Companies />)} />
+          <Route path="companies/:id" element={g("companies.manage", <CompanyDetail />)} />
           <Route path="captains" element={g("captains.view", <Captains />)} />
           <Route path="captains/:id" element={g("captains.view", <CaptainDetail />)} />
           <Route path="zones" element={g("zones.manage", <Zones />)} />
