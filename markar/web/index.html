@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FECA02" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" href="/img/logo-icon-96.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="manifest" href="/manifest-customer.webmanifest" />
+    <title>مركار — غسيل سيارات متنقل يوصلك وين ما تكون</title>
+    <meta name="description" content="مركار: احجز غسلة سيارتك بضغطة، وكابتن مركار يوصلك للبيت أو الشغل بكل معداته. حجز بموعد، متابعة مباشرة على الخريطة، اشتراكات شهرية وهدايا." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="مركار" />
+    <meta property="og:title" content="مركار — غسيل سيارات متنقل يوصلك وين ما تكون" />
+    <meta property="og:description" content="احجز غسلتك بضغطة، وكابتن مركار يوصلك بمكانك. حمّل التطبيق من App Store وGoogle Play." />
+    <meta property="og:image" content="https://mrcariq.app/img/landing/og.jpg" />
+    <meta property="og:url" content="https://mrcariq.app/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- The bare address in a normal browser shows the landing page only; the store apps (and an already installed web app) go straight to the app. -->
+    <script>(function () {
+      try {
+        var ua = navigator.userAgent, cap = window.Capacitor;
+        var native = !!(cap && cap.isNativePlatform && cap.isNativePlatform()) || /; wv\)/.test(ua) || (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua) && !/Instagram|FBAN|FBAV|Snapchat|TikTok|musical_ly|Twitter|Line\//.test(ua));
+        var app = native || matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+        if (location.pathname === "/" && !app) document.documentElement.classList.add("landing");
+      } catch (e) {}
+    })();</script>
+    <!-- first open of a session: plain mrcar yellow until the opening animation takes over (no flash of another colour) -->
+    <script>if (sessionStorage.getItem("markar.splash.seen")) document.documentElement.classList.add("seen");</script>
+    <style>.boot { position: fixed; inset: 0; background: #feca02; z-index: 5000; } .seen .boot, .landing .boot { display: none; }</style>
+    <link rel="preload" as="image" href="/img/wm/m.png" /><link rel="preload" as="image" href="/img/wm/r1.png" />
+    <link rel="preload" as="image" href="/img/wm/c.png" /><link rel="preload" as="image" href="/img/wm/a.png" />
+    <link rel="preload" as="image" href="/img/wm/r2.png" /><link rel="preload" as="image" href="/img/wm/smile.png" />
+  </head>
+  <body>
+    <div id="root"><div class="boot"></div></div>
+    <script type="module" src="/src/customer/main.tsx"></script>
+  </body>
+</html>

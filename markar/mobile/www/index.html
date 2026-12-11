@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>mrcar</title>
+  <script src="flavor.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background: #feca02; color: #0b0b0c; }
+    main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 32px 24px calc(24px + env(safe-area-inset-bottom)); text-align: center; }
+    /* the "mrcar" wordmark with its smile, shown when the server can't be reached */
+    .wm { width: 17.31vmax; max-width: 62vw; height: auto; }
+    body.busy .wm { display: none; } /* plain yellow while connecting: the app's opening then draws the wordmark */
+    body.busy #loading { position: fixed; left: 0; right: 0; bottom: calc(14% + env(safe-area-inset-bottom)); display: flex; justify-content: center; opacity: 0; animation: in .3s ease .9s forwards; }
+    body.busy #title { display: none; }
+    body.busy #status { position: fixed; left: 24px; right: 24px; bottom: calc(14% - 34px + env(safe-area-inset-bottom)); }
+    @keyframes in { to { opacity: 1; } }
+    h1 { margin: 0; font-size: 24px; }
+    p { margin: 0; opacity: .75; font-size: 14px; line-height: 1.6; }
+    form { width: min(420px, 100%); background: #fff; border-radius: 26px; padding: 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 18px 40px -20px rgba(0,0,0,.35); text-align: start; }
+    label { font-size: 13px; font-weight: 600; opacity: .7; }
+    input { width: 100%; min-height: 50px; border-radius: 14px; border: 1.5px solid #e2e2de; padding: 0 14px; font-size: 16px; direction: ltr; text-align: left; }
+    input:focus { outline: none; border-color: #f0b800; box-shadow: 0 0 0 3px rgba(254,202,2,.4); }
+    button { min-height: 54px; border: 0; border-radius: 999px; background: #0b0b0c; color: #feca02; font-size: 17px; font-weight: 700; }
+    .err { color: #c0262d; font-size: 13px; min-height: 18px; }
+    .link { background: none; color: #0b0b0c; min-height: 0; font-size: 14px; font-weight: 600; text-decoration: underline; opacity: .7; }
+    .spin { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid rgba(11,11,12,.7); border-top-color: transparent; animation: s .8s linear infinite; }
+    @keyframes s { to { transform: rotate(360deg); } }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <img class="wm" src="wordmark.png" alt="mrcar" />
+  <h1 id="title"></h1>
+  <div id="loading" hidden><div class="spin"></div></div>
+  <p id="status" hidden></p>
+  <form id="setup" hidden>
+    <label for="url">عنوان خادم مركار</label>
+    <input id="url" type="url" inputmode="url" autocomplete="url" placeholder="https://app.mrcar.iq" required />
+    <p>أدخل عنوان الخادم (HTTPS) الذي يعمل عليه نظام مركار. يُحفظ على الجهاز ولا يُطلب مرة أخرى.</p>
+    <div class="err" id="err"></div>
+    <button type="submit">متابعة</button>
+  </form>
+  <button class="link" id="change" hidden>تغيير الخادم</button>
+  <button id="retry" hidden style="padding: 0 34px">إعادة المحاولة</button>
+</main>
+<script>
+(function () {
+  var cfg = window.MRCAR || { path: "/", title: "مركار" };
+  var KEY = "mrcar.server";
+  var $ = function (id) { return document.getElementById(id); };
+  $("title").textContent = cfg.title;
+
+  function clean(u) {
+    u = (u || "").trim();
+    if (!u) return "";
+    if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+    try { var x = new URL(u); return x.origin; } catch (e) { return ""; }
+  }
+  // Store builds bake the server address in (cfg.locked): never ask for it, just retry when offline.
+  function showRetry() {
+    document.body.classList.remove("busy");
+    $("loading").hidden = true; $("setup").hidden = true; $("change").hidden = true;
+    $("status").hidden = false; $("status").textContent = "تعذّر الاتصال. تأكد من اتصال الإنترنت ثم حاول مجدداً.";
+    $("retry").hidden = false;
+  }
+  function showSetup(msg) {
+    if (cfg.locked && cfg.url) { showRetry(); return; }
+    document.body.classList.remove("busy");
+    $("loading").hidden = true; $("status").hidden = true; $("change").hidden = true;
+    $("setup").hidden = false; $("err").textContent = msg || "";
+    $("url").value = localStorage.getItem(KEY) || cfg.url || "";
+  }
+  // Check the server answers before leaving this page, so a wrong address never strands the user on a WebView error.
+  function open(origin) {
+    document.body.classList.add("busy");
+    $("setup").hidden = true; $("retry").hidden = true; $("loading").hidden = false;
+    $("status").hidden = !!cfg.locked; $("change").hidden = !!cfg.locked;
+    $("status").textContent = "جاري الاتصال بـ " + origin.replace(/^https?:\/\//, "");
+    // Free hosts sleep when idle and need up to a minute to wake: wait 90 s and say so.
+    var ctrl = new AbortController(); var t = setTimeout(function () { ctrl.abort(); }, 90000);
+    var slow = setTimeout(function () { $("status").hidden = false; $("status").textContent = "الاتصال بطيء… لحظات من فضلك"; }, 6000);
+    // no-cors: the server's CORS list need not include the app; an opaque answer still proves it is reachable.
+    fetch(origin + "/api/health", { signal: ctrl.signal, cache: "no-store", mode: "no-cors" })
+      .then(function () { clearTimeout(t); clearTimeout(slow); location.replace(origin + cfg.path); })
+      .catch(function () { clearTimeout(t); clearTimeout(slow); showSetup("تعذّر الوصول إلى الخادم. تأكد من العنوان ومن اتصال الإنترنت."); });
+  }
+  $("setup").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var o = clean($("url").value);
+    if (!o) { $("err").textContent = "أدخل عنواناً صحيحاً"; return; }
+    if (o.indexOf("https://") !== 0) { $("err").textContent = "يجب أن يكون العنوان HTTPS (لازم لتحديد الموقع والأمان)"; return; }
+    localStorage.setItem(KEY, o); open(o);
+  });
+  $("change").addEventListener("click", function () { showSetup(""); });
+  $("retry").addEventListener("click", function () { open(clean(cfg.url)); });
+  var saved = clean(cfg.locked ? cfg.url : (localStorage.getItem(KEY) || cfg.url));
+  if (saved) open(saved); else showSetup("");
+})();
+</script>
+</body>
+</html>

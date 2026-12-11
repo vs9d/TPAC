@@ -1,0 +1,189 @@
+# mrcar's two iPhone apps — the customer app (iq.mrcar.app) and the captain app (iq.mrcar.captain) — from one Capacitor
+# project (markar/mobile/ios), built on a Mac in the cloud and sent to TestFlight, one after the other.
+# Runs on every push to the mrcar branch that touches the iPhone app, or from GitHub → Actions → "mrcar · iPhone".
+# Uses the same Apple secrets as "App · iPhone" (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8): each run makes an
+# App Store certificate and profile through the API (markar/mobile/ios-signing.mjs), so no device, Mac or manual
+# certificate/profile is needed.
+# Optional repository variable MRCAR_URL bakes the server address in (otherwise the app asks for it once).
+name: mrcar · iPhone
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version shown in the App Store (e.g. 1.0)"
+        default: "1.0"
+        required: true
+      app:
+        description: "Which app to build"
+        type: choice
+        options: [both, customer, captain]
+        default: both
+  push:
+    branches: [claude/inspiring-dirac-xsfsr1]
+    paths: ["markar/mobile/**", ".github/workflows/mrcar-ios.yml"]
+
+concurrency:
+  group: mrcar-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.app }}
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      # one at a time: each run makes a distribution certificate and may revoke the oldest to stay under Apple's limit
+      max-parallel: 1
+      # (an `include` entry that matches no `app` value is added as a job of its own, so the list is chosen whole here)
+      matrix:
+        include: ${{ fromJSON(inputs.app == 'customer' && '[{"app":"customer","bundle":"iq.mrcar.app","ext":"iq.mrcar.app.LiveActivity","title":"مركار","path":"/","prefix":"mrcar CI"}]' || inputs.app == 'captain' && '[{"app":"captain","bundle":"iq.mrcar.captain","title":"مركار كابتن","path":"/captain/","prefix":"mrcar captain CI"}]' || '[{"app":"customer","bundle":"iq.mrcar.app","ext":"iq.mrcar.app.LiveActivity","title":"مركار","path":"/","prefix":"mrcar CI"},{"app":"captain","bundle":"iq.mrcar.captain","title":"مركار كابتن","path":"/captain/","prefix":"mrcar captain CI"}]') }}
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ inputs.version || '1.0' }}
+      BUILD: ${{ github.run_number }}
+      MRCAR_URL: ${{ vars.MRCAR_URL || 'https://mrcariq.app' }}
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY: ${{ secrets.ASC_KEY_P8 }}
+      PROJECT: markar/mobile/ios/App/App.xcodeproj
+      APP: ${{ matrix.app }}
+      BUNDLE: ${{ matrix.bundle }}
+      TITLE: ${{ matrix.title }}
+      APP_PATH: ${{ matrix.path }}
+      EXT_BUNDLE: ${{ matrix.ext }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: "markar/mobile/package-lock.json" }
+      - name: Install Capacitor
+        working-directory: markar/mobile
+        run: npm ci --no-audit --no-fund
+      - name: Bake in the server address
+        working-directory: markar/mobile
+        run: |
+          URL="${MRCAR_URL%/}"
+          LOCKED=false; [ -n "$URL" ] && LOCKED=true
+          printf 'window.MRCAR = { app: "%s", path: "%s", title: "%s", url: "%s", locked: %s };\n' "$APP" "$APP_PATH" "$TITLE" "$URL" "$LOCKED" > www/flavor.js
+          cat www/flavor.js
+      - name: Captain app name and permission texts
+        if: matrix.app == 'captain'
+        run: |
+          P=markar/mobile/ios/App/App/Info.plist
+          plutil -replace CFBundleDisplayName -string "$TITLE" "$P"
+          plutil -replace NSLocationWhenInUseUsageDescription -string "يستخدم مركار كابتن موقعك لإرشادك إلى سيارة الزبون ومشاركة وصولك معه أثناء الطلب. mrcar Captain uses your location to guide you to the customer and share your arrival during an order." "$P"
+          # Captains share their location while online, even with the app in the background (the Always prompt + background mode).
+          plutil -replace NSLocationAlwaysAndWhenInUseUsageDescription -string "يحدّث مركار كابتن موقعك وأنت متصل، حتى لو التطبيق بالخلفية، حتى توصلك الطلبات القريبة ويتابعك الزبون بالطريق. mrcar Captain updates your location while you are online, even in the background, so nearby orders reach you and the customer can follow your arrival." "$P"
+          plutil -replace UIBackgroundModes -json '["location"]' "$P"
+          plutil -replace NSCameraUsageDescription -string "يستخدم مركار كابتن الكاميرا لتصوير السيارة قبل الغسيل وبعده ولتصوير مستمسكاتك. mrcar Captain uses the camera for before/after photos of the car and your documents." "$P"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$P"
+          # The captain icon: the mrcar icon with a black CAPTAIN label.
+          cp markar/mobile/icons/captain-1024.png markar/mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+      - name: Customer app Live Activities (lock screen + Dynamic Island order tracking)
+        if: matrix.app == 'customer'
+        run: |
+          P=markar/mobile/ios/App/App/Info.plist
+          plutil -replace NSSupportsLiveActivities -bool YES "$P"
+          plutil -replace NSSupportsLiveActivitiesFrequentUpdates -bool YES "$P"
+      - name: Copy the web shell into the iOS project
+        working-directory: markar/mobile
+        run: npx cap sync ios
+      - name: Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version
+          # xb: runs xcodebuild into a log; on failure prints the real errors, not just the summary
+          cat > "$RUNNER_TEMP/xb" <<'SH'
+          #!/bin/bash
+          log="$RUNNER_TEMP/xcodebuild-$(date +%s).log"
+          if xcodebuild "$@" > "$log" 2>&1; then tail -15 "$log"; exit 0; fi
+          echo "::group::errors"; grep -nE "error:|error -|fatal|failed|Error:|\*\* .* FAILED" "$log" | grep -v "^.*note:" | head -150; echo "::endgroup::"
+          tail -60 "$log"; exit 65
+          SH
+          chmod +x "$RUNNER_TEMP/xb"
+
+      - name: Check the build (no signing)
+        if: env.TEAM == '' || env.ASC_KEY == ''
+        run: |
+          WITH_EXTENSION=$([ -n "$EXT_BUNDLE" ] && echo 1 || echo 0) ruby markar/mobile/ios-live-activity.rb
+          "$RUNNER_TEMP/xb" -project "$PROJECT" -scheme App -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+
+      - name: Sign and send to TestFlight
+        if: env.TEAM != '' && env.ASC_KEY != ''
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          KEY="$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+          if printf '%s' "$ASC_KEY" | grep -q "BEGIN PRIVATE KEY"; then printf '%s\n' "$ASC_KEY" > "$KEY"; else echo "$ASC_KEY" | base64 -d > "$KEY"; fi
+          AUTH=(-authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          PASS="$(openssl rand -hex 16)"; echo "::add-mask::$PASS"
+
+          # 1. App Store certificate + profile from the API (no registered device needed)
+          ASC_KEY_PATH="$KEY" BUNDLE_ID="$BUNDLE" EXT_BUNDLE_ID="$EXT_BUNDLE" APP_NAME="$TITLE" PROFILE_PREFIX="${{ matrix.prefix }}" OUT_DIR="$RUNNER_TEMP/sign" P12_PASS="$PASS" RUN="$BUILD" \
+            node markar/mobile/ios-signing.mjs > "$RUNNER_TEMP/sign.env"
+          source "$RUNNER_TEMP/sign.env"
+          echo "Profile: $PROFILE_NAME ($PROFILE_UUID)"
+
+          # 2. a keychain for this run with the certificate
+          KC="$RUNNER_TEMP/ci.keychain-db"
+          security create-keychain -p "$PASS" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$PASS" "$KC"
+          curl -fsSL -o "$RUNNER_TEMP/wwdr.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer && security import "$RUNNER_TEMP/wwdr.cer" -k "$KC" -T /usr/bin/codesign || true
+          security import "$P12" -k "$KC" -P "$PASS" -f pkcs12 -A -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PASS" "$KC" > /dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$KC"
+
+          # 3. manual signing on the app target only (Swift packages stay unsigned)
+          TEAM="$TEAM" PROFILE_NAME="$PROFILE_NAME" BUNDLE="$BUNDLE" PUSH="${PUSH:-0}" ruby -e '
+            require "xcodeproj"
+            pr = Xcodeproj::Project.open(ENV["PROJECT"])
+            pr.targets.select { |t| t.respond_to?(:product_type) && t.product_type == "com.apple.product-type.application" }.each do |t|
+              t.build_configurations.each do |c|
+                s = c.build_settings
+                s["CODE_SIGN_STYLE"] = "Manual"
+                s["DEVELOPMENT_TEAM"] = ENV["TEAM"]
+                s["CODE_SIGN_IDENTITY"] = "Apple Distribution"
+                s["CODE_SIGN_IDENTITY[sdk=iphoneos*]"] = "Apple Distribution"
+                s["PROVISIONING_PROFILE_SPECIFIER"] = ENV["PROFILE_NAME"]
+                s["PRODUCT_BUNDLE_IDENTIFIER"] = ENV["BUNDLE"]
+                s["CODE_SIGN_ENTITLEMENTS"] = "App/App.entitlements" if ENV["PUSH"] == "1"
+                s.delete("PROVISIONING_PROFILE")
+              end
+              (pr.root_object.attributes["TargetAttributes"] ||= {})[t.uuid] = { "ProvisioningStyle" => "Manual", "DevelopmentTeam" => ENV["TEAM"] }
+              puts "signing #{t.name} (#{ENV["BUNDLE"]}): Manual / Apple Distribution / #{ENV["PROFILE_NAME"]} / push=#{ENV["PUSH"]}"
+            end
+            pr.save'
+          # 3b. the Live Activity plugin, and for the customer app its widget extension (signed with its own profile)
+          WITH_EXTENSION=$([ -n "$EXT_BUNDLE" ] && echo 1 || echo 0) EXT_PROFILE_NAME="$EXT_PROFILE_NAME" ruby markar/mobile/ios-live-activity.rb
+
+          # 4. archive, then sign for the App Store and upload
+          "$RUNNER_TEMP/xb" -project "$PROJECT" -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/$APP.xcarchive" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $KC" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" archive
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict><key>$BUNDLE</key><string>$PROFILE_NAME</string>$([ -n "$EXT_PROFILE_NAME" ] && echo "<key>$EXT_BUNDLE</key><string>$EXT_PROFILE_NAME</string>")</dict>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          "$RUNNER_TEMP/xb" -exportArchive -archivePath "$RUNNER_TEMP/$APP.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" "${AUTH[@]}"
+          echo "### $TITLE ($BUNDLE) sent to App Store Connect ✓ — version $VERSION ($BUILD). It shows in TestFlight in ~10–30 minutes." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up the keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/ci.keychain-db" 2>/dev/null || true

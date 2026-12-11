@@ -1,0 +1,60 @@
+# mrcar on Render (Blueprint), paid always-on plans: Starter web service + Basic Postgres + a 1 GB disk for uploads.
+# Render → New → Blueprint → this repository (branch with this file) → fill ADMIN_EMAIL / ADMIN_PASSWORD → Apply.
+# Needs a payment card on the Render account. Roughly: web ~$7 + Postgres $6 + disk $0.25 a month.
+# DEMO: no SMS provider is configured yet, so the login code is shown on screen and the sandbox payment gateway is on.
+services:
+  - type: web
+    name: mrcar
+    runtime: node
+    plan: starter
+    region: frankfurt
+    rootDir: markar
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node server/dist/index.js
+    healthCheckPath: /api/health
+    # Captain photos and documents survive restarts and deploys.
+    disk:
+      name: mrcar-uploads
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mrcar-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: OTP_SECRET
+        generateValue: true
+      # Render runs with NODE_ENV=production; DEMO_MODE explicitly allows the on-screen login code and sandbox payments.
+      - key: DEMO_MODE
+        value: "true"
+      - key: OTP_DEV_ECHO
+        value: "true"
+      - key: ALLOW_SANDBOX_GATEWAY
+        value: "true"
+      # Login codes: add OTPIQ_API_KEY in the dashboard (Environment). It switches codes to OTPIQ
+      # (WhatsApp, then SMS) and stops showing them on screen; SMS_PROVIDER=console is then ignored.
+      # Optional there: OTPIQ_PROVIDER, OTPIQ_SENDER_ID, REVIEW_PHONE + REVIEW_CODE (app-review login).
+      - key: SMS_PROVIDER
+        value: console
+      - key: WEB_DIST
+        value: web/dist
+      - key: UPLOAD_DIR
+        value: /var/data/uploads
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Optional: your mobile number (07…). Signing into the mrcar app with it shows the hidden control panel.
+      - key: ADMIN_PHONE
+        sync: false
+
+databases:
+  - name: mrcar-db
+    plan: basic-256mb
+    region: frankfurt
+    databaseName: markar
+    user: markar

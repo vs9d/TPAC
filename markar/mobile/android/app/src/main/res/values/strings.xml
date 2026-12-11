@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">مركار</string>
+    <string name="title_activity_main">مركار</string>
+    <string name="package_name">iq.mrcar.app</string>
+    <string name="custom_url_scheme">iq.mrcar.app</string>
+</resources>

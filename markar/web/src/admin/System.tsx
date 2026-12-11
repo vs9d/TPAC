@@ -1,0 +1,485 @@
+import { useEffect, useState } from "react";
+import { ArrowDown, ArrowUp, Play, Plus, Trash2, Upload } from "lucide-react";
+import { previewUrl, TONES } from "../shared/sound";
+import { useLoad } from "../shared/hooks";
+import { dateTime, L, pick } from "../shared/i18n";
+import { Badge, Button, ErrorBox, Field, Sheet, SkeletonCards, Switch, Tabs, useToast } from "../shared/ui";
+import { api, useAdmin } from "./ctx";
+import { PageHead, Table } from "./kit";
+
+// Human labels for every setting the server knows. Unknown keys still render with their raw name.
+const LABELS: Record<string, Record<string, [string, string, string?]>> = {
+  dispatch: { mode: ["طريقة توزيع الطلبات", "Dispatch mode"], offer_timeout_sec: ["مدة قبول الطلب (ثانية)", "Time to accept (s)", "بعدها ينتهي الطلب عند الكابتن ويروح لكابتن ثاني"], max_attempts: ["أقصى عدد محاولات إسناد", "Max dispatch attempts"], search_radius_km: ["نطاق البحث عن كابتن (كم)", "Search radius (km)"],
+    location_fresh_sec: ["صلاحية موقع الكابتن (ثانية)", "Captain location freshness (s)", "الكابتن الذي لم يرسل موقعه خلال هذه المدة لا يستقبل طلبات"], search_timeout_min: ["أقصى مدة بحث (دقيقة)", "Max search time (min)"],
+    use_road_eta: ["استخدام زمن الطريق الفعلي للترتيب", "Rank by road travel time"] },
+  commission: { type: ["نوع العمولة (percent/fixed)", "Commission type (percent/fixed)"], value: ["قيمة العمولة الافتراضية", "Default commission value"] },
+  loyalty: { enabled: ["تفعيل نظام النقاط", "Loyalty enabled"], points_per_1000: ["نقاط لكل 1000 د.ع", "Points per 1,000 IQD"], subscription_bonus: ["نقاط شراء اشتراك", "Subscription bonus points"],
+    referral_referrer: ["نقاط صاحب الدعوة", "Referrer points"], referral_referee: ["نقاط المدعو", "Referee points"], point_value_iqd: ["قيمة النقطة (د.ع)", "Point value (IQD)"],
+    max_redeem_percent: ["أقصى نسبة دفع بالنقاط %", "Max % payable by points"], min_redeem_points: ["أقل نقاط للاستخدام", "Min points to redeem"] },
+  wallet: { min_topup: ["أقل مبلغ شحن", "Min top-up"], max_topup: ["أعلى مبلغ شحن", "Max top-up"], max_balance: ["أقصى رصيد للمحفظة", "Max wallet balance"], refund_destination: ["وجهة الاسترداد", "Refund destination"] },
+  captain_wallet: { pending_hold_hours: ["مدة تعليق الأرباح (ساعة)", "Earnings hold (hours)"], min_withdrawal: ["أقل مبلغ سحب", "Min withdrawal"], max_cash_debt: ["أقصى مديونية نقدية للكابتن", "Max captain cash debt", "يتوقف إسناد الطلبات النقدية للكابتن عند تجاوزها"] },
+  orders: { customer_cancel_until: ["يستطيع الزبون الإلغاء حتى حالة", "Customer can cancel until status"], allow_cash: ["السماح بالدفع النقدي", "Allow cash"], allow_wallet: ["السماح بالدفع بالمحفظة", "Allow wallet"], allow_gateway: ["السماح بالدفع الإلكتروني", "Allow online payment"] },
+  gifts: { expiry_days: ["صلاحية الهدية (يوم)", "Gift expiry (days)"], max_balance_gift: ["أقصى هدية رصيد", "Max balance gift"] },
+  subscriptions: { reminder_days: ["تذكير قبل الانتهاء (يوم)", "Reminder before expiry (days)"], reminder_remaining_washes: ["تذكير عند بقاء غسلات", "Reminder at washes left"] },
+  coverage: { require_zone: ["رفض الطلبات خارج المناطق", "Reject orders outside zones"] },
+  captain: { enforce_schedule: ["إلزام أوقات العمل", "Enforce working hours"], auto_offline_after_min: ["تحويل الكابتن الصامت لغير متاح بعد (دقيقة)", "Auto-offline silent captains after (min)"],
+    location_history_days: ["مدة الاحتفاظ بسجل المواقع (يوم)", "Location history retention (days)", "خصوصية الموقع: تُحذف السجلات الأقدم تلقائياً"] },
+  booking: { enabled: ["تفعيل الحجز المسبق", "Scheduled booking on"], days_ahead: ["كم يوم قدّام يگدر الزبون يحجز", "Days ahead customers can book"],
+    slot_min: ["الفرق بين المواعيد (دقيقة)", "Slot step (min)"], lead_min: ["أقل مدة قبل الموعد (دقيقة)", "Minimum notice (min)"],
+    buffer_min: ["استراحة الكابتن بين الطلبات (دقيقة)", "Captain break between jobs (min)", "تُضاف بعد كل غسلة قبل الموعد اللي بعده"],
+    start_lead_min: ["يتحرك الكابتن قبل الموعد بـ (دقيقة)", "Captain sets off before (min)"], break_from: ["بداية استراحة الكباتن اليومية", "Daily break from"], break_to: ["نهاية الاستراحة", "Daily break to"],
+    customer_change_until_min: ["يگدر الزبون يعدّل الموعد لحد (دقيقة قبله)", "Customer can reschedule until (min before)"],
+    customer_cancel_until_min: ["يگدر الزبون يلغي الحجز لحد (دقيقة قبله)", "Customer can cancel until (min before)"],
+    late_alert_min: ["تنبيه التأخير بعد (دقيقة)", "Late alert after (min)"], hours: ["أيام وساعات العمل", "Working days & hours"] },
+  photos: { enabled: ["تصوير السيارة قبل وبعد الغسيل", "Before/after car photos", "اختياري للكابتن ويگدر يتخطاه"], show_to_customer: ["إظهار الصور للزبون بعد انتهاء الغسلة", "Show photos to the customer when done"] },
+  sounds: { enabled: ["تشغيل أصوات التنبيه", "Alert sounds on"], new_order: ["نغمة الطلب الجديد", "New order tone"], important: ["نغمة التنبيهات المهمة", "Important alert tone"] },
+  support: { phone: ["هاتف الدعم", "Support phone"], whatsapp: ["واتساب", "WhatsApp"], email: ["البريد", "Email"], hours_ar: ["ساعات الدعم (عربي)", "Hours (AR)"], hours_en: ["ساعات الدعم (إنجليزي)", "Hours (EN)"] },
+  home_hero: { image_url: ["الصورة", "Picture"], title_ar: ["العنوان (عربي)", "Title (Arabic)", "فارغ = «احجز غسلة بمكانك»"], title_en: ["العنوان (إنجليزي)", "Title (English)"],
+    subtitle_ar: ["السطر الثاني (عربي)", "Subtitle (Arabic)", "فارغ = «كابتن مركار يوصلك وين ما تكون»"], subtitle_en: ["السطر الثاني (إنجليزي)", "Subtitle (English)"] },
+  stamps: { enabled: ["تفعيل بطاقة الأختام", "Stamp card on", "ختم لكل غسلة مدفوعة، وبعد العدد المحدد الغسلة الجاية مجانية"],
+    washes_needed: ["عدد الغسلات للحصول على غسلة مجانية", "Paid washes for a free one", "مثال: 4 = الغسلة الخامسة مجانية"],
+    service_id: ["الغسلة المجانية تكون", "Free wash is"], expiry_days: ["صلاحية الغسلة المجانية (يوم)", "Free wash valid for (days)"] },
+  two_captains: { helper_share_percent: ["نصيب الكابتن الثاني من حصة الكباتن (%)", "Second captain's part of the captains' share (%)", "مثال: 50 = تنقسم حصة الكباتن بالنص بين الاثنين"] },
+  order_note: { enabled: ["إظهار الملاحظة للزبون", "Show the note to customers", "تطلع بملخص الطلب قبل ما يأكد"], text_ar: ["نص الملاحظة (عربي)", "Note (Arabic)"], text_en: ["نص الملاحظة (إنجليزي)", "Note (English)"] },
+  store: { ios_customer: ["رابط مركار على App Store", "mrcar on the App Store", "يطلع بصفحة الموقع الرئيسية. اتركه فارغ حتى يطلع «قريباً»"], android_customer: ["رابط مركار على Google Play", "mrcar on Google Play"],
+    ios_captain: ["رابط مركار كابتن على App Store", "mrcar Captain on the App Store"], android_captain: ["رابط مركار كابتن على Google Play", "mrcar Captain on Google Play"] },
+};
+const SECTIONS: [string, string, string][] = [["dispatch", "توزيع الطلبات", "Dispatch"], ["booking", "الحجز المسبق وساعات العمل", "Booking & hours"],
+  ["sounds", "نغمات الإشعارات", "Notification sounds"], ["photos", "تصوير السيارة", "Car photos"], ["commission", "العمولة", "Commission"], ["orders", "الطلبات والدفع", "Orders & payment"], ["coverage", "التغطية", "Coverage"],
+  ["captain", "الكباتن", "Captains"], ["captain_wallet", "محافظ الكباتن", "Captain wallets"], ["wallet", "محافظ الزبائن", "Customer wallets"], ["loyalty", "الولاء والنقاط", "Loyalty"],
+  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["stamps", "بطاقة الأختام", "Stamp card"], ["vehicle_fields", "معلومات سيارة الزبون", "Customer car details"], ["captain_documents", "مستمسكات الكابتن", "Captain documents"], ["store", "روابط المتاجر", "App stores"]];
+
+export function Settings() {
+  const { data, error, reload } = useLoad<any>(api, "/admin/settings");
+  const [sec, setSec] = useState("dispatch");
+  const [draft, setDraft] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const svc = useLoad<any>(api, sec === "stamps" ? "/admin/services" : null, [sec]);
+  const mainServices = (Array.isArray(svc.data) ? svc.data : svc.data?.rows ?? svc.data?.items ?? []).filter((x: any) => x.kind === "main");
+  useEffect(() => { if (data) setDraft(structuredClone(data[sec] ?? {})); }, [data, sec]);
+  if (error) return <ErrorBox message={error} onRetry={reload} />;
+  if (!data || !draft) return <SkeletonCards n={3} />;
+  const labels = LABELS[sec] ?? {};
+  const changed = JSON.stringify(draft) !== JSON.stringify(data[sec]);
+  return (
+    <>
+      <PageHead title={L("إعدادات النظام", "System settings")} sub={L("كل تغيير يُطبَّق فوراً ويُسجَّل في سجل التدقيق", "Changes apply immediately and are audited")} />
+      <div className="row wrap" style={{ marginBottom: 14 }}>{SECTIONS.map(([k, ar, en]) => <button key={k} className={`chip ${sec === k ? "on" : ""}`} onClick={() => setSec(k)}>{L(ar, en)}</button>)}</div>
+      <div className="card stack" style={{ maxWidth: 720 }}>
+        {sec === "sounds" && <SoundsEditor draft={draft} setDraft={setDraft} />}
+        {sec === "home_hero" && <HeroEditor draft={draft} setDraft={setDraft} />}
+        {sec === "vehicle_fields" && <VehicleFieldsEditor draft={draft} setDraft={setDraft} />}
+        {sec === "captain_documents" && <DocsEditor draft={draft} setDraft={setDraft} />}
+        {sec !== "vehicle_fields" && sec !== "captain_documents" && Object.entries(draft).map(([k, v]) => {
+          if (sec === "sounds" && k !== "enabled") return null;
+          if (sec === "home_hero" && k === "image_url") return null;
+          if (k === "zone_min") return null;
+          if (k === "hours" && sec === "booking") return <HoursEditor key={k} value={v as any} onChange={(h) => setDraft({ ...draft, hours: h })} />;
+          const lb = labels[k];
+          const label = lb ? L(lb[0], lb[1]) : k;
+          return <div key={k}>
+            {typeof v === "boolean" ? <div className="row between"><div><div className="small bold">{label}</div>{lb?.[2] && <div className="xs muted">{lb[2]}</div>}</div><Switch on={v} onChange={(x) => setDraft({ ...draft, [k]: x })} /></div>
+              : <Field label={label} hint={lb?.[2]}>
+                  {k === "mode" && sec === "dispatch" ? <div className="stack-sm">
+                      {[["nearest", "أقرب كابتن بالتسلسل", "Nearest captain, one at a time", "الطلب يروح لأقرب كابتن، وإذا ما قبل خلال المدة يروح للي بعده"],
+                        ["zone_pool", "كل كباتن المنطقة يشوفون الطلب", "Every captain in the zone sees it", "أول كابتن يقبل ياخذ الطلب ويختفي عند الباقين"]].map(([val, ar, en, hint]) => (
+                        <button key={val} type="button" className={`opt-card ${v === val ? "on" : ""}`} onClick={() => setDraft({ ...draft, mode: val })}><b className="small">{L(ar, en)}</b><span className="xs muted">{hint}</span></button>))}
+                    </div>
+                    : k === "offer_timeout_sec" ? <div className="row wrap">
+                      {[15, 30, 45, 60].map((n) => <button key={n} type="button" className={`chip ${v === n ? "on" : ""}`} onClick={() => setDraft({ ...draft, [k]: n })}>{n} {L("ثانية", "s")}</button>)}
+                      <input className="input ltr num" style={{ width: 110 }} type="number" min={10} max={600} value={String(v)} onChange={(e) => setDraft({ ...draft, [k]: Number(e.target.value) || 0 })} aria-label={L("مدة مخصصة", "Custom")} />
+                    </div>
+                    : (k === "break_from" || k === "break_to") ? <input className="input ltr" type="time" value={String(v ?? "")} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
+                    : k === "customer_cancel_until" ? <select className="input" value={String(v)} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}>
+                      {["received", "searching", "accepted", "en_route", "arrived"].map((s) => <option key={s} value={s}>{s}</option>)}</select>
+                    : k === "service_id" && sec === "stamps" ? <select className="input" value={String(v ?? "")} onChange={(e) => setDraft({ ...draft, [k]: Number(e.target.value) })}>
+                      {(mainServices ?? []).map((x: any) => <option key={x.id} value={x.id}>{pick(x, "name")}</option>)}</select>
+                    : k === "type" && sec === "commission" ? <select className="input" value={String(v)} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}><option value="percent">{L("نسبة مئوية", "Percent")}</option><option value="fixed">{L("مبلغ ثابت", "Fixed")}</option></select>
+                    : <input className={`input ${typeof v === "number" ? "ltr num" : ""}`} type={typeof v === "number" ? "number" : "text"} step="any" value={String(v ?? "")}
+                        onChange={(e) => setDraft({ ...draft, [k]: typeof v === "number" ? (e.target.value === "" ? 0 : Number(e.target.value)) : e.target.value })} />}
+                </Field>}
+          </div>;
+        })}
+        <div className="row">
+          <Button variant="primary" loading={busy} disabled={!changed} onClick={async () => {
+            setBusy(true);
+            try { await api.put(`/admin/settings/${sec}`, draft); toast.success(L("حُفظت الإعدادات", "Settings saved")); void reload(); } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+          }}>{L("حفظ", "Save")}</Button>
+          {changed && <Button variant="secondary" onClick={() => setDraft(structuredClone(data[sec]))}>{L("تراجع", "Revert")}</Button>}
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function ContentPages() {
+  const { data, error, reload } = useLoad<any[]>(api, "/admin/content-pages");
+  const [key, setKey] = useState("terms");
+  const [f, setF] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  useEffect(() => { const p = data?.find((x) => x.key === key); setF(p ? { title_ar: p.title_ar, title_en: p.title_en, body_ar: p.body_ar, body_en: p.body_en } : { title_ar: "", title_en: "", body_ar: "", body_en: "" }); }, [data, key]);
+  if (error) return <ErrorBox message={error} onRetry={reload} />;
+  if (!data || !f) return <SkeletonCards n={2} />;
+  return (
+    <>
+      <PageHead title={L("الصفحات", "Pages")} sub={L("الشروط وسياسة الخصوصية ومن نحن وتواصل معنا", "Terms, privacy, about and contact")} />
+      <Tabs value={key} onChange={setKey} options={data.map((p) => ({ value: p.key, label: pick(p, "title") }))} />
+      <div className="card stack" style={{ marginTop: 14 }}>
+        <div className="grid-2">
+          <Field label={L("العنوان بالعربية", "Title (AR)")}><input className="input" value={f.title_ar} onChange={(e) => setF({ ...f, title_ar: e.target.value })} /></Field>
+          <Field label={L("العنوان بالإنجليزية", "Title (EN)")}><input className="input ltr" value={f.title_en} onChange={(e) => setF({ ...f, title_en: e.target.value })} /></Field>
+        </div>
+        <Field label={L("المحتوى بالعربية", "Body (AR)")}><textarea className="input" style={{ minHeight: 220 }} value={f.body_ar} onChange={(e) => setF({ ...f, body_ar: e.target.value })} /></Field>
+        <Field label={L("المحتوى بالإنجليزية", "Body (EN)")}><textarea className="input ltr" style={{ minHeight: 220 }} value={f.body_en} onChange={(e) => setF({ ...f, body_en: e.target.value })} /></Field>
+        <Button variant="primary" loading={busy} onClick={async () => {
+          setBusy(true);
+          try { await api.put(`/admin/content-pages/${key}`, f); toast.success(L("تم الحفظ", "Saved")); void reload(); } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+        }}>{L("حفظ", "Save")}</Button>
+      </div>
+    </>
+  );
+}
+
+const PERM: Record<string, [string, string]> = {
+  "dashboard.view": ["عرض لوحة المعلومات", "View dashboard"], "map.view": ["الخريطة الحية", "Live map"], "orders.view": ["عرض الطلبات", "View orders"], "orders.manage": ["إدارة الطلبات", "Manage orders"],
+  "orders.refund": ["استرداد المبالغ", "Refunds"], "customers.view": ["عرض الزبائن", "View customers"], "customers.manage": ["إدارة الزبائن", "Manage customers"], "wallets.adjust": ["تعديل المحافظ", "Adjust wallets"],
+  "captains.view": ["عرض الكباتن", "View captains"], "captains.manage": ["إدارة الكباتن", "Manage captains"], "captains.finance": ["مالية الكباتن", "Captain finance"], "rewards.manage": ["مكافآت الكباتن", "Captain bonuses"],
+  "zones.manage": ["المناطق", "Zones"], "catalog.manage": ["الخدمات والأسعار", "Services & prices"], "subscriptions.manage": ["الاشتراكات", "Subscriptions"], "loyalty.manage": ["الولاء", "Loyalty"],
+  "payments.manage": ["بوابات الدفع", "Gateways"], "finance.view": ["التقارير المالية", "Finance"], "notifications.send": ["إرسال الإشعارات", "Send notifications"], "content.manage": ["المحتوى", "Content"],
+  "settings.manage": ["الإعدادات", "Settings"], "staff.manage": ["الموظفون والصلاحيات", "Staff & roles"], "audit.view": ["سجل التدقيق", "Audit log"],
+};
+
+export function Staff() {
+  const staff = useLoad<any[]>(api, "/admin/staff");
+  const roles = useLoad<any[]>(api, "/admin/roles");
+  const perms = useLoad<string[]>(api, "/admin/permissions");
+  const { me, can } = useAdmin();
+  const branches = useLoad<any[]>(api, can("branches.manage") ? "/admin/branches" : null);
+  const [tab, setTab] = useState<"staff" | "roles">("staff");
+  const [editStaff, setEditStaff] = useState<any>(null);
+  const [editRole, setEditRole] = useState<any>(null);
+  const toast = useToast();
+  if (staff.error) return <ErrorBox message={staff.error} onRetry={staff.reload} />;
+  return (
+    <>
+      <PageHead title={L("الموظفون والصلاحيات", "Staff & roles")} actions={<Button variant="primary" icon={<Plus size={16} />} onClick={() => tab === "staff" ? setEditStaff({}) : setEditRole({ permissions: [] })}>{tab === "staff" ? L("موظف جديد", "New staff") : L("دور جديد", "New role")}</Button>} />
+      <Tabs value={tab} onChange={setTab} options={[{ value: "staff", label: L("الموظفون", "Staff") }, { value: "roles", label: L("الأدوار", "Roles") }]} />
+      <div style={{ height: 14 }} />
+      {tab === "staff" ? (!staff.data ? <SkeletonCards n={3} h={44} /> : (
+        <Table head={[L("الاسم", "Name"), L("البريد", "Email"), L("الهاتف", "Phone"), L("الدور", "Role"), L("الحالة", "Status"), L("آخر دخول", "Last login"), ""]}>
+          {staff.data.map((s) => <tr key={s.id}><td className="bold">{s.name}{s.id === me?.id && <Badge tone="aqua">{L("أنت", "You")}</Badge>}</td><td className="ltr" style={{ textAlign: "start" }}>{s.email}</td><td className="ltr" style={{ textAlign: "start" }}>{s.phone ?? "—"}</td><td>{s.role_name_ar}{s.branch_name_ar && <div className="xs muted">{s.branch_name_ar}</div>}</td>
+            <td><Badge tone={s.is_active ? "success" : ""}>{s.is_active ? L("فعّال", "Active") : L("معطّل", "Disabled")}</Badge></td><td className="xs">{s.last_login_at ? dateTime(s.last_login_at) : "—"}</td>
+            <td><Button size="sm" variant="ghost" onClick={() => setEditStaff(s)}>{L("تعديل", "Edit")}</Button></td></tr>)}
+        </Table>
+      )) : (!roles.data ? <SkeletonCards n={3} h={44} /> : (
+        <Table head={[L("الدور", "Role"), L("الصلاحيات", "Permissions"), ""]}>
+          {roles.data.map((r) => <tr key={r.id}><td className="bold">{pick(r, "name")}<div className="xs faint">{r.key}</div></td>
+            <td><div className="row wrap" style={{ gap: 4 }}>{r.permissions.includes("*") ? <Badge tone="ink">{L("كل الصلاحيات", "Everything")}</Badge> : r.permissions.map((p: string) => <Badge key={p}>{PERM[p] ? L(PERM[p][0], PERM[p][1]) : p}</Badge>)}</div></td>
+            <td>{r.key !== "super_admin" && <Button size="sm" variant="ghost" onClick={() => setEditRole(r)}>{L("تعديل", "Edit")}</Button>}</td></tr>)}
+        </Table>
+      ))}
+
+      <StaffSheet row={editStaff} roles={roles.data ?? []} branches={branches.data ?? []} onClose={() => setEditStaff(null)} onDone={() => { setEditStaff(null); void staff.reload(); toast.success(L("تم الحفظ", "Saved")); }} />
+      <RoleSheet row={editRole} perms={perms.data ?? []} onClose={() => setEditRole(null)} onDone={() => { setEditRole(null); void roles.reload(); toast.success(L("تم الحفظ", "Saved")); }} />
+    </>
+  );
+}
+
+function StaffSheet({ row, roles, branches, onClose, onDone }: { row: any; roles: any[]; branches: any[]; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState<any>({});
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (row) { setErr(null); setF({ name: row.name ?? "", email: row.email ?? "", role_id: row.role_id ?? roles.find((r) => r.key !== "super_admin")?.id, is_active: row.is_active ?? true, password: "", phone: row.phone ?? "", branch_id: row.branch_id ?? null }); } }, [row]);
+  const isNew = row && !row.id;
+  return (
+    <Sheet open={!!row} onClose={onClose} title={isNew ? L("موظف جديد", "New staff member") : L("تعديل الموظف", "Edit staff member")}>
+      <div className="stack">
+        <Field label={L("الاسم", "Name")}><input className="input" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        {isNew && <Field label={L("البريد الإلكتروني", "Email")}><input className="input ltr" type="email" value={f.email ?? ""} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>}
+        <Field label={L("رقم الهاتف في تطبيق مركار (اختياري)", "Phone in the mrcar app (optional)")}
+          hint={L("عند تسجيل الدخول بهذا الرقم في تطبيق الزبون تظهر «لوحة التحكم» في صفحة حسابي، وتُفتح بكلمة مرور الموظف.", "Signing into the customer app with this number shows “Control panel” under Account, unlocked with the staff password.")}>
+          <input className="input ltr" type="tel" inputMode="tel" placeholder="07xxxxxxxxx" value={f.phone ?? ""} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+        <Field label={L("الدور", "Role")}><select className="input" value={f.role_id ?? ""} onChange={(e) => setF({ ...f, role_id: Number(e.target.value) })}>{roles.map((r) => <option key={r.id} value={r.id}>{pick(r, "name")}</option>)}</select></Field>
+        {branches.length > 0 && <Field label={L("الفرع", "Branch")} hint={L("حساب الفرع يشوف شغل فرعه بس", "A branch account sees only its branch's work")}>
+          <select className="input" value={f.branch_id ?? ""} onChange={(e) => setF({ ...f, branch_id: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">{L("الإدارة العامة (كل شي)", "Head office (everything)")}</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{pick(b, "name")}</option>)}
+          </select></Field>}
+        <Field label={isNew ? L("كلمة المرور (10 أحرف على الأقل)", "Password (min 10 chars)") : L("كلمة مرور جديدة (اختياري)", "New password (optional)")}><input className="input ltr" type="password" autoComplete="new-password" value={f.password ?? ""} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
+        {!isNew && <div className="row between"><span className="small">{L("الحساب فعّال", "Account active")}</span><Switch on={!!f.is_active} onChange={(v) => setF({ ...f, is_active: v })} /></div>}
+        <div className="xs muted">{L("تعطيل الحساب أو تغيير كلمة المرور يُنهي كل جلساته فوراً.", "Disabling or changing the password ends all their sessions.")}</div>
+        {err && <div className="small" style={{ color: "var(--danger)" }}>{err}</div>}
+        <Button variant="primary" loading={busy} onClick={async () => {
+          setBusy(true); setErr(null);
+          try {
+            if (isNew) await api.post("/admin/staff", { name: f.name, email: f.email, password: f.password, role_id: f.role_id, phone: f.phone || undefined, branch_id: f.branch_id ?? undefined });
+            else await api.put(`/admin/staff/${row.id}`, { name: f.name, role_id: f.role_id !== row.role_id ? f.role_id : undefined, is_active: f.is_active !== row.is_active ? f.is_active : undefined, password: f.password || undefined, phone: (f.phone ?? "") !== (row.phone ?? "") ? f.phone : undefined,
+              branch_id: (f.branch_id ?? null) !== (row.branch_id ?? null) ? f.branch_id : undefined });
+            onDone();
+          } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+        }}>{L("حفظ", "Save")}</Button>
+      </div>
+    </Sheet>
+  );
+}
+
+function RoleSheet({ row, perms, onClose, onDone }: { row: any; perms: string[]; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState<any>({ permissions: [] });
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { if (row) { setErr(null); setF({ key: row.key ?? "", name_ar: row.name_ar ?? "", name_en: row.name_en ?? "", permissions: row.permissions ?? [] }); } }, [row]);
+  const isNew = row && !row.id;
+  return (
+    <Sheet open={!!row} onClose={onClose} title={isNew ? L("دور جديد", "New role") : L("تعديل الدور", "Edit role")} wide>
+      <div className="stack">
+        <div className="grid-2">
+          {isNew && <Field label={L("المعرّف (إنجليزي)", "Key")}><input className="input ltr" value={f.key} onChange={(e) => setF({ ...f, key: e.target.value })} /></Field>}
+          <Field label={L("الاسم بالعربية", "Arabic name")}><input className="input" value={f.name_ar} onChange={(e) => setF({ ...f, name_ar: e.target.value })} /></Field>
+          <Field label={L("الاسم بالإنجليزية", "English name")}><input className="input ltr" value={f.name_en} onChange={(e) => setF({ ...f, name_en: e.target.value })} /></Field>
+        </div>
+        <div className="grid-2">{perms.map((p) => (
+          <label key={p} className="row small" style={{ cursor: "pointer" }}><input type="checkbox" checked={f.permissions.includes(p)} onChange={(e) => setF({ ...f, permissions: e.target.checked ? [...f.permissions, p] : f.permissions.filter((x: string) => x !== p) })} />
+            {PERM[p] ? L(PERM[p][0], PERM[p][1]) : p}</label>))}</div>
+        {err && <div className="small" style={{ color: "var(--danger)" }}>{err}</div>}
+        <Button variant="primary" onClick={async () => {
+          setErr(null);
+          try { if (isNew) await api.post("/admin/roles", f); else await api.put(`/admin/roles/${row.id}`, { name_ar: f.name_ar, name_en: f.name_en, permissions: f.permissions }); onDone(); } catch (e: any) { setErr(e.message); }
+        }}>{L("حفظ", "Save")}</Button>
+      </div>
+    </Sheet>
+  );
+}
+
+export function Audit() {
+  const [entity, setEntity] = useState("");
+  const [offset, setOffset] = useState(0);
+  const qs = new URLSearchParams({ limit: "100", offset: String(offset), ...(entity ? { entity } : {}) }).toString();
+  const { data, error, reload } = useLoad<any[]>(api, `/admin/audit?${qs}`, [qs]);
+  const [open, setOpen] = useState<any>(null);
+  return (
+    <>
+      <PageHead title={L("سجل التدقيق", "Audit log")} sub={L("كل إجراء حساس بواسطة الموظفين: من، متى، ماذا تغيّر، ولماذا. السجل غير قابل للتعديل.", "Every sensitive staff action: who, when, what changed and why. Append-only.")} />
+      <div className="toolbar"><select className="input" value={entity} onChange={(e) => { setOffset(0); setEntity(e.target.value); }}>
+        <option value="">{L("كل العناصر", "All entities")}</option>{["order", "customer", "captain", "captain_document", "withdrawal", "zone", "settings", "service_prices", "subscription_plans", "promo_codes", "payment_gateways", "admins", "admin_roles", "notification_campaigns", "content_pages"].map((e) => <option key={e} value={e}>{e}</option>)}
+      </select></div>
+      {error ? <ErrorBox message={error} onRetry={reload} /> : !data ? <SkeletonCards n={6} h={40} /> : <>
+        <Table head={[L("الوقت", "Time"), L("الموظف", "Staff"), L("الإجراء", "Action"), L("العنصر", "Entity"), L("السبب", "Reason"), "IP", ""]} empty={!data.length}>
+          {data.map((a) => <tr key={a.id}><td className="xs">{dateTime(a.created_at)}</td><td>{a.admin_name ?? "—"}</td><td><code>{a.action}</code></td><td className="xs">{a.entity}{a.entity_id ? ` • ${String(a.entity_id).slice(0, 8)}` : ""}</td>
+            <td className="small">{a.reason}</td><td className="xs ltr">{a.ip}</td><td>{(a.before || a.after) && <Button size="sm" variant="ghost" onClick={() => setOpen(a)}>{L("التفاصيل", "Details")}</Button>}</td></tr>)}
+        </Table>
+        <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
+          <Button size="sm" variant="secondary" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 100))}>{L("الأحدث", "Newer")}</Button>
+          <Button size="sm" variant="secondary" disabled={data.length < 100} onClick={() => setOffset(offset + 100)}>{L("الأقدم", "Older")}</Button>
+        </div>
+      </>}
+      <Sheet open={!!open} onClose={() => setOpen(null)} title={open?.action} wide>
+        {open && <div className="grid-2" style={{ alignItems: "start" }}>
+          <div><div className="small bold">{L("قبل", "Before")}</div><pre className="xs ltr" style={{ whiteSpace: "pre-wrap", background: "var(--surface-2)", padding: 10, borderRadius: 10, maxHeight: 420, overflow: "auto" }}>{JSON.stringify(open.before, null, 2)}</pre></div>
+          <div><div className="small bold">{L("بعد", "After")}</div><pre className="xs ltr" style={{ whiteSpace: "pre-wrap", background: "var(--surface-2)", padding: 10, borderRadius: 10, maxHeight: 420, overflow: "auto" }}>{JSON.stringify(open.after, null, 2)}</pre></div>
+        </div>}
+      </Sheet>
+    </>
+  );
+}
+
+const DAYS: [string, string][] = [["الأحد", "Sun"], ["الاثنين", "Mon"], ["الثلاثاء", "Tue"], ["الأربعاء", "Wed"], ["الخميس", "Thu"], ["الجمعة", "Fri"], ["السبت", "Sat"]];
+
+/** Which days customers can book and the hours on each (one range per day; a day switched off takes no bookings). */
+/**
+ * Working days and hours for bookings. One range per day; an end at or before the start runs past midnight
+ * (00:00 – 00:00 = open all 24 hours). Quick presets fill every day at once.
+ */
+function HoursEditor({ value, onChange }: { value: Record<string, [string, string][]>; onChange: (v: Record<string, [string, string][]>) => void }) {
+  const [from, setFrom] = useState("10:00");
+  const [to, setTo] = useState("22:00");
+  const allDays = (r: [string, string] | null) => onChange(Object.fromEntries(DAYS.map((_, i) => [String(i), r ? [r] : []])));
+  const is24 = (r?: [string, string]) => !!r && r[0] === r[1];
+  const label = (r: [string, string]) => is24(r) ? L("24 ساعة", "24 hours")
+    : r[1] <= r[0] ? L(`${r[0]} – ${r[1]} (لليوم الثاني)`, `${r[0]} – ${r[1]} (next day)`) : `${r[0]} – ${r[1]}`;
+  return (
+    <div className="stack">
+      <div className="card flat stack-sm hours-quick">
+        <div className="small bold">{L("تطبيق نفس الدوام على كل الأيام", "Same hours for every day")}</div>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <button type="button" className="chip" onClick={() => allDays(["00:00", "00:00"])}>{L("24 ساعة (00:00 – 00:00)", "24 hours (00:00 – 00:00)")}</button>
+          <button type="button" className="chip" onClick={() => allDays(["10:00", "22:00"])}>{L("10 الصبح – 10 بالليل", "10 am – 10 pm")}</button>
+          <button type="button" className="chip" onClick={() => allDays(["08:00", "20:00"])}>{L("8 الصبح – 8 بالليل", "8 am – 8 pm")}</button>
+        </div>
+        <div className="row wrap" style={{ gap: 8, alignItems: "center" }}>
+          <span className="small">{L("أو حدد:", "Or set:")}</span>
+          <input className="input ltr" style={{ width: 130 }} type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <span>–</span>
+          <input className="input ltr" style={{ width: 130 }} type="time" value={to} onChange={(e) => setTo(e.target.value)} />
+          <Button size="sm" variant="secondary" onClick={() => allDays([from, to])}>{L("طبّق على كل الأيام", "Apply to all days")}</Button>
+        </div>
+        <div className="xs muted">{L("إذا وقت النهاية قبل البداية أو يساويها، الدوام يكمل لليوم الثاني. مثال: 00:00 – 00:00 = طول اليوم، و 16:00 – 02:00 = من 4 العصر لـ 2 بالليل.",
+          "An end at or before the start runs into the next day: 00:00 – 00:00 = all day, 16:00 – 02:00 = 4 pm to 2 am.")}</div>
+      </div>
+      <div>
+        <div className="small bold" style={{ marginBottom: 8 }}>{L("كل يوم لحاله", "Day by day")}</div>
+        <div className="stack-sm">{DAYS.map(([ar, en], i) => {
+          const r = value?.[String(i)]?.[0];
+          const set = (x: [string, string][]) => onChange({ ...value, [String(i)]: x });
+          return (
+            <div key={i} className="row wrap hours-row" style={{ gap: 8 }}>
+              <Switch on={!!r} onChange={(on) => set(on ? [["10:00", "22:00"]] : [])} />
+              <span className="small" style={{ width: 70 }}>{L(ar, en)}</span>
+              {r ? <>
+                <input className="input ltr" style={{ width: 120 }} type="time" value={r[0]} onChange={(e) => set([[e.target.value, r[1]]])} /><span>–</span>
+                <input className="input ltr" style={{ width: 120 }} type="time" value={r[1]} onChange={(e) => set([[r[0], e.target.value]])} />
+                <button type="button" className={`chip ${is24(r) ? "on" : ""}`} onClick={() => set([is24(r) ? ["10:00", "22:00"] : ["00:00", "00:00"]])}>{L("24 ساعة", "24h")}</button>
+                <span className="xs muted">{label(r)}</span>
+              </> : <span className="xs muted">{L("عطلة — بدون حجوزات", "Closed — no bookings")}</span>}
+            </div>
+          );
+        })}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Pick the order tones (built-in or uploaded), preview them, and switch sounds on/off. */
+function SoundsEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const row = (k: "new_order" | "important", ar: string, en: string) => {
+    const urlKey = `${k}_url`;
+    const url = draft[urlKey] || `/sounds/${draft[k]}.wav`;
+    return (
+      <div className="card flat stack-sm">
+        <div className="small bold">{L(ar, en)}</div>
+        <div className="row wrap">{TONES.map((t) => <button key={t.id} type="button" className={`chip ${!draft[urlKey] && draft[k] === t.id ? "on" : ""}`}
+          onClick={() => { setDraft({ ...draft, [k]: t.id, [urlKey]: "" }); void previewUrl(`/sounds/${t.id}.wav`).catch(() => {}); }}>{L(t.ar, t.en)}</button>)}
+          {draft[urlKey] && <span className="chip on">{L("نغمة مرفوعة", "Uploaded tone")}</span>}</div>
+        <div className="row">
+          <Button size="sm" variant="secondary" icon={<Play size={14} />} onClick={() => previewUrl(url).catch(() => toast.error(L("تعذر تشغيل الصوت", "Couldn't play the sound")))}>{L("معاينة", "Preview")}</Button>
+          <label className="btn sm secondary" style={{ cursor: "pointer" }}>{busy === k ? <span className="spin" /> : <Upload size={14} />}{L("رفع نغمة", "Upload tone")}
+            <input type="file" accept="audio/*" hidden onChange={async (e) => {
+              const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+              const fd = new FormData(); fd.append("file", f); setBusy(k);
+              try { const r = await api.upload("/admin/sounds", fd); setDraft({ ...draft, [urlKey]: r.url }); void previewUrl(r.url).catch(() => {}); toast.info(L("اضغط حفظ لاعتماد النغمة", "Press Save to use this tone")); }
+              catch (err: any) { toast.error(err.message); } finally { setBusy(null); }
+            }} /></label>
+        </div>
+      </div>
+    );
+  };
+  return (
+    <div className="stack">
+      {row("new_order", "نغمة استقبال الطلب الجديد", "New order tone")}
+      {row("important", "نغمة التنبيهات المهمة (موعد بدأ، طلب أُسند إليك…)", "Important alerts (booking starts, order assigned…)")}
+      <div className="xs muted">{L("على الآيفون والأندرويد، نغمة الإشعار والتطبيق مسكّر تكون من النغمات الجاهزة (المرفوعة تشتغل داخل التطبيق). وصوت الإشعار يتبع إعدادات صوت الموبايل.", "On iPhone and Android, notifications while the app is closed use the built-in tones (uploaded tones play inside the app), and follow the phone's sound settings.")}</div>
+    </div>
+  );
+}
+
+/** The big picture on the customer home screen: preview with the words on it, upload or go back to the built-in one. */
+function HeroEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => void }) {
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const src = draft.image_url || "/img/book-wash.jpg";
+  return (
+    <div className="stack-sm">
+      <div style={{ position: "relative", borderRadius: 18, overflow: "hidden", aspectRatio: "2 / 1", background: "#111" }}>
+        <img src={src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+        <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to left, rgba(0,0,0,.55), transparent 70%)", color: "#fff", padding: 18, display: "flex", flexDirection: "column", justifyContent: "center" }}>
+          <b style={{ fontSize: 22 }}>{draft.title_ar || "احجز غسلة بمكانك"}</b>
+          <span className="small">{draft.subtitle_ar || "كابتن مركار يوصلك وين ما تكون"}</span>
+        </div>
+      </div>
+      <div className="row wrap">
+        <label className="btn secondary sm" style={{ cursor: "pointer" }}>
+          {busy ? L("جاري الرفع…", "Uploading…") : L("رفع صورة جديدة", "Upload a picture")}
+          <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async (e) => {
+            const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+            const fd = new FormData(); fd.append("file", f); setBusy(true);
+            try { const r = await api.upload("/admin/images", fd); setDraft({ ...draft, image_url: r.url }); toast.info(L("اضغط حفظ حتى تطلع الصورة بالتطبيق", "Press Save to show it in the app")); }
+            catch (err: any) { toast.error(err.message); } finally { setBusy(false); }
+          }} />
+        </label>
+        {draft.image_url && <Button size="sm" variant="secondary" onClick={() => setDraft({ ...draft, image_url: "" })}>{L("رجّع الصورة الأصلية", "Back to the original")}</Button>}
+      </div>
+      <div className="xs muted">{L("الأفضل صورة عرضية (مثلاً 1200×600)، والكلام يطلع على يمين الصورة.", "A wide picture works best (e.g. 1200×600); the words sit on the right.")}</div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- what customers / captains are asked for
+const CAR_FIELDS: [string, string, string, string][] = [["make", "شركة السيارة", "Make", "تويوتا"], ["model", "الموديل", "Model", "كامري"], ["year", "سنة الصنع", "Year", "2022"],
+  ["color", "اللون", "Colour", "أبيض"], ["plate", "رقم اللوحة", "Plate", "بغداد 12345"], ["nickname", "اسم مختصر", "Nickname", "سيارة العائلة"]];
+
+function VehicleFieldsEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => void }) {
+  const set = (k: string, p: { show?: boolean; required?: boolean }) => {
+    const cur = { show: true, required: false, ...(draft[k] ?? {}), ...p };
+    if (!cur.show) cur.required = false;
+    if (p.required) cur.show = true;
+    setDraft({ ...draft, [k]: cur });
+  };
+  const shown = CAR_FIELDS.filter(([k]) => draft[k]?.show);
+  return (
+    <div className="stack">
+      <div className="xs muted">{L("حدد شنو يطلب التطبيق من الزبون لما يضيف سيارته. «فئة السيارة» (صالون، عالية…) دائماً مطلوبة لأنها تحدد السعر. إذا أخفيت الشركة والموديل، السيارة تنحفظ باسم فئتها.",
+        "Choose what customers fill in when they add a car. The category is always required (it sets the price).")}</div>
+      <div className="soft-list">
+        <div className="list-row"><b className="grow small">{L("فئة السيارة", "Category")}</b><Badge tone="info">{L("مطلوبة دائماً", "Always required")}</Badge></div>
+        {CAR_FIELDS.map(([k, ar, en]) => (
+          <div key={k} className="list-row" style={{ gap: 14 }}>
+            <b className="grow small">{L(ar, en)}</b>
+            <label className="row xs" style={{ gap: 6 }}>{L("يظهر", "Shown")}<Switch on={!!draft[k]?.show} onChange={(x) => set(k, { show: x })} /></label>
+            <label className="row xs" style={{ gap: 6, opacity: draft[k]?.show ? 1 : .4 }}>{L("إجباري", "Required")}<Switch on={!!draft[k]?.required} onChange={(x) => set(k, { required: x })} /></label>
+          </div>
+        ))}
+      </div>
+      <div className="card" style={{ background: "var(--surface-2, #F6F7F9)" }}>
+        <div className="xs muted" style={{ marginBottom: 8 }}>{L("هيج تطلع للزبون:", "What the customer sees:")}</div>
+        <div className="grid-2">{shown.length ? shown.map(([k, ar, en, ex]) => <Field key={k} label={L(ar, en) + (draft[k]?.required ? " *" : L(" (اختياري)", " (optional)"))}><input className="input" disabled placeholder={ex} /></Field>)
+          : <div className="xs muted">{L("بس فئة السيارة", "Category only")}</div>}</div>
+      </div>
+    </div>
+  );
+}
+
+function DocsEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => void }) {
+  const docs: any[] = draft.docs ?? [];
+  const put = (list: any[]) => setDraft({ ...draft, docs: list });
+  const upd = (i: number, p: any) => put(docs.map((d, j) => (j === i ? { ...d, ...p } : d)));
+  const move = (i: number, by: number) => { const l = [...docs]; const [x] = l.splice(i, 1); l.splice(i + by, 0, x); put(l); };
+  const add = (ar: string, en: string, key: string, selfie = false) => {
+    let k = key, n = 2; while (docs.some((d) => d.key === k)) k = `${key}_${n++}`;
+    put([...docs, { key: k, ar, en, required: true, selfie }]);
+  };
+  return (
+    <div className="stack">
+      <div className="xs muted">{L("هذني المستمسكات اللي يطلبها تطبيق الكابتن وقت التسجيل. الإجباري لازم يرفعه قبل ما يصير طلبه جاهز للمراجعة، وبصفحة الكابتن تشوف شنو ناقص. «صورة وجه» تفتح الكاميرا الأمامية مباشرة.",
+        "The documents the captain app asks for when signing up. Required ones must be uploaded before review.")}</div>
+      <div className="soft-list">
+        {docs.map((d, i) => (
+          <div key={d.key + i} className="list-row" style={{ flexWrap: "wrap", gap: 8 }}>
+            <div className="stack-sm grow" style={{ minWidth: 220 }}>
+              <input className="input" value={d.ar} maxLength={80} onChange={(e) => upd(i, { ar: e.target.value })} placeholder={L("الاسم بالعربي", "Arabic name")} />
+              <input className="input ltr" value={d.en ?? ""} maxLength={80} onChange={(e) => upd(i, { en: e.target.value })} placeholder="English name" />
+            </div>
+            <label className="row xs" style={{ gap: 6 }}>{L("إجباري", "Required")}<Switch on={!!d.required} onChange={(x) => upd(i, { required: x })} /></label>
+            <label className="row xs" style={{ gap: 6 }}>{L("صورة وجه", "Selfie")}<Switch on={!!d.selfie} onChange={(x) => upd(i, { selfie: x })} /></label>
+            <div className="row" style={{ gap: 4 }}>
+              <Button size="sm" variant="ghost" icon={<ArrowUp size={14} />} disabled={i === 0} onClick={() => move(i, -1)} />
+              <Button size="sm" variant="ghost" icon={<ArrowDown size={14} />} disabled={i === docs.length - 1} onClick={() => move(i, 1)} />
+              <Button size="sm" variant="ghost" icon={<Trash2 size={14} />} onClick={() => put(docs.filter((_, j) => j !== i))} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="row wrap" style={{ gap: 6 }}>
+        <span className="xs muted">{L("إضافة سريعة:", "Quick add:")}</span>
+        <button type="button" className="chip" onClick={() => { add("الهوية الوطنية الموحدة — الوجه", "National ID — front", "national_id_front"); }}>{L("الهوية (الوجه)", "ID front")}</button>
+        <button type="button" className="chip" onClick={() => add("الهوية الوطنية الموحدة — الظهر", "National ID — back", "national_id_back")}>{L("الهوية (الظهر)", "ID back")}</button>
+        <button type="button" className="chip" onClick={() => add("بطاقة السكن — الوجه", "Residence card — front", "residence_front")}>{L("السكن (الوجه)", "Residence front")}</button>
+        <button type="button" className="chip" onClick={() => add("بطاقة السكن — الظهر", "Residence card — back", "residence_back")}>{L("السكن (الظهر)", "Residence back")}</button>
+        <button type="button" className="chip" onClick={() => add("صورة شخصية قريبة على الوجه", "Close-up photo of your face", "selfie", true)}>{L("صورة شخصية", "Selfie")}</button>
+        <button type="button" className="chip" onClick={() => add("إجازة السوق", "Driving licence", "driving_license")}>{L("إجازة السوق", "Licence")}</button>
+        <button type="button" className="chip" onClick={() => add("مستمسك جديد", "New document", `doc_${docs.length + 1}`)}><Plus size={12} />{L("مستمسك آخر", "Other")}</button>
+      </div>
+    </div>
+  );
+}

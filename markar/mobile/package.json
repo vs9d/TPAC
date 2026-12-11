@@ -1,0 +1,21 @@
+{
+  "name": "@markar/mobile",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Native shells (Capacitor) for the mrcar apps: Android customer + captain, iOS customer",
+  "scripts": {
+    "sync": "cap sync android",
+    "apk": "node build-apk.cjs",
+    "sync:ios": "cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor-community/background-geolocation": "^2.0.0",
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/ios": "^9.1.1",
+    "@capacitor/push-notifications": "^9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1"
+  }
+}

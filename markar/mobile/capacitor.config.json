@@ -1,0 +1,21 @@
+{
+  "appId": "iq.mrcar.app",
+  "appName": "مركار",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": [
+      "*"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#FECA02",
+    "allowMixedContent": false,
+    "useLegacyBridge": true
+  },
+  "ios": {
+    "backgroundColor": "#FECA02",
+    "contentInset": "never",
+    "scrollEnabled": true
+  }
+}
