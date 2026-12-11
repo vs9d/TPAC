@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Award, Building2, FerrisWheel, BarChart3, Bell, CalendarClock, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Settings as SettingsIcon, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
+import { Award, Building2, GitBranch, Store, FerrisWheel, BarChart3, Bell, CalendarClock, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Settings as SettingsIcon, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
 import "../shared/styles.css";
 import { I18nProvider, isRtl, L, useI18n } from "../shared/i18n";
 import { chime } from "../shared/push";
@@ -15,6 +15,7 @@ import { LiveMap } from "./LiveMap";
 import { OrderDetail, Orders } from "./Orders";
 import { CustomerDetail, Customers } from "./Customers";
 import { Companies, CompanyDetail } from "./Companies";
+import { BranchDetail, Branches, MyBranch } from "./Branches";
 import { CaptainDetail, Captains } from "./Captains";
 import { Zones } from "./Zones";
 import { Availability } from "./Availability";
@@ -37,6 +38,8 @@ const NAV: { group: [string, string]; items: Item[] }[] = [
     { to: "/companies", icon: Building2, ar: "الشركات", en: "Companies", perm: "companies.manage" },
     { to: "/captains", icon: Car, ar: "الكباتن", en: "Captains", perm: "captains.view" },
     { to: "/zones", icon: MapPinned, ar: "المناطق", en: "Zones", perm: "zones.manage" },
+    { to: "/branches", icon: GitBranch, ar: "الفروع", en: "Branches", perm: "branches.manage" },
+    { to: "/my-branch", icon: Store, ar: "فرعي", en: "My branch", perm: "branch.self" },
   ] },
   { group: ["الخدمات والعروض", "Catalog & offers"], items: [
     { to: "/services", icon: Tag, ar: "الخدمات", en: "Services", perm: "catalog.manage" },
@@ -81,8 +84,12 @@ const ALERT_KINDS: Record<string, "info" | "error"> = { order_new: "info", order
 const fromApp = () => new URLSearchParams(location.search).get("from") === "app" || sessionStorage.getItem("markar.ctl.from") === "app";
 const backToApp = () => { sessionStorage.removeItem("markar.ctl.from"); location.href = "/profile"; };
 
+/** Pages a branch account can open (the server enforces the same list). */
+const BRANCH_PAGES = new Set(["/", "/map", "/orders", "/availability", "/customers", "/captains", "/zones", "/my-branch", "/withdrawals"]);
+
 function Shell() {
-  const { me, can } = useAdmin();
+  const { me, can: canPerm } = useAdmin();
+  const can = (p: string, to?: string) => canPerm(p) && (!me!.branch_id || !to || BRANCH_PAGES.has(to));
   const { locale, setLocale } = useI18n();
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
@@ -104,7 +111,7 @@ function Shell() {
   const title = NAV.flatMap((g) => g.items).find((i) => i.to !== "/" && loc.pathname.startsWith(i.to)) ?? NAV[0].items[0];
   const signOut = async () => { await api.post("/admin/logout").catch(() => {}); api.setTokens(null); if (inApp) backToApp(); };
   // phone: the four main sections this staff member may open sit in a bottom bar; everything else is under "More"
-  const allowed = NAV.flatMap((g) => g.items).filter((i) => can(i.perm));
+  const allowed = NAV.flatMap((g) => g.items).filter((i) => can(i.perm, i.to));
   const tabs = ["/", "/orders", "/captains", "/customers", "/map", "/finance"].map((t) => allowed.find((i) => i.to === t)).filter(Boolean).slice(0, 4) as Item[];
   const inTabs = tabs.some((t) => (t.to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(t.to)));
 
@@ -113,13 +120,14 @@ function Shell() {
       <aside className={`side ${open ? "open" : ""}`}>
         <Logo light size={30} />
         {NAV.map((g) => {
-          const items = g.items.filter((i) => can(i.perm));
+          const items = g.items.filter((i) => can(i.perm, i.to));
           if (!items.length) return null;
           return <div key={g.group[0]}><div className="group">{L(g.group[0], g.group[1])}</div>
             {items.map((i) => <NavLink key={i.to} to={i.to} end={i.to === "/"}><i.icon size={18} />{L(i.ar, i.en)}</NavLink>)}</div>;
         })}
         <div style={{ marginTop: "auto", padding: "16px 10px 4px", fontSize: 12 }}>
           <div style={{ color: "#fff" }}>{me!.name}</div><div>{L(me!.role_name_ar, me!.role_name_en)}</div>
+          {me!.branch_id && <div style={{ color: "#7FD8E6" }}>{L(me!.branch_name_ar ?? "", me!.branch_name_en ?? "")}</div>}
         </div>
       </aside>
       {open && <div className="overlay" style={{ zIndex: 800 }} onClick={() => setOpen(false)} />}
@@ -127,6 +135,8 @@ function Shell() {
         <header className="admin-top">
           {inApp && <button className="btn secondary sm back-app" onClick={backToApp}>{isRtl() ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}{L("مركار", "mrcar")}</button>}
           <h1>{L(title.ar, title.en)}</h1>
+          {me!.branch_id && <span className="badge" style={{ background: "var(--sky-bg)", color: "var(--aqua-700)", fontWeight: 700 }}>
+            <Store size={13} style={{ verticalAlign: -2 }} /> {L(me!.branch_name_ar ?? "", me!.branch_name_en ?? "")}</span>}
           {(!online || !connected) && <span className="stale-note">{L("غير متصل بالتحديثات الحية", "Live updates disconnected")}</span>}
           <button className="btn ghost sm hide-phone" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? "EN" : "ع"}</button>
           <button className="btn ghost icon" style={{ position: "relative" }} onClick={() => setNotif(true)} aria-label={L("الإشعارات", "Notifications")}>
@@ -144,10 +154,10 @@ function Shell() {
         <div className="stack admin-more">
           <div className="card row" style={{ gap: 12 }}>
             <span className="avatar">{(me!.name || "?").slice(0, 1)}</span>
-            <div className="grow"><b>{me!.name}</b><div className="xs muted">{L(me!.role_name_ar, me!.role_name_en)}</div></div>
+            <div className="grow"><b>{me!.name}</b><div className="xs muted">{L(me!.role_name_ar, me!.role_name_en)}{me!.branch_id ? ` • ${L(me!.branch_name_ar ?? "", me!.branch_name_en ?? "")}` : ""}</div></div>
           </div>
           {NAV.map((g) => {
-            const items = g.items.filter((i) => can(i.perm));
+            const items = g.items.filter((i) => can(i.perm, i.to));
             if (!items.length) return null;
             return <div key={g.group[0]}>
               <div className="xs muted" style={{ fontWeight: 700, margin: "4px 2px 8px" }}>{L(g.group[0], g.group[1])}</div>
@@ -224,6 +234,9 @@ function App() {
           <Route path="captains" element={g("captains.view", <Captains />)} />
           <Route path="captains/:id" element={g("captains.view", <CaptainDetail />)} />
           <Route path="zones" element={g("zones.manage", <Zones />)} />
+          <Route path="branches" element={g("branches.manage", <Branches />)} />
+          <Route path="branches/:id" element={g("branches.manage", <BranchDetail />)} />
+          <Route path="my-branch" element={g("branch.self", <MyBranch />)} />
           <Route path="services" element={g("catalog.manage", <Services />)} />
           <Route path="prices" element={g("catalog.manage", <Prices />)} />
           <Route path="vehicle-types" element={g("catalog.manage", <VehicleTypes />)} />

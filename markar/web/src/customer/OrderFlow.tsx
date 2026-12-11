@@ -8,6 +8,7 @@ import { L, money, num, pick } from "../shared/i18n";
 import { BAGHDAD, locate, MapView, type LatLng } from "../shared/map";
 import { Badge, Button, Empty, ErrorBox, Field, Sheet, Skeleton, Switch, useToast } from "../shared/ui";
 import { api, priceOf, useData } from "./ctx";
+import { BranchSoon } from "./BranchSoon";
 import { getPlace, setPlace } from "./Home";
 import { Page } from "./Shell";
 import { slotLabel, WhenStep } from "./Schedule";
@@ -239,6 +240,7 @@ function TwoCaptains({ on, fee, onChange }: { on: boolean; fee: number; onChange
 // ------------------------------------------------------------- location
 function LocationStep({ spot, setSpot, addressText, setAddressText, notes, setNotes, onNext }: any) {
   const saved = useLoad<any[]>(api, "/customer/addresses");
+  const { setArea } = useData();
   const toast = useToast();
   const [coverage, setCoverage] = useState<any>(null);
   const [checking, setChecking] = useState(false);
@@ -250,7 +252,7 @@ function LocationStep({ spot, setSpot, addressText, setAddressText, notes, setNo
   useEffect(() => {
     clearTimeout(t.current);
     setChecking(true);
-    t.current = setTimeout(() => api.post("/coverage", spot).then(setCoverage).catch(() => {}).finally(() => setChecking(false)), 350);
+    t.current = setTimeout(() => api.post("/coverage", spot).then((c) => { setCoverage(c); setArea(spot.lat, spot.lng, c); }).catch(() => {}).finally(() => setChecking(false)), 350);
   }, [spot.lat, spot.lng]);
   useEffect(() => { if (!getPlace()) void findMe(); }, []);
 
@@ -273,7 +275,7 @@ function LocationStep({ spot, setSpot, addressText, setAddressText, notes, setNo
         <button className="btn secondary sm" style={{ position: "absolute", bottom: 12, insetInlineEnd: 12, zIndex: 600, boxShadow: "var(--sh-2)" }} onClick={findMe}><Crosshair size={16} />{L("موقعي", "My location")}</button>
       </div>
       <div className="small muted center">{L("حرّك الخريطة لوضع الدبوس فوق سيارتك تماماً", "Move the map so the pin sits on your car")}</div>
-      {coverage && !coverage.ok && <ErrorBox message={coverage.message} />}
+      {coverage && !coverage.ok && (coverage.code === "branch_soon" ? <BranchSoon coverage={coverage} /> : <ErrorBox message={coverage.message} />)}
       {(saved.data?.length ?? 0) > 0 && (
         <div className="chips">{saved.data!.map((a) => (
           <button key={a.id} className="chip" onClick={() => { setSpot({ lat: a.lat, lng: a.lng }); setAddressText(a.address_text ?? ""); setNotes(a.notes ?? ""); setMapKey(a.id); }}>
@@ -340,7 +342,7 @@ function PaymentStep({ vehicle, serviceId, addons, two = false, spot, addressTex
     if (!method) return;
     setQErr(null);
     api.post("/customer/quote", { vehicleId: vehicle.id, serviceId, addonIds: addons, paymentMethod: method === "gateway" ? "gateway" : method,
-      promoCode: promoApplied, pointsToUse: pointsToUse || undefined, subscriptionId, creditId, secondCaptain: two || undefined })
+      promoCode: promoApplied, pointsToUse: pointsToUse || undefined, subscriptionId, creditId, secondCaptain: two || undefined, lat: spot.lat, lng: spot.lng })
       .then(setQuote).catch((e) => { setQErr(e.message); if (e.code?.startsWith("promo")) setPromoApplied(null); if (e.code?.startsWith("points")) setUsePoints(false); });
   }, [method, promoApplied, usePoints, subscriptionId, creditId]);
 

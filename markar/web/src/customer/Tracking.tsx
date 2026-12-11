@@ -211,6 +211,10 @@ export function Tracking() {
           }}>{booked ? L("إلغاء الحجز", "Cancel booking") : L("إلغاء الطلب", "Cancel order")}</Button>}
           {!["cancelled"].includes(order.status) && <Button className="grow" variant="secondary" icon={<AlertTriangle size={16} />} onClick={() => setIssueOpen(true)}>{L("الإبلاغ عن مشكلة", "Report a problem")}</Button>}
         </div>
+        {(order.branch_support_phone || order.branch_support_whatsapp) && <div className="row" style={{ gap: 8 }}>
+          {order.branch_support_phone && <a className="btn secondary grow" href={`tel:${order.branch_support_phone}`}><Phone size={16} />{L(`دعم ${order.branch_name_ar ?? "الفرع"}`, "Branch support")}</a>}
+          {order.branch_support_whatsapp && <a className="btn secondary grow" href={`https://wa.me/${String(order.branch_support_whatsapp).replace(/\D/g, "")}`} target="_blank" rel="noreferrer">{L("واتساب", "WhatsApp")}</a>}
+        </div>}
         <Button variant="ghost" block onClick={() => nav("/")}>{L("العودة للرئيسية", "Back to home")}</Button>
       </div>
 

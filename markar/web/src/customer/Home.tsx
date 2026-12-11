@@ -12,6 +12,7 @@ import { Button, ErrorBox, Gauge, Ring, Skeleton } from "../shared/ui";
 import { api, priceOf, sock, useData } from "./ctx";
 import { clock, countdown, dayName, dayNum, monthName } from "./Schedule";
 import { StampCard } from "./Stamps";
+import { BranchSoon } from "./BranchSoon";
 
 export type PickedPlace = { lat: number; lng: number; title: string; addressText?: string | null; notes?: string | null };
 export const PLACE_KEY = "markar.place";
@@ -25,11 +26,11 @@ function greeting() {
 
 export function Home() {
   const { data, loading, error, reload } = useLoad<any>(api, api.loggedIn ? "/customer/home" : null);
-  const { catalog, config } = useData();
+  const { catalog, config, setArea } = useData();
   const hero = config?.home_hero;
   const nav = useNavigate();
   const [place, setP] = useState<PickedPlace | null>(getPlace());
-  const [coverage, setCoverage] = useState<{ ok: boolean; message?: string; zone?: any } | null>(null);
+  const [coverage, setCoverage] = useState<{ ok: boolean; message?: string; zone?: any; code?: string; branch?: any } | null>(null);
   const [notif, setNotif] = useState(false);
   const vehicles = useLoad<any[]>(api, api.loggedIn ? "/customer/vehicles" : null);
   const [size, setSize] = useState<number | null>(null);
@@ -45,7 +46,7 @@ export function Home() {
     if (place) return;
     locate().then((p) => { const pl = { lat: p.lat, lng: p.lng, title: L("موقعي الحالي", "Current location") }; setPlace(pl); setP(pl); }).catch(() => {});
   }, []);
-  useEffect(() => { if (place) api.post("/coverage", { lat: place.lat, lng: place.lng }).then(setCoverage).catch(() => {}); }, [place?.lat, place?.lng]);
+  useEffect(() => { if (place) api.post("/coverage", { lat: place.lat, lng: place.lng }).then((c) => { setCoverage(c); setArea(place.lat, place.lng, c); }).catch(() => {}); }, [place?.lat, place?.lng]);
 
   const me = data?.me;
   const services = catalog?.services ?? [];
@@ -94,6 +95,7 @@ export function Home() {
           </span>
           <span className="xs muted" style={{ paddingInlineEnd: 6 }}>{L("تغيير", "Change")}</span>
         </button>
+        {coverage?.code === "branch_soon" && <div style={{ marginTop: 10 }}><BranchSoon coverage={coverage} /></div>}
 
         <button className="book-hero rise" style={{ marginTop: 14 }} onClick={() => nav(chosen ? `/order?service=${chosen}` : "/order")}>
           <img className="photo" src={hero?.image_url || PHOTOS.book} alt="" />

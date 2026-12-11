@@ -9,13 +9,14 @@ import { ScheduleEditor } from "./Captains";
 import { PageHead } from "./kit";
 
 type Zone = { id?: number; name_ar: string; name_en: string; governorate: string; kind: "service" | "blocked"; polygon: [number, number][]; is_active: boolean;
-  accepting_orders: boolean; hours: any; required_captains: number; color: string; captain_ids?: string[] | null; captains_count?: number };
+  accepting_orders: boolean; hours: any; required_captains: number; color: string; captain_ids?: string[] | null; captains_count?: number; branch_id?: number | null; branch_name_ar?: string | null };
 const blank = (): Zone => ({ name_ar: "", name_en: "", governorate: "بغداد", kind: "service", polygon: [], is_active: true, accepting_orders: true, hours: null, required_captains: 0, color: "#12B5CB", captain_ids: [] });
 
 export function Zones() {
   const { data, error, reload } = useLoad<Zone[]>(api, "/admin/zones");
   const captains = useLoad<any[]>(api, "/admin/captains?status=active");
-  const { reloadCatalog } = useAdmin();
+  const { reloadCatalog, can } = useAdmin();
+  const branches = useLoad<any[]>(api, can("branches.manage") ? "/admin/branches" : null);
   const [edit, setEdit] = useState<Zone | null>(null);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
@@ -34,7 +35,8 @@ export function Zones() {
     setBusy(true);
     try {
       const body = { ...edit, required_captains: Number(edit.required_captains) || 0, hours: edit.hours ?? null };
-      delete (body as any).id; delete (body as any).captains_count; delete (body as any).created_at; delete (body as any).min_lat; delete (body as any).max_lat; delete (body as any).min_lng; delete (body as any).max_lng;
+      delete (body as any).id; delete (body as any).captains_count; delete (body as any).created_at; delete (body as any).min_lat; delete (body as any).max_lat; delete (body as any).min_lng; delete (body as any).max_lng; delete (body as any).branch_name_ar;
+      if (!can("branches.manage")) delete (body as any).branch_id;
       if (edit.id) await api.put(`/admin/zones/${edit.id}`, body); else await api.post("/admin/zones", body);
       toast.success(L("حُفظت المنطقة", "Zone saved")); setEdit(null); void reload(); reloadCatalog();
     } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
@@ -63,6 +65,11 @@ export function Zones() {
               <Field label={L("الاسم بالعربية", "Arabic name")}><input className="input" value={edit.name_ar} onChange={(e) => setEdit({ ...edit, name_ar: e.target.value })} /></Field>
               <Field label={L("الاسم بالإنجليزية", "English name")}><input className="input ltr" value={edit.name_en} onChange={(e) => setEdit({ ...edit, name_en: e.target.value })} /></Field>
               <Field label={L("المحافظة", "Governorate")}><input className="input" value={edit.governorate} onChange={(e) => setEdit({ ...edit, governorate: e.target.value })} /></Field>
+              {can("branches.manage") && edit.kind === "service" && <Field label={L("الفرع", "Branch")} hint={L("طلبات المنطقة وكباتنها يروحون لهالفرع", "The zone's orders and captains go to this branch")}>
+                <select className="input" value={edit.branch_id ?? ""} onChange={(e) => setEdit({ ...edit, branch_id: e.target.value ? Number(e.target.value) : null })}>
+                  <option value="">{L("المركز الرئيسي", "Head office")}</option>
+                  {(branches.data ?? []).map((b) => <option key={b.id} value={b.id}>{pick(b, "name")}</option>)}
+                </select></Field>}
               <div className="row between"><span className="small">{L("مفعّلة", "Active")}</span><Switch on={edit.is_active} onChange={(v) => setEdit({ ...edit, is_active: v })} /></div>
               {edit.kind === "service" && <>
                 <div className="row between"><span className="small">{L("تستقبل طلبات الآن", "Accepting orders")}</span><Switch on={edit.accepting_orders} onChange={(v) => setEdit({ ...edit, accepting_orders: v })} /></div>
@@ -87,7 +94,7 @@ export function Zones() {
               <span style={{ width: 12, height: 12, borderRadius: 4, background: z.kind === "blocked" ? "#e0464c" : z.color, flex: "none" }} />
               <div className="grow">
                 <div className="small bold">{pick(z, "name")} {z.kind === "blocked" && <Ban size={13} color="var(--danger)" />}</div>
-                <div className="xs muted">{z.governorate} • {L(`${z.captains_count} كابتن`, `${z.captains_count} captains`)}{z.required_captains ? ` / ${z.required_captains}` : ""}</div>
+                <div className="xs muted">{z.governorate}{z.branch_name_ar ? ` • ${z.branch_name_ar}` : ""} • {L(`${z.captains_count} كابتن`, `${z.captains_count} captains`)}{z.required_captains ? ` / ${z.required_captains}` : ""}</div>
                 <div className="row" style={{ gap: 4, marginTop: 4 }}>
                   {!z.is_active ? <Badge>{L("متوقفة", "Inactive")}</Badge> : z.kind === "blocked" ? <Badge tone="danger">{L("محظورة", "Blocked")}</Badge> : z.accepting_orders ? <Badge tone="success">{L("تستقبل طلبات", "Open")}</Badge> : <Badge tone="warning">{L("الطلبات متوقفة", "Paused")}</Badge>}
                   {z.hours && <Badge>{L("ساعات محددة", "Hours set")}</Badge>}

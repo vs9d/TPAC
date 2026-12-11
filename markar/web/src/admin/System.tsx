@@ -155,7 +155,8 @@ export function Staff() {
   const staff = useLoad<any[]>(api, "/admin/staff");
   const roles = useLoad<any[]>(api, "/admin/roles");
   const perms = useLoad<string[]>(api, "/admin/permissions");
-  const { me } = useAdmin();
+  const { me, can } = useAdmin();
+  const branches = useLoad<any[]>(api, can("branches.manage") ? "/admin/branches" : null);
   const [tab, setTab] = useState<"staff" | "roles">("staff");
   const [editStaff, setEditStaff] = useState<any>(null);
   const [editRole, setEditRole] = useState<any>(null);
@@ -168,7 +169,7 @@ export function Staff() {
       <div style={{ height: 14 }} />
       {tab === "staff" ? (!staff.data ? <SkeletonCards n={3} h={44} /> : (
         <Table head={[L("الاسم", "Name"), L("البريد", "Email"), L("الهاتف", "Phone"), L("الدور", "Role"), L("الحالة", "Status"), L("آخر دخول", "Last login"), ""]}>
-          {staff.data.map((s) => <tr key={s.id}><td className="bold">{s.name}{s.id === me?.id && <Badge tone="aqua">{L("أنت", "You")}</Badge>}</td><td className="ltr" style={{ textAlign: "start" }}>{s.email}</td><td className="ltr" style={{ textAlign: "start" }}>{s.phone ?? "—"}</td><td>{s.role_name_ar}</td>
+          {staff.data.map((s) => <tr key={s.id}><td className="bold">{s.name}{s.id === me?.id && <Badge tone="aqua">{L("أنت", "You")}</Badge>}</td><td className="ltr" style={{ textAlign: "start" }}>{s.email}</td><td className="ltr" style={{ textAlign: "start" }}>{s.phone ?? "—"}</td><td>{s.role_name_ar}{s.branch_name_ar && <div className="xs muted">{s.branch_name_ar}</div>}</td>
             <td><Badge tone={s.is_active ? "success" : ""}>{s.is_active ? L("فعّال", "Active") : L("معطّل", "Disabled")}</Badge></td><td className="xs">{s.last_login_at ? dateTime(s.last_login_at) : "—"}</td>
             <td><Button size="sm" variant="ghost" onClick={() => setEditStaff(s)}>{L("تعديل", "Edit")}</Button></td></tr>)}
         </Table>
@@ -180,17 +181,17 @@ export function Staff() {
         </Table>
       ))}
 
-      <StaffSheet row={editStaff} roles={roles.data ?? []} onClose={() => setEditStaff(null)} onDone={() => { setEditStaff(null); void staff.reload(); toast.success(L("تم الحفظ", "Saved")); }} />
+      <StaffSheet row={editStaff} roles={roles.data ?? []} branches={branches.data ?? []} onClose={() => setEditStaff(null)} onDone={() => { setEditStaff(null); void staff.reload(); toast.success(L("تم الحفظ", "Saved")); }} />
       <RoleSheet row={editRole} perms={perms.data ?? []} onClose={() => setEditRole(null)} onDone={() => { setEditRole(null); void roles.reload(); toast.success(L("تم الحفظ", "Saved")); }} />
     </>
   );
 }
 
-function StaffSheet({ row, roles, onClose, onDone }: { row: any; roles: any[]; onClose: () => void; onDone: () => void }) {
+function StaffSheet({ row, roles, branches, onClose, onDone }: { row: any; roles: any[]; branches: any[]; onClose: () => void; onDone: () => void }) {
   const [f, setF] = useState<any>({});
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (row) { setErr(null); setF({ name: row.name ?? "", email: row.email ?? "", role_id: row.role_id ?? roles.find((r) => r.key !== "super_admin")?.id, is_active: row.is_active ?? true, password: "", phone: row.phone ?? "" }); } }, [row]);
+  useEffect(() => { if (row) { setErr(null); setF({ name: row.name ?? "", email: row.email ?? "", role_id: row.role_id ?? roles.find((r) => r.key !== "super_admin")?.id, is_active: row.is_active ?? true, password: "", phone: row.phone ?? "", branch_id: row.branch_id ?? null }); } }, [row]);
   const isNew = row && !row.id;
   return (
     <Sheet open={!!row} onClose={onClose} title={isNew ? L("موظف جديد", "New staff member") : L("تعديل الموظف", "Edit staff member")}>
@@ -201,6 +202,11 @@ function StaffSheet({ row, roles, onClose, onDone }: { row: any; roles: any[]; o
           hint={L("عند تسجيل الدخول بهذا الرقم في تطبيق الزبون تظهر «لوحة التحكم» في صفحة حسابي، وتُفتح بكلمة مرور الموظف.", "Signing into the customer app with this number shows “Control panel” under Account, unlocked with the staff password.")}>
           <input className="input ltr" type="tel" inputMode="tel" placeholder="07xxxxxxxxx" value={f.phone ?? ""} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
         <Field label={L("الدور", "Role")}><select className="input" value={f.role_id ?? ""} onChange={(e) => setF({ ...f, role_id: Number(e.target.value) })}>{roles.map((r) => <option key={r.id} value={r.id}>{pick(r, "name")}</option>)}</select></Field>
+        {branches.length > 0 && <Field label={L("الفرع", "Branch")} hint={L("حساب الفرع يشوف شغل فرعه بس", "A branch account sees only its branch's work")}>
+          <select className="input" value={f.branch_id ?? ""} onChange={(e) => setF({ ...f, branch_id: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">{L("الإدارة العامة (كل شي)", "Head office (everything)")}</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{pick(b, "name")}</option>)}
+          </select></Field>}
         <Field label={isNew ? L("كلمة المرور (10 أحرف على الأقل)", "Password (min 10 chars)") : L("كلمة مرور جديدة (اختياري)", "New password (optional)")}><input className="input ltr" type="password" autoComplete="new-password" value={f.password ?? ""} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
         {!isNew && <div className="row between"><span className="small">{L("الحساب فعّال", "Account active")}</span><Switch on={!!f.is_active} onChange={(v) => setF({ ...f, is_active: v })} /></div>}
         <div className="xs muted">{L("تعطيل الحساب أو تغيير كلمة المرور يُنهي كل جلساته فوراً.", "Disabling or changing the password ends all their sessions.")}</div>
@@ -208,8 +214,9 @@ function StaffSheet({ row, roles, onClose, onDone }: { row: any; roles: any[]; o
         <Button variant="primary" loading={busy} onClick={async () => {
           setBusy(true); setErr(null);
           try {
-            if (isNew) await api.post("/admin/staff", { name: f.name, email: f.email, password: f.password, role_id: f.role_id, phone: f.phone || undefined });
-            else await api.put(`/admin/staff/${row.id}`, { name: f.name, role_id: f.role_id !== row.role_id ? f.role_id : undefined, is_active: f.is_active !== row.is_active ? f.is_active : undefined, password: f.password || undefined, phone: (f.phone ?? "") !== (row.phone ?? "") ? f.phone : undefined });
+            if (isNew) await api.post("/admin/staff", { name: f.name, email: f.email, password: f.password, role_id: f.role_id, phone: f.phone || undefined, branch_id: f.branch_id ?? undefined });
+            else await api.put(`/admin/staff/${row.id}`, { name: f.name, role_id: f.role_id !== row.role_id ? f.role_id : undefined, is_active: f.is_active !== row.is_active ? f.is_active : undefined, password: f.password || undefined, phone: (f.phone ?? "") !== (row.phone ?? "") ? f.phone : undefined,
+              branch_id: (f.branch_id ?? null) !== (row.branch_id ?? null) ? f.branch_id : undefined });
             onDone();
           } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
         }}>{L("حفظ", "Save")}</Button>
