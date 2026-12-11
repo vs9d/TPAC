@@ -37,6 +37,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>يستخدم مركار الكاميرا لالتقاط صور السيارة عند الحاجة. mrcar uses the camera to take photos of your car when needed.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>يستخدم مركار موقعك لتحديد مكان سيارتك وإيصال الكابتن إليك. mrcar uses your location to find your car and send the washer to you.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>يستخدم مركار موقعك لتحديد مكان سيارتك وإيصال الكابتن إليك. mrcar uses your location to find your car and send the washer to you.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

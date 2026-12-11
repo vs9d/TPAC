@@ -14,7 +14,7 @@ import { useCaptain, type PoolItem } from "./state";
 import { Onboarding } from "./Onboarding";
 import { NextBooking } from "./Schedule";
 import { clock, slotLabel } from "../shared/when";
-import { currentFix, useTracker } from "./tracker";
+import { backgroundCapable, currentFix, openLocationSettings, useTracker } from "./tracker";
 
 export function Work() {
   const { me, order, offer, loading, error, refresh } = useCaptain();
@@ -93,12 +93,12 @@ function OnlineCard() {
       </div>
       <div style={{ marginTop: 18 }}>
         <div style={{ fontSize: 24, fontWeight: 700 }}>{on ? L("أنت متاح لاستقبال الطلبات", "You're online") : L("أنت غير متاح", "You're offline")}</div>
-        <div className="small" style={{ opacity: .8, marginTop: 4 }}>{on ? L("سنرسل لك أقرب الطلبات إليك فوراً. أبقِ التطبيق مفتوحاً.", "We'll send you the nearest orders. Keep the app open.") : L("فعّل الزر لبدء استقبال الطلبات القريبة منك", "Switch on to start receiving nearby orders")}</div>
+        <div className="small" style={{ opacity: .8, marginTop: 4 }}>{on ? (backgroundCapable() ? L("سنرسل لك أقرب الطلبات إليك فوراً. موقعك يتحدث حتى لو طلعت من التطبيق.", "We'll send you the nearest orders. Your location keeps updating even outside the app.") : L("سنرسل لك أقرب الطلبات إليك فوراً. أبقِ التطبيق مفتوحاً.", "We'll send you the nearest orders. Keep the app open.")) : L("فعّل الزر لبدء استقبال الطلبات القريبة منك", "Switch on to start receiving nearby orders")}</div>
       </div>
       {on && (
         <div className="row wrap" style={{ marginTop: 14, gap: 8 }}>
           {!connected ? <span className="stale-note"><WifiOff size={13} />{L("لا يوجد اتصال — لن تصلك الطلبات", "Offline — no orders will arrive")}</span>
-            : t.error === "denied" ? <span className="stale-note"><MapPin size={13} />{L("إذن الموقع مرفوض", "Location permission denied")}</span>
+            : t.error === "denied" ? <span className="stale-note" onClick={backgroundCapable() ? openLocationSettings : undefined} style={backgroundCapable() ? { cursor: "pointer" } : undefined}><MapPin size={13} />{L("إذن الموقع مرفوض", "Location permission denied")}{backgroundCapable() && <u>{L(" — افتح الإعدادات", " — open settings")}</u>}</span>
             : t.last ? <span className="live-note"><MapPin size={13} />GPS ±{t.last.accuracy}{L("م", "m")} • {ago(new Date(t.last.at), now)}</span>
             : <span className="stale-note"><MapPin size={13} />{L("بانتظار إشارة GPS…", "Waiting for GPS…")}</span>}
           {t.queued > 0 && <span className="stale-note">{L(`${t.queued} مواقع بانتظار الإرسال`, `${t.queued} fixes queued`)}</span>}

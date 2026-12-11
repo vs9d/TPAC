@@ -10,7 +10,8 @@
   },
   "android": {
     "backgroundColor": "#FECA02",
-    "allowMixedContent": false
+    "allowMixedContent": false,
+    "useLegacyBridge": true
   },
   "ios": {
     "backgroundColor": "#FECA02",

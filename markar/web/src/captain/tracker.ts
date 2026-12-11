@@ -9,7 +9,7 @@ import { api, sock } from "./ctx";
  *  - A heartbeat asks for a fresh fix even when standing still, so the server knows the location is current.
  *  - When the connection drops, fixes are queued (with their real GPS timestamps) and flushed as one batch on reconnect;
  *    the server ignores anything older than what it already has, so nothing is ever shown out of order.
- * Browsers pause GPS when the app is fully in the background; the native wrapper (see docs) keeps it running.
+ * Browsers pause GPS when the app is fully in the background; in the store app a native location service keeps it running.
  */
 export type Fix = { lat: number; lng: number; heading: number | null; speed: number | null; accuracy: number; at: number };
 type State = { running: boolean; mode: "idle" | "job"; last: Fix | null; lastSentAt: number | null; queued: number; error: string | null; lowBattery: boolean };
@@ -19,6 +19,15 @@ const listeners = new Set<() => void>();
 const set = (p: Partial<State>) => { state = { ...state, ...p }; listeners.forEach((l) => l()); };
 
 let watchId: number | null = null;
+let bgWatcher: string | null = null;      // the store app's background-location watcher
+let bgStarting = false;
+
+/** The store app (iPhone / Android) carries a background-location plugin: GPS keeps flowing while the app is in the
+ *  background, and fixes go out over native HTTP (Android throttles the WebView's own network after a few minutes). */
+const cap = () => { const C = (window as any).Capacitor; return C?.isNativePlatform?.() ? C : null; };
+const bgPlugin = () => cap()?.Plugins?.BackgroundGeolocation ?? null;
+const nativeHttp = () => cap()?.Plugins?.CapacitorHttp ?? null;
+const hidden = () => document.visibilityState === "hidden";
 let heartbeat: ReturnType<typeof setInterval> | null = null;
 let queue: Fix[] = [];
 let lastSent: Fix | null = null;
@@ -38,9 +47,21 @@ function toFix(p: GeolocationPosition): Fix {
     speed: Number.isFinite(p.coords.speed) ? p.coords.speed : null, accuracy: Math.round(p.coords.accuracy), at: p.timestamp || Date.now() };
 }
 
+async function nativePost(batch: Fix[]) {
+  const H = nativeHttp();
+  const call = () => H.request({ method: "POST", url: `${location.origin}/api/captain/location`, data: batch,
+    headers: { "content-type": "application/json", authorization: `Bearer ${api.accessToken}` } });
+  let r = await call();
+  if (r.status === 401 && (await api.refresh())) r = await call();
+  if (r.status >= 300) throw new Error(String(r.status));
+}
+
 function send(batch: Fix[]) {
   const s = sock.get();
-  if (s?.connected) {
+  if (hidden() && nativeHttp()) {
+    // In the background: native HTTP, which the system does not throttle while the location service runs.
+    nativePost(batch).then(() => set({ lastSentAt: Date.now() })).catch(() => { queue = [...batch, ...queue].slice(-50); set({ queued: queue.length }); });
+  } else if (s?.connected) {
     s.timeout(8000).emit("loc", batch.length === 1 ? batch[0] : batch, (err: unknown, r: any) => {
       if (err || !r?.ok) { queue = [...batch, ...queue].slice(-50); set({ queued: queue.length }); }
       else set({ lastSentAt: Date.now() });
@@ -71,7 +92,41 @@ function onFix(f: Fix, force = false) {
   if (queue.length) { queue.push(f); flushQueue(); } else send([f]);
 }
 
+async function startNative(BG: any) {
+  if (bgWatcher || bgStarting) return;
+  bgStarting = true;
+  try {
+    const id = await BG.addWatcher({
+      backgroundTitle: "مركار كابتن — أنت متاح",
+      backgroundMessage: "موقعك يتحدث حتى توصلك الطلبات القريبة. حوّل نفسك «غير متاح» حتى يوقف.",
+      requestPermissions: true, stale: false, distanceFilter: 0,
+    }, (loc: any, err: any) => {
+      if (err) { set({ error: err.code === "NOT_AUTHORIZED" ? "denied" : "unavailable" }); return; }
+      if (!loc) return;
+      onFix({ lat: loc.latitude, lng: loc.longitude, heading: Number.isFinite(loc.bearing) ? loc.bearing : null,
+        speed: Number.isFinite(loc.speed) ? loc.speed : null, accuracy: Math.round(loc.accuracy ?? 0), at: loc.time || Date.now() });
+    });
+    bgWatcher = String(id);
+    if (!state.running) stopNative();   // went offline while the permission prompt was up
+  } catch { set({ error: "unavailable" }); } finally { bgStarting = false; }
+}
+function stopNative() {
+  const BG = bgPlugin();
+  if (bgWatcher && BG) BG.removeWatcher({ id: bgWatcher }).catch(() => {});
+  bgWatcher = null;
+}
+
+/** Opens the phone's settings for this app (to allow location "Always"). */
+export function openLocationSettings() { bgPlugin()?.openSettings?.().catch(() => {}); }
+export const backgroundCapable = () => !!bgPlugin();
+
 function start() {
+  const BG = bgPlugin();
+  if (BG) {
+    set({ running: true });
+    void startNative(BG);
+    return;
+  }
   if (!("geolocation" in navigator)) { set({ error: "unsupported" }); return; }
   if (watchId == null) {
     watchId = navigator.geolocation.watchPosition((p) => onFix(toFix(p)), (e) => set({ error: e.code === 1 ? "denied" : "unavailable" }),
@@ -85,6 +140,7 @@ function start() {
 }
 
 function stop() {
+  stopNative();
   if (watchId != null) navigator.geolocation.clearWatch(watchId);
   if (heartbeat) clearInterval(heartbeat);
   watchId = null; heartbeat = null;
@@ -117,6 +173,7 @@ export function currentFix(): Promise<Fix> {
   upd(); b.addEventListener("levelchange", upd); b.addEventListener("chargingchange", upd);
 }).catch(() => {});
 window.addEventListener("online", flushQueue);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") flushQueue(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && state.mode === "job" && state.running) void holdWake(); });
 
 export function useTracker() {

@@ -75,6 +75,9 @@ jobs:
           P=markar/mobile/ios/App/App/Info.plist
           plutil -replace CFBundleDisplayName -string "$TITLE" "$P"
           plutil -replace NSLocationWhenInUseUsageDescription -string "يستخدم مركار كابتن موقعك لإرشادك إلى سيارة الزبون ومشاركة وصولك معه أثناء الطلب. mrcar Captain uses your location to guide you to the customer and share your arrival during an order." "$P"
+          # Captains share their location while online, even with the app in the background (the Always prompt + background mode).
+          plutil -replace NSLocationAlwaysAndWhenInUseUsageDescription -string "يحدّث مركار كابتن موقعك وأنت متصل، حتى لو التطبيق بالخلفية، حتى توصلك الطلبات القريبة ويتابعك الزبون بالطريق. mrcar Captain updates your location while you are online, even in the background, so nearby orders reach you and the customer can follow your arrival." "$P"
+          plutil -replace UIBackgroundModes -json '["location"]' "$P"
           plutil -replace NSCameraUsageDescription -string "يستخدم مركار كابتن الكاميرا لتصوير السيارة قبل الغسيل وبعده ولتصوير مستمسكاتك. mrcar Captain uses the camera for before/after photos of the car and your documents." "$P"
           /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$P"
           # The captain icon: the mrcar icon with a black CAPTAIN label.

@@ -30,7 +30,17 @@ export class Api {
     if (!this.tokens) return false;
     this.refreshing ??= (async () => {
       try {
-        const r = await fetch("/api/auth/refresh", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ refreshToken: this.tokens!.refreshToken }) });
+        const body = { refreshToken: this.tokens!.refreshToken };
+        // In the store app's background the WebView's network can be throttled: use native HTTP there.
+        const C = (window as any).Capacitor, H = C?.isNativePlatform?.() && document.visibilityState === "hidden" ? C.Plugins?.CapacitorHttp : null;
+        if (H) {
+          const r = await H.request({ method: "POST", url: `${location.origin}/api/auth/refresh`, headers: { "content-type": "application/json" }, data: body });
+          if (r.status === 401) { this.setTokens(null); return false; }
+          if (r.status >= 300) return false;
+          this.setTokens(typeof r.data === "string" ? JSON.parse(r.data) : r.data);
+          return true;
+        }
+        const r = await fetch("/api/auth/refresh", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
         if (!r.ok) { this.setTokens(null); return false; }
         this.setTokens(await r.json());
         return true;
