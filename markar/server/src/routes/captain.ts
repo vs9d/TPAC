@@ -1,3 +1,4 @@
+import { syncCaptainBranch } from "../services/branches.js";
 import { Router } from "express";
 import { one, pool, q, tx } from "../db/pool.js";
 import { unlink } from "node:fs/promises";
@@ -55,6 +56,8 @@ captainRouter.patch("/me", async (req, res) => {
     await q("DELETE FROM captain_zones WHERE captain_id=$1", [cid(req)]);
     if (b.zoneIds.length) await q(`INSERT INTO captain_zones(captain_id, zone_id) SELECT $1, z.id FROM zones z WHERE z.id = ANY($2::int[]) AND z.is_active ON CONFLICT DO NOTHING`, [cid(req), b.zoneIds]);
     await q("UPDATE captains SET requested_zone_ids=$2 WHERE id=$1", [cid(req), b.zoneIds]);
+    // The branch of the chosen areas reviews the application.
+    await syncCaptainBranch(pool, cid(req));
   }
   // Identity fields are locked once approved; changes then go through the admin.
   if (me.status === "active" && (b.nationalId || b.name)) throw bad("locked", "لتعديل الاسم أو الهوية تواصل مع الدعم");

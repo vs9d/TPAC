@@ -15,6 +15,8 @@ export type QuoteInput = {
   creditId?: string | null;
   /** VIP: a second captain for the service's extra fee. */
   secondCaptain?: boolean;
+  /** The branch serving the address: its own prices and the services it offers. */
+  branchId?: number | null;
 };
 
 export type Quote = {
@@ -49,9 +51,12 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
   if (!vt) throw bad("vehicle_type_unavailable", "نوع السيارة غير متاح");
 
   const rows = await q<{ id: number; kind: string; name_ar: string; name_en: string; is_active: boolean; price: number | null; extra_captain_fee: number | null }>(
-    `SELECT s.id, s.kind, s.name_ar, s.name_en, s.is_active, p.price, s.extra_captain_fee FROM services s
+    `SELECT s.id, s.kind, s.name_ar, s.name_en,
+            s.is_active AND NOT EXISTS (SELECT 1 FROM branch_services_off f WHERE f.branch_id = $3 AND f.service_id = s.id) AS is_active,
+            COALESCE(bp.price, p.price) AS price, s.extra_captain_fee FROM services s
        LEFT JOIN service_prices p ON p.service_id = s.id AND p.vehicle_type_id = $2
-      WHERE s.id = ANY($1::int[])`, [[input.serviceId, ...addonIds], input.vehicleTypeId], db);
+       LEFT JOIN branch_prices bp ON bp.branch_id = $3 AND bp.service_id = s.id AND bp.vehicle_type_id = $2
+      WHERE s.id = ANY($1::int[])`, [[input.serviceId, ...addonIds], input.vehicleTypeId, input.branchId ?? null], db);
   const main = rows.find((r) => r.id === input.serviceId);
   if (!main || main.kind !== "main" || !main.is_active || main.price == null) throw bad("service_unavailable", "الخدمة غير متاحة لهذا النوع من السيارات");
   const addons = addonIds.map((id) => rows.find((r) => r.id === id));

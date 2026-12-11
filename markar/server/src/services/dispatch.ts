@@ -3,7 +3,7 @@ import { conflict } from "../lib/errors.js";
 import { radiusBox } from "../lib/geo.js";
 import { getSettings } from "../lib/settings.js";
 import { withinHours } from "../lib/time.js";
-import { emit, getIo, rooms } from "../realtime/bus.js";
+import { emit, getIo, rooms, emitStaff } from "../realtime/bus.js";
 import { Effects, notify, notifyAdmins } from "./notify.js";
 import { addEvent, broadcastOrder, forAudience, loadOrder } from "./orderView.js";
 import { durationsTo, estimate } from "./routing.js";
@@ -28,6 +28,7 @@ export async function findCandidates(db: Db, order: any, limit = 8, pool = false
         AND c.lat BETWEEN $4 AND $5 AND c.lng BETWEEN $6 AND $7
         AND haversine_m(c.lat, c.lng, $1, $2) <= $8::float8
         AND NOT (c.id = ANY($11::uuid[]))
+        AND c.branch_id IS NOT DISTINCT FROM (SELECT branch_id FROM orders WHERE id = $9)
         AND NOT EXISTS (SELECT 1 FROM orders o WHERE (o.captain_id = c.id OR o.helper_id = c.id) AND o.status IN ('accepted','en_route','arrived','washing'))
         AND ($16::boolean OR NOT EXISTS (SELECT 1 FROM dispatch_offers f WHERE f.captain_id = c.id AND f.status = 'pending'))
         -- an appointment coming up soon keeps the captain free for it
@@ -113,7 +114,7 @@ export async function dispatchOrder(orderId: string): Promise<{ offered?: string
           await notify({ to: { type: "captain", id: cand.id }, kind: "offer", title: "طلب غسيل جديد قريب منك",
             body: `${view.service_name_ar} • ${view.vehicle_type_ar} • على بعد ${(offer.distance_m / 1000).toFixed(1)} كم`,
             data: { offer_id: offer.id, order_id: orderId } });
-          emit(rooms.admins, "admin:offer", { order_id: orderId, captain_id: cand.id, offer_id: offer.id, expires_at: offer.expires_at });
+          emitStaff(o.branch_id, "admin:offer", { order_id: orderId, captain_id: cand.id, offer_id: offer.id, expires_at: offer.expires_at });
         });
         return { offered: cand.id, state: "offered" };
       } catch (e: any) {
@@ -248,7 +249,7 @@ async function openPool(order: any) {
     await notify({ to: { type: "captain", id: c.id }, kind: "pool", title: "طلب جديد في منطقتك",
       body: `${view.service_name_ar} • على بعد ${(c.distance_m / 1000).toFixed(1)} كم — أول من يقبل يحصل عليه`, data: { order_id: o.id } });
   }
-  emit(rooms.admins, "admin:pool", { order_id: o.id, captains: cands.length, until: o.pool_until });
+  emitStaff(o.branch_id, "admin:pool", { order_id: o.id, captains: cands.length, until: o.pool_until });
   return { state: "pool", captains: cands.length };
 }
 

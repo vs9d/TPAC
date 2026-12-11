@@ -13,7 +13,7 @@ import { linkPendingGifts } from "../services/commerce.js";
 import { pushPublicKey } from "../services/notify.js";
 import { requestOtp, verifyOtp } from "../services/otp.js";
 import { enabledGateways } from "../services/payments/index.js";
-import { coverageAt } from "../services/zones.js";
+import { branchAt, coverageAt } from "../services/zones.js";
 import { verifyMessagePhoto, verifyPhoto } from "../services/media.js";
 import { apnsReady, fcmReady } from "../services/nativePush.js";
 import { dropDeviceKey, saveToken } from "../services/liveActivity.js";
@@ -90,8 +90,12 @@ publicRouter.get("/zones", async (_req, res) => {
   res.json(await q("SELECT id, name_ar, name_en, governorate, color FROM zones WHERE is_active AND kind='service' ORDER BY name_ar"));
 });
 
-publicRouter.get("/catalog", async (_req, res) => {
-  const [vehicleTypes, services, prices, plans, banners, tiers, rewards, faqs] = await Promise.all([
+publicRouter.get("/catalog", async (req, res) => {
+  // With the customer's place: the serving branch's own prices, without the services it doesn't offer.
+  const lat = Number(req.query.lat), lng = Number(req.query.lng);
+  const branchId = req.query.lat != null && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+    ? await branchAt(pool, lat, lng) : null;
+  const [vehicleTypes, services, prices, plans, banners, tiers, rewards, faqs, own, off] = await Promise.all([
     q("SELECT id, key, name_ar, name_en, icon FROM vehicle_types WHERE is_active ORDER BY sort, id"),
     q("SELECT id, key, kind, name_ar, name_en, description_ar, description_en, duration_min, image_url, badge_ar, badge_en, extra_captain_fee FROM services WHERE is_active ORDER BY sort, id"),
     q("SELECT service_id, vehicle_type_id, price FROM service_prices"),
@@ -101,9 +105,17 @@ publicRouter.get("/catalog", async (_req, res) => {
     q("SELECT id, key, name_ar, name_en, min_points, discount_percent, points_multiplier, color, perks_ar, perks_en FROM loyalty_tiers ORDER BY min_points"),
     q("SELECT id, name_ar, name_en, kind, points_cost, service_id, amount, min_tier_id FROM loyalty_rewards WHERE is_active ORDER BY sort, points_cost"),
     q("SELECT id, q_ar, a_ar, q_en, a_en FROM faqs WHERE is_active ORDER BY sort, id"),
+    branchId ? q("SELECT service_id, vehicle_type_id, price FROM branch_prices WHERE branch_id=$1", [branchId]) : Promise.resolve([]),
+    branchId ? q("SELECT service_id FROM branch_services_off WHERE branch_id=$1", [branchId]) : Promise.resolve([]),
   ]);
-  res.json({ vehicleTypes, services: services.map((s) => ({ ...s, prices: Object.fromEntries(prices.filter((p) => p.service_id === s.id).map((p) => [p.vehicle_type_id, p.price])) })),
-    plans, banners, tiers, rewards, faqs });
+  const offIds = new Set(off.map((r: any) => r.service_id));
+  const priceMap = (sid: number) => {
+    const m: Record<number, number> = Object.fromEntries(prices.filter((p) => p.service_id === sid).map((p) => [p.vehicle_type_id, p.price]));
+    for (const p of own) if (p.service_id === sid) m[p.vehicle_type_id] = p.price;
+    return m;
+  };
+  res.json({ vehicleTypes, services: services.filter((s) => !offIds.has(s.id)).map((s) => ({ ...s, prices: priceMap(s.id) })),
+    plans, banners, tiers, rewards, faqs, branch_id: branchId });
 });
 
 publicRouter.get("/content/:key", async (req, res) => {
@@ -115,7 +127,10 @@ publicRouter.get("/content/:key", async (req, res) => {
 publicRouter.post("/coverage", async (req, res) => {
   const b = parse(z.object({ lat: zLat, lng: zLng }), req.body);
   const c = await coverageAt(pool, b.lat, b.lng);
-  res.json(c.ok ? { ok: true, zone: c.zone ? { id: c.zone.id, name_ar: c.zone.name_ar, name_en: c.zone.name_en } : null } : { ok: false, code: c.code, message: c.message });
+  const bid = c.zone?.branch_id ?? null;
+  const branch = bid ? await one(`SELECT id, name_ar, name_en, status, support_phone, support_whatsapp FROM branches WHERE id=$1`, [bid]) : null;
+  res.json(c.ok ? { ok: true, zone: c.zone ? { id: c.zone.id, name_ar: c.zone.name_ar, name_en: c.zone.name_en } : null, branch }
+    : { ok: false, code: c.code, message: c.message, branch });
 });
 
 // ------------------------------------------------------------------- auth

@@ -25,18 +25,35 @@ export async function initWebPush() {
   pushReady = true;
 }
 
-function roomFor(r: Recipient) {
-  if (r.type === "admin") return rooms.admins;
+function roomFor(r: Recipient, branchId?: number | null) {
+  if (r.type === "admin") return branchId ? [rooms.admins, rooms.branch(branchId)] : rooms.admins;
   return r.type === "customer" ? rooms.customer(r.id!) : rooms.captain(r.id!);
 }
 
 /** Stores the notification, delivers it over the socket immediately and as a web push in the background. */
+/** The branch a staff notification is about (its order, captain or withdrawal), so the branch's staff see it too. */
+async function staffBranch(data?: Record<string, unknown>): Promise<number | null> {
+  if (!data) return null;
+  if (typeof data.branch_id === "number") return data.branch_id;
+  const r = await one<{ b: number | null }>(
+    `SELECT COALESCE((SELECT branch_id FROM orders WHERE id = $1::uuid),
+                     (SELECT branch_id FROM captains WHERE id = $2::uuid),
+                     (SELECT c.branch_id FROM withdrawals w JOIN captains c ON c.id=w.captain_id WHERE w.id = $3::uuid)) AS b`,
+    [typeof data.order_id === "string" ? data.order_id : null, typeof data.captain_id === "string" ? data.captain_id : null,
+      typeof data.withdrawal_id === "string" ? data.withdrawal_id : null]).catch(() => null);
+  return r?.b ?? null;
+}
+
 export async function notify(n: NotifyInput) {
+  if (n.to.type === "admin") {
+    const b = await staffBranch(n.data);
+    if (b) n = { ...n, data: { ...(n.data ?? {}), branch_id: b } };
+  }
   const row = await one(
     `INSERT INTO notifications(recipient_type, recipient_id, kind, title, body, data, campaign_id)
      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
     [n.to.type, n.to.id, n.kind, n.title, n.body, JSON.stringify(n.data ?? {}), n.campaignId ?? null]);
-  emit(roomFor(n.to), "notification", row);
+  emit(roomFor(n.to, (n.data as any)?.branch_id), "notification", row);
   if (n.push !== false && pushReady && n.to.id) void sendPush(n.to, { title: n.title, body: n.body, data: { ...(n.data ?? {}), kind: n.kind } });
   if (n.push !== false && n.to.id) void sendNative(n.to, { title: n.title, body: n.body, kind: n.kind, data: n.data }).catch(() => {});
   return row;

@@ -54,6 +54,7 @@ async function zoneCaptains(db: Db, zoneId: number | null): Promise<Captain[]> {
         AND ($1::int IS NULL
              OR NOT EXISTS (SELECT 1 FROM captain_zones cz WHERE cz.captain_id = c.id)
              OR EXISTS (SELECT 1 FROM captain_zones cz WHERE cz.captain_id = c.id AND cz.zone_id = $1))
+        AND ($1::int IS NULL OR c.branch_id IS NOT DISTINCT FROM (SELECT branch_id FROM zones WHERE id = $1))
       ORDER BY c.id`, [zoneId], db);
 }
 
@@ -270,7 +271,7 @@ export async function lateWatch() {
 }
 
 /** Orders needing attention: overdue appointments, unanswered searches, stalled jobs. */
-export async function lateOrders(db: Db) {
+export async function lateOrders(db: Db, branchId: number | null = null) {
   const s = (await getSettings(db)).booking;
   return q(
     `SELECT o.id, o.order_no, o.status, o.scheduled_at, o.created_at, o.search_started_at, o.accepted_at, c.name AS captain_name, u.name AS customer_name,
@@ -279,11 +280,12 @@ export async function lateOrders(db: Db) {
                  WHEN o.status IN ('searching','no_captain') THEN 'unassigned'
                  ELSE 'slow' END AS reason
        FROM orders o LEFT JOIN captains c ON c.id=o.captain_id JOIN users u ON u.id=o.user_id
-      WHERE (o.status='scheduled' AND o.scheduled_at - make_interval(mins => $1) < now() - interval '5 minutes')
+      WHERE ($3::int IS NULL OR o.branch_id = $3) AND (
+            (o.status='scheduled' AND o.scheduled_at - make_interval(mins => $1) < now() - interval '5 minutes')
          OR (o.status='accepted' AND o.scheduled_at IS NOT NULL AND o.scheduled_at + make_interval(mins => $2) < now())
          OR (o.status IN ('searching','no_captain') AND COALESCE(o.search_started_at, o.created_at) < now() - make_interval(mins => $2))
-         OR (o.status IN ('accepted','en_route') AND o.scheduled_at IS NULL AND o.accepted_at < now() - interval '90 minutes')
-      ORDER BY COALESCE(o.scheduled_at, o.created_at) LIMIT 100`, [s.start_lead_min, s.late_alert_min], db);
+         OR (o.status IN ('accepted','en_route') AND o.scheduled_at IS NULL AND o.accepted_at < now() - interval '90 minutes'))
+      ORDER BY COALESCE(o.scheduled_at, o.created_at) LIMIT 100`, [s.start_lead_min, s.late_alert_min, branchId], db);
 }
 
 // ------------------------------------------------------------ captain view
@@ -307,7 +309,7 @@ export async function captainSchedule(captainId: string, from: string, days: num
 // ------------------------------------------------------------ admin view
 
 /** Per-hour capacity for a day: captains free / booked, plus each captain's day. */
-export async function availabilityBoard(db: Db, date: string, zoneId: number | null) {
+export async function availabilityBoard(db: Db, date: string, zoneId: number | null, branchId: number | null = null) {
   const st = await getSettings(db);
   const grid = await daySlots(db, date, zoneId, Math.max(st.booking.slot_min, 30));
   const caps = await q(
@@ -317,19 +319,21 @@ export async function availabilityBoard(db: Db, date: string, zoneId: number | n
        FROM captains c WHERE c.status='active'
         AND ($1::int IS NULL OR NOT EXISTS (SELECT 1 FROM captain_zones cz WHERE cz.captain_id=c.id)
              OR EXISTS (SELECT 1 FROM captain_zones cz WHERE cz.captain_id=c.id AND cz.zone_id=$1))
-      ORDER BY c.name`, [zoneId], db);
+        AND ($2::int IS NULL OR c.branch_id = $2)
+        AND ($1::int IS NULL OR c.branch_id IS NOT DISTINCT FROM (SELECT branch_id FROM zones WHERE id = $1))
+      ORDER BY c.name`, [zoneId, branchId], db);
   const bookings = await q(
     `SELECT b.captain_id, b.kind, lower(b.during) AS starts_at, upper(b.during) AS ends_at, o.id AS order_id, o.order_no, o.status,
             s.name_ar AS service_name_ar, s.name_en AS service_name_en
        FROM captain_bookings b JOIN orders o ON o.id=b.order_id JOIN services s ON s.id=o.service_id
-      WHERE b.during && tstzrange($1, $2) AND o.status <> 'cancelled' ORDER BY lower(b.during)`, [at(date, 0), at(date, 24 * 60)], db);
+      WHERE b.during && tstzrange($1, $2) AND o.status <> 'cancelled' AND ($3::int IS NULL OR o.branch_id = $3) ORDER BY lower(b.during)`, [at(date, 0), at(date, 24 * 60), branchId], db);
   const blocks = await q(`SELECT b.*, to_char(b.day,'YYYY-MM-DD') AS day, z.name_ar AS zone_name_ar FROM booking_blocks b LEFT JOIN zones z ON z.id=b.zone_id
-                            WHERE b.day=$1 ORDER BY b.start_time NULLS FIRST`, [date], db);
+                            WHERE b.day=$1 AND ($2::int IS NULL OR z.branch_id = $2) ORDER BY b.start_time NULLS FIRST`, [date, branchId], db);
   const confirmed = bookings.filter((b: any) => b.kind === "scheduled").length;
   const captains = caps.map((c: any) => ({ ...c,
     state: c.busy ? "busy" : c.is_online ? "available" : "offline", bookings: bookings.filter((b: any) => b.captain_id === c.id) }));
   // Staffing per zone against the operator's target (booking.zone_min). A captain without zones counts everywhere.
-  const zoneRows = await q("SELECT id, name_ar, name_en, color FROM zones WHERE is_active AND kind='service' ORDER BY name_ar", [], db);
+  const zoneRows = await q("SELECT id, name_ar, name_en, color FROM zones WHERE is_active AND kind='service' AND ($1::int IS NULL OR branch_id = $1) ORDER BY name_ar", [branchId], db);
   const zoneMin = st.booking.zone_min ?? {};
   const zones = zoneRows.map((z: any) => {
     const mine = captains.filter((c: any) => !c.zone_ids?.length || c.zone_ids.includes(z.id));

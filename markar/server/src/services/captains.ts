@@ -3,7 +3,7 @@ import { AppError, bad, conflict } from "../lib/errors.js";
 import { haversineM, validLatLng } from "../lib/geo.js";
 import { getSettings } from "../lib/settings.js";
 import { withinHours } from "../lib/time.js";
-import { emit, rooms } from "../realtime/bus.js";
+import { emit, rooms, emitStaff } from "../realtime/bus.js";
 import { notify } from "./notify.js";
 import { liveOnEta } from "./liveActivity.js";
 import { loadOrder } from "./orderView.js";
@@ -15,7 +15,7 @@ export type LocationInput = { lat: number; lng: number; heading?: number | null;
 export async function mapCaptain(id: string) {
   return one(
     `SELECT c.id, c.name, c.phone, c.photo_url, c.status, c.is_online, c.lat, c.lng, c.heading, c.speed, c.accuracy, c.location_at,
-            c.rating_avg, c.vehicle,
+            c.rating_avg, c.vehicle, c.branch_id,
             o.id AS order_id, o.order_no, o.status AS order_status, o.lat AS order_lat, o.lng AS order_lng, o.accepted_at, o.eta_seconds,
             u.name AS customer_name,
             (SELECT f.order_id FROM dispatch_offers f WHERE f.captain_id=c.id AND f.status='pending' LIMIT 1) AS offer_order_id
@@ -48,7 +48,8 @@ export async function setOnline(captainId: string, online: boolean, loc?: Locati
     }
   });
   if (online && loc) await updateLocation(captainId, loc);
-  emit(rooms.admins, "map:captain", await mapCaptain(captainId));
+  const mc = await mapCaptain(captainId);
+  emitStaff(mc?.branch_id, "map:captain", mc);
   return { online };
 }
 
@@ -66,7 +67,7 @@ export async function updateLocation(captainId: string, loc: LocationInput) {
   const cap = await one(
     `UPDATE captains SET lat=$2, lng=$3, heading=$4, speed=$5, accuracy=$6, location_at=$7
       WHERE id=$1 AND (location_at IS NULL OR location_at < $7) AND status='active'
-      RETURNING id, is_online`,
+      RETURNING id, is_online, branch_id`,
     [captainId, loc.lat, loc.lng, loc.heading ?? null, loc.speed ?? null, loc.accuracy ?? null, at]);
   if (!cap) return { accepted: false };
 
@@ -102,7 +103,7 @@ export async function updateLocation(captainId: string, loc: LocationInput) {
       order_id: order.id, lat: loc.lat, lng: loc.lng, heading: loc.heading ?? null, speed: loc.speed ?? null, at: at.toISOString(), ...eta,
     });
   }
-  emit(rooms.admins, "map:location", {
+  emitStaff(cap.branch_id, "map:location", {
     id: captainId, lat: loc.lat, lng: loc.lng, heading: loc.heading ?? null, at: at.toISOString(),
     order_id: order?.id ?? null, order_status: order?.status ?? null, eta_seconds: eta?.eta_seconds ?? null,
   });

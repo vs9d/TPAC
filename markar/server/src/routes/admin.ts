@@ -29,40 +29,51 @@ import multer from "multer";
 import { mkdirSync } from "node:fs";
 import { extname } from "node:path";
 import { adminDashboard, captainStats, salesSeries } from "../services/stats.js";
-import { emit, rooms } from "../realtime/bus.js";
+import { emit, emitStaff, rooms } from "../realtime/bus.js";
 import { wheelStats } from "../services/wheel.js";
 import { adminCompanyRouter, adminInvoiceRouter } from "../services/company.js";
+import { branchGate, branchOf, hqBranchRouter, myBranchRouter, scopeCaptain, scopeCustomer, scopeDocument, scopeOrder, scopeWithdrawal, scopeZone,
+  scopeZoneIds, syncCaptainBranch } from "../services/branches.js";
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth("admin"));
+// A branch's staff reach only their branch's routes; each of those filters by branch below.
+adminRouter.use(branchGate);
+adminRouter.use("/branches", hqBranchRouter());
+adminRouter.use("/branch", myBranchRouter());
 adminRouter.use("/companies", adminCompanyRouter());
 adminRouter.use("/company-invoices", adminInvoiceRouter());
 const aid = (req: Request) => req.auth!.id;
+const bid = (req: Request) => branchOf(req);
 
 adminRouter.get("/me", async (req, res) => {
-  const a = await one(`SELECT a.id, a.name, a.email, r.key AS role, r.name_ar AS role_name_ar, r.name_en AS role_name_en, r.permissions
-                         FROM admins a JOIN admin_roles r ON r.id=a.role_id WHERE a.id=$1`, [aid(req)]);
-  res.json(a);
+  const a = await one(`SELECT a.id, a.name, a.email, r.key AS role, r.name_ar AS role_name_ar, r.name_en AS role_name_en,
+                              a.branch_id, b.name_ar AS branch_name_ar, b.name_en AS branch_name_en, b.status AS branch_status
+                         FROM admins a JOIN admin_roles r ON r.id=a.role_id LEFT JOIN branches b ON b.id=a.branch_id WHERE a.id=$1`, [aid(req)]);
+  // What this account may actually do (a branch account is limited to its branch's work).
+  res.json({ ...a, permissions: req.auth!.perms ?? [] });
 });
 
 // --------------------------------------------------------------- dashboard
-adminRouter.get("/dashboard", requirePerm("dashboard.view"), async (_req, res) => res.json(await adminDashboard()));
+adminRouter.get("/dashboard", requirePerm("dashboard.view"), async (req, res) => res.json(await adminDashboard(bid(req))));
 adminRouter.get("/dashboard/series", requirePerm("dashboard.view"), async (req, res) => {
   const p = parse(z.enum(["daily", "weekly", "monthly"]), req.query.period ?? "daily");
-  res.json(await salesSeries(p));
+  res.json(await salesSeries(p, bid(req)));
 });
+const NOTIF_SCOPE = "recipient_type='admin' AND ($1::int IS NULL OR (data->>'branch_id')::int = $1)";
 adminRouter.get("/notifications", async (req, res) => {
-  const rows = await q("SELECT * FROM notifications WHERE recipient_type='admin' ORDER BY created_at DESC LIMIT 100");
-  const unread = await one("SELECT count(*)::int n FROM notifications WHERE recipient_type='admin' AND read_at IS NULL");
+  const rows = await q(`SELECT * FROM notifications WHERE ${NOTIF_SCOPE} ORDER BY created_at DESC LIMIT 100`, [bid(req)]);
+  const unread = await one(`SELECT count(*)::int n FROM notifications WHERE ${NOTIF_SCOPE} AND read_at IS NULL`, [bid(req)]);
   res.json({ items: rows, unread: unread.n });
 });
-adminRouter.post("/notifications/read", async (_req, res) => {
-  await q("UPDATE notifications SET read_at=now() WHERE recipient_type='admin' AND read_at IS NULL");
+adminRouter.post("/notifications/read", async (req, res) => {
+  await q(`UPDATE notifications SET read_at=now() WHERE ${NOTIF_SCOPE} AND read_at IS NULL`, [bid(req)]);
   res.json({ ok: true });
 });
 
 // ---------------------------------------------------------------- live map
-adminRouter.get("/map", requirePerm("map.view"), async (_req, res) => {
+adminRouter.get("/map", requirePerm("map.view"), async (req, res) => {
+  const b = bid(req);
   const captains = await q(
     `SELECT c.id, c.name, c.phone, c.photo_url, c.status, c.is_online, c.lat, c.lng, c.heading, c.speed, c.accuracy, c.location_at, c.rating_avg, c.vehicle,
             o.id AS order_id, o.order_no, o.status AS order_status, o.lat AS order_lat, o.lng AS order_lng, o.accepted_at, o.eta_seconds,
@@ -71,15 +82,16 @@ adminRouter.get("/map", requirePerm("map.view"), async (_req, res) => {
        FROM captains c
        LEFT JOIN orders o ON (o.captain_id=c.id OR o.helper_id=c.id) AND o.status IN ('accepted','en_route','arrived','washing')
        LEFT JOIN users u ON u.id=o.user_id
-      WHERE c.status <> 'pending_review' AND c.lat IS NOT NULL`);
+      WHERE c.status <> 'pending_review' AND c.lat IS NOT NULL AND ($1::int IS NULL OR c.branch_id = $1)`, [b]);
   const orders = await q(
     `SELECT o.id, o.order_no, o.status, o.lat, o.lng, o.address_text, o.captain_id, o.created_at, o.eta_seconds, u.name AS customer_name, s.name_ar AS service_name_ar
        FROM orders o JOIN users u ON u.id=o.user_id JOIN services s ON s.id=o.service_id
-      WHERE o.status IN ('received','searching','no_captain','accepted','en_route','arrived','washing')`);
-  const zones = await q("SELECT id, name_ar, name_en, kind, polygon, color, is_active, accepting_orders FROM zones WHERE is_active");
+      WHERE o.status IN ('received','searching','no_captain','accepted','en_route','arrived','washing') AND ($1::int IS NULL OR o.branch_id = $1)`, [b]);
+  const zones = await q("SELECT id, name_ar, name_en, kind, polygon, color, is_active, accepting_orders FROM zones WHERE is_active AND ($1::int IS NULL OR branch_id = $1)", [b]);
   res.json({ captains, orders, zones, server_time: new Date().toISOString() });
 });
 adminRouter.get("/map/captains/:id", requirePerm("map.view"), async (req, res) => {
+  await scopeCaptain(req, String(req.params.id));
   const c = await mapCaptain(String(req.params.id));
   if (!c) throw notFound();
   const recent = await q(`SELECT o.id, o.order_no, o.status, o.created_at, o.total, u.name AS customer_name FROM orders o JOIN users u ON u.id=o.user_id
@@ -95,6 +107,9 @@ adminRouter.get("/orders", requirePerm("orders.view"), async (req, res) => {
   const where: string[] = ["true"];
   const params: unknown[] = [];
   const add = (sql: string, v: unknown) => { params.push(v); where.push(sql.replace("?", `$${params.length}`)); };
+  if (bid(req)) add("o.branch_id = ?", bid(req));
+  else if (f.branch === "hq") where.push("o.branch_id IS NULL");
+  else if (f.branch) add("o.branch_id = ?", Number(f.branch));
   if (f.q) {
     params.push(`%${String(f.q).trim()}%`);
     const i = params.length;
@@ -115,6 +130,10 @@ adminRouter.get("/orders", requirePerm("orders.view"), async (req, res) => {
     one(`SELECT count(*)::int n ${sql}`, params),
   ]);
   res.json({ items: rows, total: total.n });
+});
+// Every action on one order: the order must be the caller's branch's.
+adminRouter.use("/orders/:id", async (req, _res, next) => {
+  try { if (!/^[0-9a-f-]{36}$/.test(String(req.params.id))) throw notFound(); await scopeOrder(req, String(req.params.id)); next(); } catch (e) { next(e); }
 });
 adminRouter.get("/orders/:id", requirePerm("orders.view"), async (req, res) => {
   const o = await loadOrder(pool, String(req.params.id));
@@ -140,19 +159,27 @@ adminRouter.post("/orders/:id/reschedule", requirePerm("orders.manage"), async (
 adminRouter.get("/availability", requirePerm("orders.view"), async (req, res) => {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date ?? "")) ? String(req.query.date) : todayLocal();
   const zone = req.query.zone ? Number(req.query.zone) : null;
-  res.json(await availabilityBoard(pool, date, Number.isFinite(zone) ? zone : null));
+  if (zone && Number.isFinite(zone)) await scopeZone(req, zone);
+  res.json(await availabilityBoard(pool, date, Number.isFinite(zone) ? zone : null, bid(req)));
 });
-adminRouter.get("/late-orders", requirePerm("orders.view"), async (_req, res) => res.json(await lateOrders(pool)));
+adminRouter.get("/late-orders", requirePerm("orders.view"), async (req, res) => res.json(await lateOrders(pool, bid(req))));
 adminRouter.post("/booking-blocks", requirePerm("orders.manage"), async (req, res) => {
   const b = parse(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), startTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
     endTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(), zoneId: z.coerce.number().int().nullable().optional(), reason: z.string().max(200).optional() }), req.body);
   if (!!b.startTime !== !!b.endTime || (b.startTime && b.endTime! <= b.startTime)) throw bad("range_invalid", "حدد وقت البداية والنهاية بشكل صحيح");
+  if (bid(req) && !b.zoneId) throw bad("zone_required", "اختر منطقة من مناطق فرعك");
+  if (b.zoneId) await scopeZone(req, b.zoneId);
   const row = await one(`INSERT INTO booking_blocks(day, start_time, end_time, zone_id, reason, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
     [b.day, b.startTime ?? null, b.endTime ?? null, b.zoneId ?? null, b.reason ?? null, aid(req)]);
   await audit(pool, req, "booking.block", "booking_blocks", String(row.id), null, row);
   res.status(201).json(row);
 });
 adminRouter.delete("/booking-blocks/:id", requirePerm("orders.manage"), async (req, res) => {
+  if (bid(req)) {
+    const blk = await one("SELECT zone_id FROM booking_blocks WHERE id=$1", [Number(req.params.id)]);
+    if (!blk?.zone_id) throw notFound();
+    await scopeZone(req, blk.zone_id);
+  }
   const row = await one("DELETE FROM booking_blocks WHERE id=$1 RETURNING *", [Number(req.params.id)]);
   if (!row) throw notFound();
   await audit(pool, req, "booking.unblock", "booking_blocks", String(row.id), row, null);
@@ -202,6 +229,7 @@ adminRouter.post("/orders/:id/refund", requirePerm("orders.refund"), async (req,
 });
 adminRouter.post("/orders/:id/reassign", requirePerm("orders.manage"), async (req, res) => {
   const b = parse(z.object({ captainId: zId.nullable().optional(), reason: z.string().trim().min(3).max(300) }), req.body);
+  if (b.captainId) await scopeCaptain(req, b.captainId);
   await adminReassign(String(req.params.id), aid(req), b.captainId ?? null, b.reason);
   await audit(pool, req, "order.reassign", "order", String(req.params.id), null, { captainId: b.captainId ?? null }, b.reason);
   res.json({ ok: true });
@@ -209,6 +237,7 @@ adminRouter.post("/orders/:id/reassign", requirePerm("orders.manage"), async (re
 // VIP «كابتن ثاني»: pick the helper (null = remove and invite again), or run the job with one captain.
 adminRouter.post("/orders/:id/helper", requirePerm("orders.manage"), async (req, res) => {
   const b = parse(z.object({ captainId: zId.nullable() }), req.body);
+  if (b.captainId) await scopeCaptain(req, b.captainId);
   await adminSetHelper(String(req.params.id), aid(req), b.captainId);
   await audit(pool, req, "order.helper", "order", String(req.params.id), null, { captainId: b.captainId });
   res.json({ ok: true });
@@ -232,7 +261,8 @@ adminRouter.post("/orders/:id/resolve-issue", requirePerm("orders.manage"), asyn
 adminRouter.get("/customers", requirePerm("customers.view"), async (req, res) => {
   const { limit, offset } = page(req);
   const term = req.query.q ? `%${String(req.query.q).trim()}%` : null;
-  const where = "($1::text IS NULL OR u.name ILIKE $1 OR u.phone ILIKE $1 OR u.email ILIKE $1)";
+  const where = `($1::text IS NULL OR u.name ILIKE $1 OR u.phone ILIKE $1 OR u.email ILIKE $1)
+    AND ($2::int IS NULL OR u.branch_id = $2 OR EXISTS (SELECT 1 FROM orders bo WHERE bo.user_id=u.id AND bo.branch_id=$2))`;
   const rows = await q(
     `SELECT u.id, u.name, u.phone, u.email, u.status, u.points_balance, u.created_at, t.name_ar AS tier_name_ar, t.color AS tier_color,
             COALESCE(a.balance,0) AS wallet_balance,
@@ -240,18 +270,21 @@ adminRouter.get("/customers", requirePerm("customers.view"), async (req, res) =>
             (SELECT COALESCE(sum(total - refunded_amount),0)::bigint FROM orders o WHERE o.user_id=u.id AND o.status='closed') AS total_spent
        FROM users u LEFT JOIN loyalty_tiers t ON t.id=u.tier_id
        LEFT JOIN ledger_accounts a ON a.owner_type='customer' AND a.owner_id=u.id AND a.kind='wallet'
-      WHERE ${where} ORDER BY u.created_at DESC LIMIT ${limit} OFFSET ${offset}`, [term]);
-  const total = await one(`SELECT count(*)::int n FROM users u WHERE ${where}`, [term]);
+      WHERE ${where} ORDER BY u.created_at DESC LIMIT ${limit} OFFSET ${offset}`, [term, bid(req)]);
+  const total = await one(`SELECT count(*)::int n FROM users u WHERE ${where}`, [term, bid(req)]);
   res.json({ items: rows, total: total.n });
 });
 adminRouter.get("/customers/:id", requirePerm("customers.view"), async (req, res) => {
   const id = String(req.params.id);
+  await scopeCustomer(req, id);
+  const b = bid(req);
   const u = await one(`SELECT u.*, t.name_ar AS tier_name_ar, t.color AS tier_color FROM users u LEFT JOIN loyalty_tiers t ON t.id=u.tier_id WHERE u.id=$1`, [id]);
   if (!u) throw notFound();
   const [vehicles, orders, subs, points, gifts, wallet, totals, credits] = await Promise.all([
     q(`SELECT v.*, t.name_ar AS type_ar FROM customer_vehicles v JOIN vehicle_types t ON t.id=v.vehicle_type_id WHERE v.user_id=$1 AND v.deleted_at IS NULL`, [id]),
     q(`SELECT o.id, o.order_no, o.status, o.total, o.payment_method, o.created_at, o.rating, o.rating_comment, s.name_ar AS service_name_ar, c.name AS captain_name
-         FROM orders o JOIN services s ON s.id=o.service_id LEFT JOIN captains c ON c.id=o.captain_id WHERE o.user_id=$1 ORDER BY o.created_at DESC LIMIT 100`, [id]),
+         FROM orders o JOIN services s ON s.id=o.service_id LEFT JOIN captains c ON c.id=o.captain_id
+        WHERE o.user_id=$1 AND ($2::int IS NULL OR o.branch_id = $2) ORDER BY o.created_at DESC LIMIT 100`, [id, b]),
     q(`SELECT *, washes_total - washes_used AS remaining FROM customer_subscriptions WHERE user_id=$1 ORDER BY created_at DESC`, [id]),
     q(`SELECT * FROM loyalty_entries WHERE user_id=$1 ORDER BY id DESC LIMIT 100`, [id]),
     q(`SELECT g.id, g.kind, g.amount, g.status, g.created_at, g.recipient_phone, g.sender_id, (g.sender_id=$1) AS sent FROM gifts g
@@ -260,6 +293,8 @@ adminRouter.get("/customers/:id", requirePerm("customers.view"), async (req, res
     one(`SELECT COALESCE(sum(total - refunded_amount),0)::bigint AS spent, count(*)::int AS orders FROM orders WHERE user_id=$1 AND status='closed'`, [id]),
     q(`SELECT w.*, s.name_ar AS service_name_ar FROM wash_credits w JOIN services s ON s.id=w.service_id WHERE w.user_id=$1 ORDER BY w.created_at DESC`, [id]),
   ]);
+  // A branch sees the customer's washes with it, not their money or rewards.
+  if (b) return void res.json({ customer: u, wallet_balance: null, vehicles, orders, subscriptions: [], points: [], gifts: [], wallet: [], totals, credits: [] });
   res.json({ customer: u, wallet_balance: await walletBalance(pool, id), vehicles, orders, subscriptions: subs, points, gifts, wallet, totals, credits });
 });
 adminRouter.post("/customers/:id/wallet-adjust", requirePerm("wallets.adjust"), async (req, res) => {
@@ -283,6 +318,7 @@ adminRouter.post("/customers/:id/subscription", requirePerm("customers.manage"),
   res.json(r.sub);
 });
 adminRouter.post("/customers/:id/status", requirePerm("customers.manage"), async (req, res) => {
+  await scopeCustomer(req, String(req.params.id));
   const b = parse(z.object({ status: z.enum(["active", "suspended"]), reason: z.string().trim().min(3).max(300) }), req.body);
   const before = await one("SELECT status FROM users WHERE id=$1", [String(req.params.id)]);
   if (!before) throw notFound();
@@ -302,10 +338,12 @@ adminRouter.get("/captains", requirePerm("captains.view"), async (req, res) => {
             (SELECT o.order_no FROM orders o WHERE (o.captain_id=c.id OR o.helper_id=c.id) AND o.status IN ('accepted','en_route','arrived','washing') LIMIT 1) AS current_order,
             (SELECT count(*)::int FROM orders o WHERE o.captain_id=c.id AND o.status='closed') AS completed,
             (SELECT COALESCE(sum(balance),0)::bigint FROM ledger_accounts a WHERE a.owner_type='captain' AND a.owner_id=c.id) AS balance,
-            (SELECT count(*)::int FROM captain_documents d WHERE d.captain_id=c.id AND d.status='pending') AS pending_docs
+            (SELECT count(*)::int FROM captain_documents d WHERE d.captain_id=c.id AND d.status='pending') AS pending_docs,
+            c.branch_id, (SELECT name_ar FROM branches b WHERE b.id=c.branch_id) AS branch_name_ar
        FROM captains c
       WHERE ($1::text IS NULL OR c.name ILIKE $1 OR c.phone ILIKE $1) AND (CASE WHEN $2::text IS NULL THEN c.status<>'deleted' ELSE c.status=$2 END)
-      ORDER BY c.created_at DESC LIMIT 500`, [term, status]));
+        AND ($3::int IS NULL OR c.branch_id = $3)
+      ORDER BY c.created_at DESC LIMIT 500`, [term, status, bid(req)]));
 });
 const captainSchema = z.object({
   name: z.string().trim().min(2).max(80), phone: z.string(), nationalId: z.string().max(30).nullable().optional(),
@@ -317,16 +355,22 @@ adminRouter.post("/captains", requirePerm("captains.manage"), async (req, res) =
   const b = parse(captainSchema, req.body);
   const phone = normalizeIraqiPhone(b.phone);
   if (!phone) throw bad("phone_invalid", "رقم الهاتف غير صحيح");
+  await scopeZoneIds(req, b.zoneIds);
   const c = await tx(async (c) => {
-    const k = await one(`INSERT INTO captains(phone, name, national_id, vehicle, commission_type, commission_value, schedule, status)
-                         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+    const k = await one(`INSERT INTO captains(phone, name, national_id, vehicle, commission_type, commission_value, schedule, status, branch_id)
+                         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
       [phone, b.name, b.nationalId ?? null, JSON.stringify(b.vehicle ?? {}), b.commissionType ?? null, b.commissionValue ?? null,
-        b.schedule ? JSON.stringify(b.schedule) : null, b.status ?? "active"], c).catch((e) => { if (e.code === "23505") throw bad("phone_taken", "رقم الهاتف مسجل لكابتن آخر"); throw e; });
+        b.schedule ? JSON.stringify(b.schedule) : null, b.status ?? "active", bid(req)], c).catch((e) => { if (e.code === "23505") throw bad("phone_taken", "رقم الهاتف مسجل لكابتن آخر"); throw e; });
     for (const z of b.zoneIds ?? []) await q("INSERT INTO captain_zones VALUES ($1,$2) ON CONFLICT DO NOTHING", [k.id, z], c);
+    if (b.zoneIds?.length) await syncCaptainBranch(c, k.id);
     await audit(c, req, "captain.create", "captain", k.id, null, b);
     return k;
   });
   res.status(201).json(c);
+});
+// Every action on one captain: the captain must be the caller's branch's.
+adminRouter.use("/captains/:id", async (req, _res, next) => {
+  try { if (!/^[0-9a-f-]{36}$/.test(String(req.params.id))) throw notFound(); await scopeCaptain(req, String(req.params.id)); next(); } catch (e) { next(e); }
 });
 adminRouter.get("/captains/:id", requirePerm("captains.view"), async (req, res) => {
   const id = String(req.params.id);
@@ -354,6 +398,7 @@ adminRouter.patch("/captains/:id", requirePerm("captains.manage"), async (req, r
   const before = await one("SELECT * FROM captains WHERE id=$1", [String(req.params.id)]);
   if (!before) throw notFound();
   if (b.commissionType !== undefined && !can(req.auth, "captains.finance")) throw forbidden("تعديل العمولة يتطلب صلاحية مالية");
+  await scopeZoneIds(req, b.zoneIds);
   const phone = b.phone ? normalizeIraqiPhone(b.phone) : null;
   if (b.phone && !phone) throw bad("phone_invalid", "رقم الهاتف غير صحيح");
   await tx(async (c) => {
@@ -368,6 +413,7 @@ adminRouter.patch("/captains/:id", requirePerm("captains.manage"), async (req, r
     if (b.zoneIds) {
       await q("DELETE FROM captain_zones WHERE captain_id=$1", [String(req.params.id)], c);
       for (const z of b.zoneIds) await q("INSERT INTO captain_zones VALUES ($1,$2) ON CONFLICT DO NOTHING", [String(req.params.id), z], c);
+      if (b.zoneIds.length) await syncCaptainBranch(c, String(req.params.id));
     }
     await audit(c, req, "captain.update", "captain", String(req.params.id), before, b);
   });
@@ -383,7 +429,8 @@ adminRouter.post("/captains/:id/status", requirePerm("captains.manage"), async (
   await audit(pool, req, "captain.status", "captain", String(req.params.id), before, { status: b.status }, b.reason);
   await notify({ to: { type: "captain", id: String(req.params.id) }, kind: "account", title: b.status === "active" ? "تم تفعيل حسابك ✅" : b.status === "suspended" ? "تم إيقاف حسابك" : "حسابك قيد المراجعة",
     body: b.status === "active" ? "يمكنك الآن التحول إلى «متاح للعمل» واستقبال الطلبات" : b.reason, data: {} });
-  emit(rooms.admins, "map:captain", await mapCaptain(String(req.params.id)));
+  const mc = await mapCaptain(String(req.params.id));
+  emitStaff(mc?.branch_id, "map:captain", mc);
   res.json({ ok: true });
 });
 adminRouter.post("/captains/:id/force-offline", requirePerm("captains.manage"), async (req, res) => {
@@ -412,6 +459,7 @@ adminRouter.post("/captains/:id/reward", requirePerm("rewards.manage"), async (r
 });
 adminRouter.post("/documents/:id/review", requirePerm("captains.manage"), async (req, res) => {
   const b = parse(z.object({ status: z.enum(["approved", "rejected"]), note: z.string().max(300).optional() }), req.body);
+  await scopeDocument(req, String(req.params.id));
   const d = await one("UPDATE captain_documents SET status=$2, note=$3, reviewed_by=$4, reviewed_at=now() WHERE id=$1 RETURNING *", [String(req.params.id), b.status, b.note ?? null, aid(req)]);
   if (!d) throw notFound();
   await audit(pool, req, "document.review", "captain_document", d.id, null, b);
@@ -419,6 +467,7 @@ adminRouter.post("/documents/:id/review", requirePerm("captains.manage"), async 
   res.json(d);
 });
 adminRouter.get("/documents/:id/file", requirePerm("captains.view"), async (req, res) => {
+  await scopeDocument(req, String(req.params.id));
   const d = await one("SELECT file_path, mime FROM captain_documents WHERE id=$1", [String(req.params.id)]);
   if (!d) throw notFound();
   res.type(d.mime ?? "application/octet-stream").sendFile(resolve(join(config.uploadDir, "private", d.file_path)));
@@ -427,10 +476,12 @@ adminRouter.get("/documents/:id/file", requirePerm("captains.view"), async (req,
 // ------------------------------------------------------------- withdrawals
 adminRouter.get("/withdrawals", requirePerm("captains.finance"), async (req, res) => {
   res.json(await q(`SELECT w.*, c.name AS captain_name, c.phone AS captain_phone FROM withdrawals w JOIN captains c ON c.id=w.captain_id
-                     WHERE ($1::text IS NULL OR w.status=$1) ORDER BY w.requested_at DESC LIMIT 200`, [req.query.status ? String(req.query.status) : null]));
+                     WHERE ($1::text IS NULL OR w.status=$1) AND ($2::int IS NULL OR c.branch_id = $2)
+                     ORDER BY w.requested_at DESC LIMIT 200`, [req.query.status ? String(req.query.status) : null, bid(req)]));
 });
 adminRouter.post("/withdrawals/:id/process", requirePerm("captains.finance"), async (req, res) => {
   const b = parse(z.object({ action: z.enum(["paid", "rejected"]), note: z.string().max(300).optional() }), req.body);
+  await scopeWithdrawal(req, String(req.params.id));
   const w = await processWithdrawal(String(req.params.id), aid(req), b.action, b.note);
   await audit(pool, req, `withdrawal.${b.action}`, "withdrawal", String(req.params.id), null, { amount: w.amount }, b.note);
   res.json(w);
@@ -441,27 +492,43 @@ const zoneSchema = z.object({
   name_ar: z.string().trim().min(2), name_en: z.string().trim().min(2), governorate: z.string().trim().min(2),
   kind: z.enum(["service", "blocked"]), polygon: z.array(z.tuple([z.number(), z.number()])).min(3).max(500),
   is_active: z.boolean(), accepting_orders: z.boolean(), hours: zHours.optional(), required_captains: z.coerce.number().int().min(0), color: z.string().max(20).optional(),
+  branch_id: z.coerce.number().int().positive().nullable().optional(),
 });
-adminRouter.get("/zones", async (_req, res) => {
+adminRouter.get("/zones", async (req, res) => {
   res.json(await q(`SELECT z.*, (SELECT count(*)::int FROM captain_zones cz WHERE cz.zone_id=z.id) AS captains_count,
-                           (SELECT array_agg(captain_id) FROM captain_zones cz WHERE cz.zone_id=z.id) AS captain_ids FROM zones z ORDER BY z.id`));
+                           (SELECT array_agg(captain_id) FROM captain_zones cz WHERE cz.zone_id=z.id) AS captain_ids,
+                           (SELECT name_ar FROM branches b WHERE b.id=z.branch_id) AS branch_name_ar
+                      FROM zones z WHERE ($1::int IS NULL OR z.branch_id = $1) ORDER BY z.id`, [bid(req)]));
 });
 async function saveZone(req: Request, id: number | null) {
   const b = parse(zoneSchema, req.body);
+  // A branch account works inside its branch: its zones stay its own. The head office picks the branch.
+  if (id) await scopeZone(req, id);
+  const keep = id ? (await one("SELECT branch_id FROM zones WHERE id=$1", [id]))?.branch_id ?? null : null;
+  const branchId = bid(req) ?? (b.branch_id !== undefined ? b.branch_id : keep);
+  if (bid(req) && Array.isArray(req.body.captain_ids) && req.body.captain_ids.length) {
+    const n = await one<{ n: number }>("SELECT count(*)::int n FROM captains WHERE id = ANY($1::uuid[]) AND branch_id = $2", [req.body.captain_ids, bid(req)]);
+    if (n!.n !== new Set(req.body.captain_ids).size) throw forbidden("اختر من كباتن فرعك فقط");
+  }
   const bb = bbox(b.polygon);
   const vals = [b.name_ar, b.name_en, b.governorate, b.kind, JSON.stringify(b.polygon), bb.minLat, bb.maxLat, bb.minLng, bb.maxLng, b.is_active,
-    b.accepting_orders, b.hours ? JSON.stringify(b.hours) : null, b.required_captains, b.color ?? "#12B5CB"];
+    b.accepting_orders, b.hours ? JSON.stringify(b.hours) : null, b.required_captains, b.color ?? "#12B5CB", branchId];
   return tx(async (c) => {
     const before = id ? await one("SELECT * FROM zones WHERE id=$1", [id], c) : null;
     const z = id
       ? await one(`UPDATE zones SET name_ar=$1,name_en=$2,governorate=$3,kind=$4,polygon=$5,min_lat=$6,max_lat=$7,min_lng=$8,max_lng=$9,is_active=$10,
-                     accepting_orders=$11,hours=$12,required_captains=$13,color=$14 WHERE id=$15 RETURNING *`, [...vals, id], c)
-      : await one(`INSERT INTO zones(name_ar,name_en,governorate,kind,polygon,min_lat,max_lat,min_lng,max_lng,is_active,accepting_orders,hours,required_captains,color)
-                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`, vals, c);
+                     accepting_orders=$11,hours=$12,required_captains=$13,color=$14,branch_id=$15 WHERE id=$16 RETURNING *`, [...vals, id], c)
+      : await one(`INSERT INTO zones(name_ar,name_en,governorate,kind,polygon,min_lat,max_lat,min_lng,max_lng,is_active,accepting_orders,hours,required_captains,color,branch_id)
+                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`, vals, c);
     if (!z) throw notFound();
     if (Array.isArray(req.body.captain_ids)) {
       await q("DELETE FROM captain_zones WHERE zone_id=$1", [z.id], c);
       for (const cid of req.body.captain_ids) await q("INSERT INTO captain_zones VALUES ($1,$2) ON CONFLICT DO NOTHING", [cid, z.id], c);
+    }
+    // Captains follow their zones' branch.
+    if (Array.isArray(req.body.captain_ids) || (before && before.branch_id !== z.branch_id)) {
+      const caps = await q<{ captain_id: string }>("SELECT captain_id FROM captain_zones WHERE zone_id=$1", [z.id], c);
+      for (const k of caps) await syncCaptainBranch(c, k.captain_id);
     }
     await audit(c, req, id ? "zone.update" : "zone.create", "zone", z.id, before, b);
     return z;
@@ -470,6 +537,7 @@ async function saveZone(req: Request, id: number | null) {
 adminRouter.post("/zones", requirePerm("zones.manage"), async (req, res) => res.status(201).json(await saveZone(req, null)));
 adminRouter.put("/zones/:id", requirePerm("zones.manage"), async (req, res) => res.json(await saveZone(req, Number(String(req.params.id)))));
 adminRouter.delete("/zones/:id", requirePerm("zones.manage"), async (req, res) => {
+  await scopeZone(req, Number(String(req.params.id)));
   const used = await one("SELECT 1 FROM orders WHERE zone_id=$1 LIMIT 1", [String(req.params.id)]);
   if (used) { await q("UPDATE zones SET is_active=false WHERE id=$1", [String(req.params.id)]); }
   else await q("DELETE FROM zones WHERE id=$1", [String(req.params.id)]);
@@ -734,7 +802,8 @@ adminRouter.put("/settings/:key", requirePerm("settings.manage"), async (req, re
 adminRouter.get("/roles", async (_req, res) => res.json(await q("SELECT * FROM admin_roles ORDER BY id")));
 export const ALL_PERMISSIONS = ["dashboard.view", "map.view", "orders.view", "orders.manage", "orders.refund", "customers.view", "customers.manage",
   "wallets.adjust", "captains.view", "captains.manage", "captains.finance", "rewards.manage", "zones.manage", "catalog.manage", "subscriptions.manage",
-  "loyalty.manage", "payments.manage", "finance.view", "notifications.send", "content.manage", "settings.manage", "staff.manage", "audit.view", "companies.manage"];
+  "loyalty.manage", "payments.manage", "finance.view", "notifications.send", "content.manage", "settings.manage", "staff.manage", "audit.view", "companies.manage",
+  "branches.manage", "branch.prices", "branch.statements"];
 adminRouter.get("/permissions", (_req, res) => res.json(ALL_PERMISSIONS));
 adminRouter.post("/roles", requirePerm("staff.manage"), async (req, res) => {
   const b = parse(z.object({ key: t(2, 40), name_ar: t(), name_en: t(), permissions: z.array(z.enum(ALL_PERMISSIONS as [string, ...string[]])) }), req.body);
@@ -763,28 +832,34 @@ const dupStaff = (e: any): never => {
   throw e;
 };
 adminRouter.get("/staff", requirePerm("staff.manage"), async (_req, res) => {
-  res.json(await q("SELECT a.id, a.name, a.email, a.phone, a.is_active, a.last_login_at, a.created_at, a.role_id, r.name_ar AS role_name_ar FROM admins a JOIN admin_roles r ON r.id=a.role_id ORDER BY a.created_at"));
+  res.json(await q(`SELECT a.id, a.name, a.email, a.phone, a.is_active, a.last_login_at, a.created_at, a.role_id, r.name_ar AS role_name_ar,
+                           a.branch_id, b.name_ar AS branch_name_ar
+                      FROM admins a JOIN admin_roles r ON r.id=a.role_id LEFT JOIN branches b ON b.id=a.branch_id ORDER BY a.created_at`));
 });
 adminRouter.post("/staff", requirePerm("staff.manage"), async (req, res) => {
   const b = parse(z.object({ name: t(2, 80), email: z.string().email(), password: z.string().min(10).max(200), role_id: z.coerce.number().int(),
-    phone: z.string().max(30).optional() }), req.body);
+    phone: z.string().max(30).optional(), branch_id: z.coerce.number().int().positive().nullable().optional() }), req.body);
   const phone = staffPhone(b.phone);
-  const a = await one("INSERT INTO admins(name,email,password_hash,role_id,phone) VALUES ($1,lower($2),$3,$4,$5) RETURNING id, name, email, phone, role_id",
-    [b.name, b.email, await hashPassword(b.password), b.role_id, phone]).catch(dupStaff);
+  const a = await one("INSERT INTO admins(name,email,password_hash,role_id,phone,branch_id) VALUES ($1,lower($2),$3,$4,$5,$6) RETURNING id, name, email, phone, role_id, branch_id",
+    [b.name, b.email, await hashPassword(b.password), b.role_id, phone, b.branch_id ?? null]).catch(dupStaff);
   await audit(pool, req, "staff.create", "admins", a.id, null, { name: b.name, email: b.email, role_id: b.role_id, phone });
   res.status(201).json(a);
 });
 adminRouter.put("/staff/:id", requirePerm("staff.manage"), async (req, res) => {
   const b = parse(z.object({ name: t(2, 80).optional(), role_id: z.coerce.number().int().optional(), is_active: z.boolean().optional(),
-    password: z.string().min(10).max(200).optional(), phone: z.string().max(30).optional() }), req.body);
+    password: z.string().min(10).max(200).optional(), phone: z.string().max(30).optional(),
+    branch_id: z.coerce.number().int().positive().nullable().optional() }), req.body);
+  if (String(req.params.id) === aid(req) && b.branch_id !== undefined) throw bad("self", "لا يمكنك تغيير فرعك بنفسك");
   if (String(req.params.id) === aid(req) && (b.is_active === false || b.role_id)) throw bad("self", "لا يمكنك تعطيل حسابك أو تغيير دورك بنفسك");
-  const before = await one("SELECT id, name, role_id, is_active, phone FROM admins WHERE id=$1", [String(req.params.id)]);
+  const before = await one("SELECT id, name, role_id, is_active, phone, branch_id FROM admins WHERE id=$1", [String(req.params.id)]);
   if (!before) throw notFound();
   const phone = b.phone === undefined ? before.phone : staffPhone(b.phone);
   await q(`UPDATE admins SET name=COALESCE($2,name), role_id=COALESCE($3,role_id), is_active=COALESCE($4,is_active),
-                  password_hash=COALESCE($5,password_hash), phone=$6 WHERE id=$1`,
-    [String(req.params.id), b.name ?? null, b.role_id ?? null, b.is_active ?? null, b.password ? await hashPassword(b.password) : null, phone]).catch(dupStaff);
-  if (b.is_active === false || b.password) await q("UPDATE sessions SET revoked_at=now() WHERE subject_type='admin' AND subject_id=$1 AND revoked_at IS NULL", [String(req.params.id)]);
+                  password_hash=COALESCE($5,password_hash), phone=$6, branch_id = CASE WHEN $7 THEN $8::int ELSE branch_id END WHERE id=$1`,
+    [String(req.params.id), b.name ?? null, b.role_id ?? null, b.is_active ?? null, b.password ? await hashPassword(b.password) : null, phone,
+      b.branch_id !== undefined, b.branch_id ?? null]).catch(dupStaff);
+  // Moving an account between branches (or to the head office) signs it out, so its next session has the new scope.
+  if (b.is_active === false || b.password || (b.branch_id !== undefined && (b.branch_id ?? null) !== before.branch_id)) await q("UPDATE sessions SET revoked_at=now() WHERE subject_type='admin' AND subject_id=$1 AND revoked_at IS NULL", [String(req.params.id)]);
   await audit(pool, req, "staff.update", "admins", String(req.params.id), before, { ...b, password: b.password ? "••••" : undefined });
   res.json({ ok: true });
 });

@@ -56,32 +56,37 @@ export async function captainStats(captainId: string, now = new Date()) {
   };
 }
 
-export async function adminDashboard() {
+export async function adminDashboard(branchId: number | null = null) {
   const dayStart = periodStart("day");
+  // $2: a branch (only its orders, captains and customers), or null for everything.
+  const O = "($2::int IS NULL OR branch_id = $2)";
   const counts = await one(
-    `SELECT (SELECT count(*)::int FROM users) AS customers,
-            (SELECT count(*)::int FROM captains) AS captains,
-            (SELECT count(*)::int FROM captains WHERE status='active' AND is_online
+    `SELECT (SELECT count(*)::int FROM users u WHERE $2::int IS NULL OR u.branch_id = $2
+               OR EXISTS (SELECT 1 FROM orders o WHERE o.user_id=u.id AND o.branch_id=$2)) AS customers,
+            (SELECT count(*)::int FROM captains WHERE ${O}) AS captains,
+            (SELECT count(*)::int FROM captains WHERE status='active' AND is_online AND ${O}
                AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.captain_id=captains.id AND o.status IN ('accepted','en_route','arrived','washing'))) AS captains_available,
-            (SELECT count(*)::int FROM captains WHERE NOT is_online) AS captains_offline,
-            (SELECT count(DISTINCT captain_id)::int FROM orders WHERE status IN ('accepted','en_route','arrived','washing')) AS captains_busy,
-            (SELECT count(*)::int FROM orders WHERE status IN ('awaiting_payment','received','searching','no_captain')) AS orders_new,
-            (SELECT count(*)::int FROM orders WHERE status IN ('accepted','en_route','arrived','washing')) AS orders_active,
-            (SELECT count(*)::int FROM orders WHERE status='closed') AS orders_completed,
-            (SELECT count(*)::int FROM orders WHERE status='cancelled') AS orders_cancelled,
-            (SELECT count(*)::int FROM orders WHERE status='closed' AND closed_at >= $1) AS washes_today,
-            (SELECT COALESCE(sum(total - refunded_amount),0)::bigint FROM orders WHERE status='closed') AS sales,
-            (SELECT COALESCE(sum(total - refunded_amount),0)::bigint FROM orders WHERE status='closed' AND closed_at >= $1) AS sales_today,
-            (SELECT COALESCE(sum(subtotal),0)::bigint FROM orders WHERE status='closed') AS gross_sales,
-            (SELECT balance FROM ledger_accounts WHERE owner_type='system' AND kind='company_revenue') AS company_revenue,
-            (SELECT COALESCE(sum(balance),0)::bigint FROM ledger_accounts WHERE owner_type='customer' AND kind='wallet') AS wallets_total,
-            (SELECT COALESCE(sum(balance),0)::bigint FROM ledger_accounts WHERE owner_type='captain') AS captain_balances,
-            (SELECT count(*)::int FROM customer_subscriptions WHERE status='active' AND expires_at > now()) AS subscriptions_active,
-            (SELECT count(*)::int FROM withdrawals WHERE status='requested') AS withdrawals_pending`, [dayStart]);
+            (SELECT count(*)::int FROM captains WHERE NOT is_online AND ${O}) AS captains_offline,
+            (SELECT count(DISTINCT captain_id)::int FROM orders WHERE status IN ('accepted','en_route','arrived','washing') AND ${O}) AS captains_busy,
+            (SELECT count(*)::int FROM orders WHERE status IN ('awaiting_payment','received','searching','no_captain') AND ${O}) AS orders_new,
+            (SELECT count(*)::int FROM orders WHERE status IN ('accepted','en_route','arrived','washing') AND ${O}) AS orders_active,
+            (SELECT count(*)::int FROM orders WHERE status='closed' AND ${O}) AS orders_completed,
+            (SELECT count(*)::int FROM orders WHERE status='cancelled' AND ${O}) AS orders_cancelled,
+            (SELECT count(*)::int FROM orders WHERE status='closed' AND closed_at >= $1 AND ${O}) AS washes_today,
+            (SELECT COALESCE(sum(total - refunded_amount),0)::bigint FROM orders WHERE status='closed' AND ${O}) AS sales,
+            (SELECT COALESCE(sum(total - refunded_amount),0)::bigint FROM orders WHERE status='closed' AND closed_at >= $1 AND ${O}) AS sales_today,
+            (SELECT COALESCE(sum(subtotal),0)::bigint FROM orders WHERE status='closed' AND ${O}) AS gross_sales,
+            CASE WHEN $2::int IS NULL THEN (SELECT balance FROM ledger_accounts WHERE owner_type='system' AND kind='company_revenue') END AS company_revenue,
+            CASE WHEN $2::int IS NULL THEN (SELECT COALESCE(sum(balance),0)::bigint FROM ledger_accounts WHERE owner_type='customer' AND kind='wallet') END AS wallets_total,
+            (SELECT COALESCE(sum(a.balance),0)::bigint FROM ledger_accounts a JOIN captains c ON c.id=a.owner_id
+              WHERE a.owner_type='captain' AND ($2::int IS NULL OR c.branch_id = $2)) AS captain_balances,
+            CASE WHEN $2::int IS NULL THEN (SELECT count(*)::int FROM customer_subscriptions WHERE status='active' AND expires_at > now()) END AS subscriptions_active,
+            (SELECT count(*)::int FROM withdrawals w JOIN captains c ON c.id=w.captain_id WHERE w.status='requested' AND ($2::int IS NULL OR c.branch_id = $2)) AS withdrawals_pending`,
+    [dayStart, branchId]);
   return counts;
 }
 
-export async function salesSeries(period: "daily" | "weekly" | "monthly") {
+export async function salesSeries(period: "daily" | "weekly" | "monthly", branchId: number | null = null) {
   const spec = { daily: { trunc: "day", n: 30, step: "1 day" }, weekly: { trunc: "week", n: 12, step: "1 week" }, monthly: { trunc: "month", n: 12, step: "1 month" } }[period];
   return q(
     `WITH buckets AS (
@@ -92,6 +97,6 @@ export async function salesSeries(period: "daily" | "weekly" | "monthly") {
             COALESCE(sum(o.commission) FILTER (WHERE o.status='closed'), 0)::bigint AS commission,
             count(o.id) FILTER (WHERE o.status='closed')::int AS orders,
             count(o.id) FILTER (WHERE o.status='cancelled')::int AS cancelled
-       FROM buckets LEFT JOIN orders o ON date_trunc('${spec.trunc}', o.created_at AT TIME ZONE 'Asia/Baghdad') = b
-      GROUP BY b ORDER BY b`);
+       FROM buckets LEFT JOIN orders o ON date_trunc('${spec.trunc}', o.created_at AT TIME ZONE 'Asia/Baghdad') = b AND ($1::int IS NULL OR o.branch_id = $1)
+      GROUP BY b ORDER BY b`, [branchId]);
 }

@@ -10,6 +10,7 @@ import { sweepHelpers } from "./services/helpers.js";
 import { activateDueBookings, lateWatch } from "./services/booking.js";
 import { cancelOrder } from "./services/orders.js";
 import { autoInvoice } from "./services/company.js";
+import { autoStatements } from "./services/branches.js";
 
 /**
  * Background work. Only the instance holding the Postgres advisory lock runs it, so any number of API
@@ -59,6 +60,7 @@ export function startJobs() {
   });
   every(10 * 60_000, "rewards", () => evaluateRewards());
   every(30 * 60_000, "company-invoices", autoInvoice);
+  every(30 * 60_000, "branch-statements", autoStatements);
   every(60 * 60_000, "location-purge", purgeLocationHistory);
 
   return async () => {

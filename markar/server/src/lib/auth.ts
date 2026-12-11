@@ -6,7 +6,14 @@ import { randomToken, sha256 } from "./crypto.js";
 import { AppError, forbidden, unauthorized } from "./errors.js";
 
 export type SubjectType = "customer" | "captain" | "admin";
-export type AuthInfo = { type: SubjectType; id: string; sid: string; perms?: string[]; name?: string };
+export type AuthInfo = { type: SubjectType; id: string; sid: string; perms?: string[]; name?: string; branchId?: number | null };
+
+/**
+ * What a branch's staff may ever do, whatever their role says: their own branch's operations. Everything
+ * company-wide (settings, payments, content, catalog, staff, finance, loyalty) stays with the head office.
+ */
+export const BRANCH_PERMS = ["dashboard.view", "map.view", "orders.view", "orders.manage", "orders.refund", "customers.view", "customers.manage",
+  "captains.view", "captains.manage", "captains.finance", "zones.manage", "branch.prices", "branch.statements"];
 
 declare global {
   namespace Express { interface Request { auth?: AuthInfo } }
@@ -44,7 +51,7 @@ export async function revokeSession(sid: string) {
   await q("UPDATE sessions SET revoked_at=now() WHERE id=$1 AND revoked_at IS NULL", [sid]);
 }
 
-async function assertSubjectActive(type: SubjectType, id: string): Promise<{ perms?: string[]; name?: string }> {
+async function assertSubjectActive(type: SubjectType, id: string): Promise<{ perms?: string[]; name?: string; branchId?: number | null }> {
   if (type === "customer") {
     const u = await one("SELECT status FROM users WHERE id=$1", [id]);
     if (!u || u.status === "deleted") throw unauthorized();
@@ -57,10 +64,12 @@ async function assertSubjectActive(type: SubjectType, id: string): Promise<{ per
     if (c.status === "suspended") throw new AppError(403, "account_suspended", "تم إيقاف حسابك. تواصل مع الدعم.");
     return {};
   }
-  const a = await one<{ is_active: boolean; permissions: string[]; name: string }>(
-    "SELECT a.is_active, a.name, r.permissions FROM admins a JOIN admin_roles r ON r.id=a.role_id WHERE a.id=$1", [id]);
+  const a = await one<{ is_active: boolean; permissions: string[]; name: string; branch_id: number | null }>(
+    "SELECT a.is_active, a.name, a.branch_id, r.permissions FROM admins a JOIN admin_roles r ON r.id=a.role_id WHERE a.id=$1", [id]);
   if (!a || !a.is_active) throw unauthorized();
-  return { perms: a.permissions, name: a.name };
+  if (a.branch_id == null) return { perms: a.permissions, name: a.name, branchId: null };
+  const all = a.permissions.includes("*");
+  return { perms: BRANCH_PERMS.filter((p) => all || a.permissions.includes(p)), name: a.name, branchId: a.branch_id };
 }
 
 /** Verifies an access token and that its session is still live (revocation takes effect immediately). */

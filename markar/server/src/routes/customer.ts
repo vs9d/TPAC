@@ -18,7 +18,8 @@ import { orderPhotos } from "../services/media.js";
 import { chatRouter } from "../services/chat.js";
 import { spin, wheelState } from "../services/wheel.js";
 import { customerCompanyRouter, MY_VEHICLE } from "../services/company.js";
-import { coverageAt } from "../services/zones.js";
+import { branchAt, coverageAt } from "../services/zones.js";
+import { joinWaitlist } from "../services/branches.js";
 import { refreshPayment, startPayment, startTopup } from "../services/payments/index.js";
 import { quote } from "../services/pricing.js";
 
@@ -182,11 +183,17 @@ const orderBase = {
   subscriptionId: zId.nullable().optional(), creditId: zId.nullable().optional(), secondCaptain: z.boolean().optional(),
 };
 
+// «سجلني»: tell me when mrcar opens in my city.
+customerRouter.post("/branches/:id/waitlist", async (req, res) => {
+  res.json(await joinWaitlist(uid(req), parse(z.coerce.number().int().positive(), req.params.id)));
+});
+
 customerRouter.post("/quote", async (req, res) => {
-  const b = parse(z.object({ vehicleId: zId, ...orderBase }), req.body);
+  const b = parse(z.object({ vehicleId: zId, ...orderBase, lat: zLat.optional(), lng: zLng.optional() }), req.body);
   const v = await one(`SELECT v.vehicle_type_id, v.company_id FROM customer_vehicles v WHERE v.id=$1 AND v.deleted_at IS NULL AND ${MY_VEHICLE}`, [b.vehicleId, uid(req)]);
   if (!v) throw bad("vehicle_not_found", "اختر سيارة");
-  res.json(await quote(pool, uid(req), { ...b, vehicleTypeId: v.vehicle_type_id }));
+  const branchId = b.lat != null && b.lng != null ? await branchAt(pool, b.lat, b.lng) : null;
+  res.json(await quote(pool, uid(req), { ...b, vehicleTypeId: v.vehicle_type_id, branchId }));
 });
 
 customerRouter.post("/orders", async (req, res) => {

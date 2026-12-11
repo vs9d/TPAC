@@ -60,7 +60,7 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
     const qt = await quote(c, userId, {
       vehicleTypeId: vehicle.vehicle_type_id, serviceId: input.serviceId, addonIds: input.addonIds,
       paymentMethod: input.paymentMethod, promoCode: input.promoCode, pointsToUse: input.pointsToUse,
-      subscriptionId: input.subscriptionId, creditId: input.creditId, secondCaptain: input.secondCaptain,
+      subscriptionId: input.subscriptionId, creditId: input.creditId, secondCaptain: input.secondCaptain, branchId: zone?.branch_id ?? null,
     }, true);
     if (input.paymentMethod === "gateway" && qt.total <= 0) throw bad("nothing_to_pay", "المبلغ صفر، اختر طريقة دفع أخرى");
     if (qt.company) await assertCompanyCredit(c, qt.company.id, qt.total); // the company row is locked by quote()
@@ -72,8 +72,8 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
         `INSERT INTO orders(user_id, vehicle_id, vehicle_type_id, vehicle_snapshot, service_id, addon_ids, items, lat, lng, address_text, notes,
                             zone_id, status, payment_method, payment_status, gateway, subtotal, promo_discount, tier_discount, points_discount, total,
                             promo_id, points_redeemed, subscription_id, credit_id, gross_value, client_key, scheduled_at, duration_min,
-                            company_id, company_discount, captains_needed, extra_captain_fee)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33) RETURNING *`,
+                            company_id, company_discount, captains_needed, extra_captain_fee, branch_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34) RETURNING *`,
         [userId, vehicle.id, vehicle.vehicle_type_id,
           JSON.stringify({ make: vehicle.make, model: vehicle.model, year: vehicle.year, color: vehicle.color, plate: vehicle.plate, type_ar: vehicle.type_ar, type_en: vehicle.type_en,
             ...(qt.company ? { company: qt.company.name } : {}) }),
@@ -82,11 +82,14 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
           input.paymentMethod === "gateway" ? (input.gateway ?? null) : null,
           qt.subtotal, qt.promoDiscount, qt.tierDiscount, qt.pointsDiscount, qt.total, qt.promoId, qt.pointsUsed,
           input.paymentMethod === "subscription" ? input.subscriptionId : null, input.paymentMethod === "credit" ? input.creditId : null,
-          qt.grossValue, input.clientKey ?? null, start, minutes, qt.company?.id ?? null, qt.companyDiscount, qt.captainsNeeded, qt.extraCaptainFee], c);
+          qt.grossValue, input.clientKey ?? null, start, minutes, qt.company?.id ?? null, qt.companyDiscount, qt.captainsNeeded, qt.extraCaptainFee,
+          zone?.branch_id ?? null], c);
     } catch (e: any) {
       if (e?.code === "23505" && e?.constraint === "orders_client_key") throw conflict("duplicate_order", "تم إرسال هذا الطلب مسبقاً");
       throw e;
     }
+    // A customer's first order in a branch city makes them that branch's customer.
+    if (zone?.branch_id) await q("UPDATE users SET branch_id=$2 WHERE id=$1 AND branch_id IS NULL", [userId, zone.branch_id], c);
 
     // An appointment takes a captain's time now (released again if payment never arrives).
     if (start) {

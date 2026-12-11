@@ -28,13 +28,14 @@ export async function startSocket(http: HttpServer) {
     const a = socket.data.auth;
     if (a.type === "customer") socket.join(rooms.customer(a.id));
     if (a.type === "captain") socket.join(rooms.captain(a.id));
-    if (a.type === "admin" && (can(a, "map.view") || can(a, "orders.view") || can(a, "dashboard.view"))) socket.join(rooms.admins);
+    if (a.type === "admin" && (can(a, "map.view") || can(a, "orders.view") || can(a, "dashboard.view"))) socket.join(a.branchId ? rooms.branch(a.branchId) : rooms.admins);
 
     // Customers (their own orders) and staff can subscribe to an order's live channel.
     socket.on("order:watch", async (orderId: string, ack?: (r: unknown) => void) => {
       try {
-        const o = await one("SELECT user_id FROM orders WHERE id=$1", [orderId]);
-        const ok = !!o && ((a.type === "customer" && o.user_id === a.id) || (a.type === "admin" && can(a, "orders.view")));
+        const o = await one("SELECT user_id, branch_id FROM orders WHERE id=$1", [orderId]);
+        const ok = !!o && ((a.type === "customer" && o.user_id === a.id)
+          || (a.type === "admin" && can(a, "orders.view") && (!a.branchId || o.branch_id === a.branchId)));
         if (ok) socket.join(rooms.order(orderId));
         ack?.({ ok });
       } catch { ack?.({ ok: false }); }

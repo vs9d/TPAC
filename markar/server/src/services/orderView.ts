@@ -1,5 +1,5 @@
 import { one, q, type Db } from "../db/pool.js";
-import { emit, rooms } from "../realtime/bus.js";
+import { emit, rooms, emitStaff } from "../realtime/bus.js";
 import { liveOnOrder, liveState } from "./liveActivity.js";
 
 export const ACTIVE_CAPTAIN_STATUSES = ["accepted", "en_route", "arrived", "washing"] as const;
@@ -29,7 +29,8 @@ export async function loadOrder(db: Db, id: string) {
             c.rating_avg AS captain_rating, c.rating_count AS captain_rating_count, c.vehicle AS captain_vehicle,
             c.lat AS captain_lat, c.lng AS captain_lng, c.heading AS captain_heading, c.location_at AS captain_location_at,
             z.name_ar AS zone_name_ar, co.name AS company_name,
-            h.name AS helper_name, h.phone AS helper_phone, h.photo_url AS helper_photo, h.rating_avg AS helper_rating
+            h.name AS helper_name, h.phone AS helper_phone, h.photo_url AS helper_photo, h.rating_avg AS helper_rating,
+            br.name_ar AS branch_name_ar, br.name_en AS branch_name_en, br.support_phone AS branch_support_phone, br.support_whatsapp AS branch_support_whatsapp
        FROM orders o
        JOIN services s ON s.id = o.service_id
        JOIN vehicle_types vt ON vt.id = o.vehicle_type_id
@@ -38,6 +39,7 @@ export async function loadOrder(db: Db, id: string) {
        LEFT JOIN captains h ON h.id = o.helper_id
        LEFT JOIN zones z ON z.id = o.zone_id
        LEFT JOIN companies co ON co.id = o.company_id
+       LEFT JOIN branches br ON br.id = o.branch_id
       WHERE o.id = $1`, [id], db);
 }
 
@@ -78,7 +80,7 @@ export async function broadcastOrder(db: Db, orderId: string) {
   emit([rooms.customer(o.user_id), rooms.order(o.id)], "order:update", forAudience(o, "customer"));
   if (o.captain_id) emit(rooms.captain(o.captain_id), "order:update", forAudience(o, "captain"));
   if (o.helper_id) emit(rooms.captain(o.helper_id), "order:update", { ...forAudience(o, "captain"), role: "helper" });
-  emit(rooms.admins, "admin:order", forAudience(o, "admin"));
+  emitStaff(o.branch_id, "admin:order", forAudience(o, "admin"));
   void liveOnOrder(o).catch((e) => console.error("live activity", (e as Error).message));
   return o;
 }
