@@ -14,6 +14,8 @@ import { apnsLiveActivity, apnsReady } from "./nativePush.js";
 export type LiveState = {
   status: string; step: number; title: string; subtitle: string;
   etaAt?: number; distanceM?: number; captainName?: string;
+  /** Where the bike is on the line, 0 … 1. */
+  progress: number;
 };
 
 const LIVE = ["accepted", "en_route", "arrived", "washing"];
@@ -23,6 +25,18 @@ const TITLE: Record<string, string> = {
   accepted: "تم تأكيد طلبك", en_route: "الكابتن في الطريق إليك", arrived: "الكابتن وصل إلى موقعك",
   washing: "بدأت عملية غسل السيارة", completed: "اكتملت عملية الغسيل", closed: "تم إنهاء الطلب", cancelled: "تم إلغاء الطلب",
 };
+
+const FIXED: Record<string, number> = { accepted: 0.06, arrived: 0.8, washing: 0.9, completed: 1, closed: 1, cancelled: 0 };
+// the distance an order's captain started driving from, so the bike moves as that distance shrinks
+const startDist = new Map<string, number>();
+
+function progressOf(o: any, dist: number | null) {
+  if (o.status !== "en_route") { if (["completed", "closed", "cancelled"].includes(o.status)) startDist.delete(o.id); return FIXED[o.status] ?? 0; }
+  if (dist == null) return 0.12;
+  const from = Math.max(startDist.get(o.id) ?? 0, dist, 500);
+  startDist.set(o.id, from);
+  return Math.round((0.12 + 0.6 * (1 - dist / from)) * 100) / 100; // 0.12 … 0.72 while driving
+}
 
 export function minutesAr(sec: number) {
   const m = Math.max(1, Math.round(sec / 60));
@@ -50,7 +64,7 @@ export function liveState(o: any): LiveState | null {
     case "completed": case "closed": subtitle = "شكراً لك! قيّم الكابتن من التطبيق"; break;
     case "cancelled": subtitle = "تقدر تطلب من جديد بأي وقت"; break;
   }
-  const s: LiveState = { status: o.status, step: STEP[o.status] ?? 1, title: TITLE[o.status] ?? "", subtitle };
+  const s: LiveState = { status: o.status, step: STEP[o.status] ?? 1, title: TITLE[o.status] ?? "", subtitle, progress: progressOf(o, dist) };
   if (eta != null) s.etaAt = Math.round(Date.now() / 1000 + eta);
   if (dist != null) s.distanceM = Math.round(dist);
   if (name) s.captainName = name;

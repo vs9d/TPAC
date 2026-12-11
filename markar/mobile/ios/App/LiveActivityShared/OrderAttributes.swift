@@ -18,10 +18,13 @@ public struct OrderAttributes: ActivityAttributes {
         public var etaAt: Double?
         public var distanceM: Int?
         public var captainName: String?
+        /// How far along the line the bike is, 0 (just accepted) … 1 (done). Falls back to `step` when missing.
+        public var progress: Double?
 
-        public init(status: String, step: Int, title: String, subtitle: String, etaAt: Double? = nil, distanceM: Int? = nil, captainName: String? = nil) {
+        public init(status: String, step: Int, title: String, subtitle: String, etaAt: Double? = nil, distanceM: Int? = nil,
+                    captainName: String? = nil, progress: Double? = nil) {
             self.status = status; self.step = step; self.title = title; self.subtitle = subtitle
-            self.etaAt = etaAt; self.distanceM = distanceM; self.captainName = captainName
+            self.etaAt = etaAt; self.distanceM = distanceM; self.captainName = captainName; self.progress = progress
         }
     }
 

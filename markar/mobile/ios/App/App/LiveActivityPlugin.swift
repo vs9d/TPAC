@@ -179,6 +179,7 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             subtitle: o["subtitle"] as? String ?? "",
             etaAt: num("etaAt"),
             distanceM: num("distanceM").map { Int($0) },
-            captainName: o["captainName"] as? String)
+            captainName: o["captainName"] as? String,
+            progress: num("progress"))
     }
 }

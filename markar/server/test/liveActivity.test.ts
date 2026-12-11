@@ -23,7 +23,10 @@ describe("iPhone Live Activity (lock screen order tracking)", () => {
     expect(liveState({ status: "searching" })).toBeNull();
     expect(liveState({ status: "accepted", captain_name: "علي حسن", captain_id: "x" })).toMatchObject({ step: 1, title: "تم تأكيد طلبك", subtitle: "الكابتن علي يستعد للتوجه إليك", captainName: "علي" });
     const r = liveState({ status: "en_route", eta_seconds: 420, distance_m: 2300, captain_id: "x" })!;
-    expect(r).toMatchObject({ step: 2, subtitle: "يوصل خلال 7 دقائق · 2.3 كم", distanceM: 2300 });
+    expect(r).toMatchObject({ step: 2, subtitle: "يوصل خلال 7 دقائق · 2.3 كم", distanceM: 2300, progress: 0.12 });
+    expect(liveState({ id: "o1", status: "en_route", distance_m: 4000, captain_id: "x" })!.progress).toBe(0.12);
+    expect(liveState({ id: "o1", status: "en_route", distance_m: 1000, captain_id: "x" })!.progress).toBe(0.57);
+    expect(liveState({ id: "o1", status: "arrived", captain_id: "x" })!.progress).toBe(0.8);
     expect(Math.abs(r.etaAt! - (Date.now() / 1000 + 420))).toBeLessThan(5);
     expect(liveState({ status: "completed", captain_id: "x" })).toMatchObject({ step: 5, title: "اكتملت عملية الغسيل" });
     expect(minutesAr(60)).toBe("دقيقة"); expect(minutesAr(120)).toBe("دقيقتين"); expect(minutesAr(900)).toBe("15 دقيقة");

@@ -22,7 +22,7 @@ if ENV["WITH_EXTENSION"] == "1"
   ext = pr.new_target(:app_extension, "MrcarLiveActivity", :ios, "16.2")
   ext.source_build_phase.add_file_reference(file_ref(pr, "LiveActivity/MrcarLiveActivity.swift"), true)
   ext.source_build_phase.add_file_reference(shared, true)
-  ext.resources_build_phase.add_file_reference(file_ref(pr, "LiveActivity/mrcar-logo.png"), true)
+  %w[mrcar-logo.png mrcar-bike.png].each { |f| ext.resources_build_phase.add_file_reference(file_ref(pr, "LiveActivity/#{f}"), true) }
   %w[SwiftUI WidgetKit ActivityKit].each do |fw|
     ref = pr.frameworks_group.new_file("System/Library/Frameworks/#{fw}.framework", :sdk_root)
     ext.frameworks_build_phase.add_file_reference(ref, true)

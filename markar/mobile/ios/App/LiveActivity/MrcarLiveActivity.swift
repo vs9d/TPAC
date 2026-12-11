@@ -11,7 +11,6 @@ struct MrcarWidgets: WidgetBundle {
 
 private let sun = Color(red: 254 / 255, green: 202 / 255, blue: 2 / 255)
 private let ink = Color(red: 17 / 255, green: 17 / 255, blue: 20 / 255)
-private let steps = ["تأكيد", "بالطريق", "وصل", "غسيل", "تم"]
 
 @available(iOS 16.2, *)
 struct OrderLiveActivity: Widget {
@@ -36,16 +35,14 @@ struct OrderLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    StepsBar(step: ctx.state.step, cancelled: ctx.state.status == "cancelled")
-                        .environment(\.layoutDirection, .rightToLeft)
-                        .padding(.top, 6)
+                    TrackLine(state: ctx.state, bikeWidth: 32).padding(.top, 6).padding(.horizontal, 4)
                 }
             } compactLeading: {
-                Logo(size: 22)
+                Bike(width: 30)
             } compactTrailing: {
                 EtaBadge(state: ctx.state, big: false)
             } minimal: {
-                Logo(size: 22)
+                Bike(width: 24)
             }
             .keylineTint(sun)
         }
@@ -101,25 +98,51 @@ func icon(for status: String) -> String {
     }
 }
 
-struct StepsBar: View {
-    let step: Int
-    let cancelled: Bool
+/// The small mrcar bike (yellow/teal with the mrcar box), facing the way it drives.
+struct Bike: View {
+    var width: CGFloat
     var body: some View {
-        VStack(spacing: 5) {
-            HStack(spacing: 4) {
-                ForEach(0..<steps.count, id: \.self) { i in
-                    Capsule().fill(cancelled ? Color.red.opacity(0.7) : (i < step ? sun : Color.white.opacity(0.18)))
-                        .frame(height: 5)
-                }
-            }
-            HStack(spacing: 4) {
-                ForEach(0..<steps.count, id: \.self) { i in
-                    Text(steps[i]).font(.system(size: 10, weight: i + 1 == step ? .bold : .regular))
-                        .foregroundColor(i < step ? .white : .white.opacity(0.45))
-                        .frame(maxWidth: .infinity)
-                }
+        if let img = UIImage(named: "mrcar-bike") {
+            Image(uiImage: img).resizable().scaledToFit().frame(width: width, height: width * 2 / 3)
+        } else {
+            Image(systemName: "bicycle").font(.system(size: width * 0.5, weight: .bold)).foregroundColor(sun).frame(width: width, height: width * 2 / 3)
+        }
+    }
+}
+
+/// One line from the captain's start (right) to the customer (left), with the bike riding along it.
+@available(iOS 16.2, *)
+struct TrackLine: View {
+    let state: OrderAttributes.ContentState
+    var bikeWidth: CGFloat = 36
+
+    private var progress: Double {
+        if let p = state.progress { return min(max(p, 0), 1) }
+        switch state.step { case 1: return 0.06; case 2: return 0.35; case 3: return 0.8; case 4: return 0.9; case 5: return 1; default: return 0 }
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width
+            let bh = bikeWidth * 2 / 3
+            let pin: CGFloat = 18
+            let lineY = bh - 3
+            let room = max(0, w - bikeWidth - pin - 2)
+            let bikeX = pin + 2 + CGFloat(1 - progress) * room
+            let cancelled = state.status == "cancelled"
+            ZStack(alignment: .topLeading) {
+                Capsule().fill(Color.white.opacity(0.18))
+                    .frame(width: max(0, w - pin / 2), height: 4).offset(x: pin / 2, y: lineY)
+                Capsule().fill(cancelled ? Color.white.opacity(0.35) : sun)
+                    .frame(width: max(0, w - (bikeX + bikeWidth / 2)), height: 4).offset(x: bikeX + bikeWidth / 2, y: lineY)
+                Image(systemName: "mappin.circle.fill").font(.system(size: pin))
+                    .foregroundColor(progress >= 1 ? sun : .white.opacity(0.7))
+                    .frame(width: pin, height: pin).offset(x: 0, y: lineY + 2 - pin / 2)
+                Bike(width: bikeWidth).opacity(cancelled ? 0.4 : 1).offset(x: bikeX, y: 0)
             }
         }
+        .frame(height: bikeWidth * 2 / 3 + 6)
+        .environment(\.layoutDirection, .leftToRight)
     }
 }
 
@@ -138,7 +161,7 @@ struct LockScreenView: View {
                 Spacer(minLength: 6)
                 EtaBadge(state: state, big: true)
             }
-            StepsBar(step: state.step, cancelled: state.status == "cancelled")
+            TrackLine(state: state)
             HStack {
                 Text(attrs.service).font(.system(size: 11)).foregroundColor(.white.opacity(0.55)).lineLimit(1)
                 Spacer()
