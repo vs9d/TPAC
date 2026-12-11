@@ -41,8 +41,9 @@ export const config = {
   reviewCode: process.env.REVIEW_CODE || "",
   smsHttpUrl: process.env.SMS_HTTP_URL || "",
   smsHttpToken: process.env.SMS_HTTP_TOKEN || "",
-  publicUrl: env("PUBLIC_URL", hostUrl || "http://localhost:5173"),
-  apiPublicUrl: env("API_PUBLIC_URL", hostUrl || "http://localhost:4000"),
+  // Without a trailing slash: links are built as `${url}/api/...`, and "//api" would miss the API routes.
+  publicUrl: env("PUBLIC_URL", hostUrl || "http://localhost:5173").trim().replace(/\/+$/, ""),
+  apiPublicUrl: env("API_PUBLIC_URL", hostUrl || "http://localhost:4000").trim().replace(/\/+$/, ""),
   corsOrigins: (process.env.CORS_ORIGINS || hostUrl || "http://localhost:5173").split(",").map((s) => s.trim()),
   uploadDir: env("UPLOAD_DIR", "./uploads"),
   osrmUrl: process.env.OSRM_URL ?? "https://router.project-osrm.org",
