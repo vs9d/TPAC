@@ -50,6 +50,13 @@ export const config = {
   vapidPrivate: process.env.VAPID_PRIVATE_KEY || "",
   vapidSubject: process.env.VAPID_SUBJECT || "mailto:ops@markar.iq",
   sandboxGatewaySecret: env("SANDBOX_GATEWAY_SECRET", isProd ? "disabled" : "dev-sandbox-secret"),
+  // Al Qaseh card payment gateway. The defaults are its public test (UAT) environment.
+  alqaseh: {
+    clientId: (process.env.ALQASEH_CLIENT_ID || "").trim(),
+    secret: (process.env.ALQASEH_CLIENT_SECRET || "").trim(),
+    apiUrl: (process.env.ALQASEH_API_URL || "https://api-test.alqaseh.com/v1").trim().replace(/\/+$/, ""),
+    payUrl: (process.env.ALQASEH_PAY_URL || "https://pay-test.alqaseh.com").trim().replace(/\/+$/, ""),
+  },
   zaincash: {
     merchantId: process.env.ZAINCASH_MERCHANT_ID || "",
     secret: process.env.ZAINCASH_SECRET || "",

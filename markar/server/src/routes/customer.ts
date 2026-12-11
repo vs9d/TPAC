@@ -17,7 +17,7 @@ import { chatRouter } from "../services/chat.js";
 import { spin, wheelState } from "../services/wheel.js";
 import { customerCompanyRouter, MY_VEHICLE } from "../services/company.js";
 import { coverageAt } from "../services/zones.js";
-import { startPayment, startTopup } from "../services/payments/index.js";
+import { refreshPayment, startPayment, startTopup } from "../services/payments/index.js";
 import { quote } from "../services/pricing.js";
 
 export const customerRouter = Router();
@@ -270,8 +270,10 @@ customerRouter.post("/orders/:id/pay", async (req, res) => {
 });
 
 customerRouter.get("/payments/:id", async (req, res) => {
-  const p = await one("SELECT id, purpose, ref_id, amount, status, gateway, created_at FROM payments WHERE id=$1 AND user_id=$2", [String(req.params.id), uid(req)]);
-  if (!p) throw notFound();
+  const mine = await one("SELECT id, status FROM payments WHERE id=$1 AND user_id=$2", [String(req.params.id), uid(req)]);
+  if (!mine) throw notFound();
+  if (mine.status === "pending") await refreshPayment(mine.id).catch(() => {});
+  const p = await one("SELECT id, purpose, ref_id, amount, status, gateway, created_at FROM payments WHERE id=$1", [mine.id]);
   res.json(p);
 });
 

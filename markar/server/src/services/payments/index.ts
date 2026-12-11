@@ -12,6 +12,7 @@ import { post, sys, walletOf } from "../ledger.js";
 import { addPoints } from "../loyalty.js";
 import { Effects, notify } from "../notify.js";
 import { afterPlaced, markOrderPaid } from "../orders.js";
+import { alqasehGateway, alqasehLookup } from "./alqaseh.js";
 import { sandboxGateway } from "./sandbox.js";
 import { zaincashGateway } from "./zaincash.js";
 
@@ -24,7 +25,7 @@ export interface Gateway {
   createCheckout(p: { id: string; amount: number; description: string; returnUrl: string }): Promise<Checkout>;
 }
 
-const gateways: Record<string, Gateway> = { sandbox: sandboxGateway, zaincash: zaincashGateway };
+const gateways: Record<string, Gateway> = { sandbox: sandboxGateway, zaincash: zaincashGateway, alqaseh: alqasehGateway };
 
 export async function enabledGateways() {
   const rows = await q("SELECT key, name_ar, name_en, is_enabled, sort FROM payment_gateways ORDER BY sort");
@@ -97,3 +98,16 @@ export async function confirmPayment(v: Verified) {
 }
 
 export function gateway(key: string) { return gateways[key]; }
+
+/**
+ * Asks the gateway for a still-pending payment's real state and applies it (used while the customer waits on the return
+ * page, in case the redirect or webhook never arrives). Only gateways with a server-to-server lookup take part.
+ */
+export async function refreshPayment(paymentId: string) {
+  const p = await one("SELECT id, gateway, gateway_ref, status FROM payments WHERE id=$1", [paymentId]);
+  if (!p || !["created", "pending"].includes(p.status) || !p.gateway_ref) return;
+  if (p.gateway === "alqaseh" && alqasehGateway.available()) {
+    const v = await alqasehLookup(p.gateway_ref);
+    if (v.paymentId === p.id) await confirmPayment(v);
+  }
+}

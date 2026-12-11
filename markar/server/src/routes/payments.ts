@@ -3,6 +3,7 @@ import { config } from "../config.js";
 import { one } from "../db/pool.js";
 import { notFound } from "../lib/errors.js";
 import { confirmPayment } from "../services/payments/index.js";
+import { alqasehGateway, alqasehLookup, fromOrderId } from "../services/payments/alqaseh.js";
 import { sandboxGateway, sandboxSign, sandboxVerify } from "../services/payments/sandbox.js";
 import { zaincashVerify } from "../services/payments/zaincash.js";
 
@@ -43,4 +44,30 @@ paymentsRouter.get("/zaincash/return", async (req, res) => {
   const v = await zaincashVerify(String(req.query.token ?? ""));
   const p = await confirmPayment(v);
   res.redirect(303, returnTo(p));
+});
+
+// ---- Al Qaseh: the redirect and the webhook only say "look again"; the server-to-server lookup decides ----
+async function alqasehConfirm(paymentRef: string, rawOrderId: string) {
+  const orderId = fromOrderId(rawOrderId);
+  const p = await one("SELECT id, gateway_ref FROM payments WHERE gateway='alqaseh' AND (gateway_ref=$1 OR id::text=$2)", [paymentRef, orderId]);
+  if (!p?.gateway_ref) return null;
+  const v = await alqasehLookup(p.gateway_ref);
+  if (v.paymentId !== p.id) return null; // the gateway's record must point back at this payment
+  return confirmPayment(v);
+}
+
+paymentsRouter.get("/alqaseh/return", async (req, res) => {
+  if (!alqasehGateway.available()) throw notFound();
+  const ref = String(req.query.payment_id ?? ""), orderId = fromOrderId(String(req.query.order_id ?? ""));
+  const p = await alqasehConfirm(ref, orderId).catch(() => null)
+    ?? await one("SELECT id, purpose, ref_id FROM payments WHERE gateway='alqaseh' AND (gateway_ref=$1 OR id::text=$2)", [ref, orderId]);
+  if (!p) return res.redirect(303, `${config.publicUrl}/`);
+  res.redirect(303, returnTo(p));
+});
+
+paymentsRouter.post("/alqaseh/webhook", async (req, res) => {
+  if (!alqasehGateway.available()) throw notFound();
+  const b = req.body ?? {};
+  await alqasehConfirm(String(b.payment_id ?? ""), String(b.order_id ?? "")).catch((e) => console.error("[alqaseh] webhook:", e?.message ?? e));
+  res.json({ ok: true });
 });
