@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { AlertTriangle, CalendarClock, Camera, Car, Check, CheckCircle2, ChevronLeft, ChevronRight, Flag, Home as HomeIcon, MapPin, PackageCheck, Phone, Radio, RefreshCw, Search, Sparkles, Star, Timer, WifiOff, X } from "lucide-react";
+import { AlertTriangle, CalendarClock, Camera, Car, Check, CheckCircle2, ChevronLeft, ChevronRight, Flag, Home as HomeIcon, MapPin, PackageCheck, Phone, Radio, RefreshCw, Search, Sparkles, Star, Timer, Users, WifiOff, X } from "lucide-react";
 import { useNow } from "../shared/hooks";
 import { ago, isRtl, km, L, mins, money, pick, time } from "../shared/i18n";
 import { MapView, type MapMarker } from "../shared/map";
@@ -155,6 +155,14 @@ export function Tracking() {
           </div>
         )}
 
+        {order.captains_needed === 2 && !["cancelled", "closed", "completed"].includes(order.status) && (order.helper_id ? (
+          <div className="card helper-card">
+            <Avatar src={order.helper_photo} name={order.helper_name || L("كابتن", "Captain")} />
+            <div className="grow"><div className="xs muted">{L("الكابتن الثاني", "Second captain")} <span className="vip-tag">VIP</span></div><div className="bold">{order.helper_name}</div></div>
+            {order.helper_phone && tracking && <a className="btn secondary icon" href={`tel:${order.helper_phone}`} aria-label={L("اتصال", "Call")}><Phone size={18} /></a>}
+          </div>
+        ) : order.captain_id && <div className="helper-wait small"><Users size={18} /><span>{L("نبحث عن الكابتن الثاني لغسلتك VIP…", "Finding your second captain…")}</span></div>)}
+
         <div className="card">
           <div className="car-strip">
             <div className="grow">
@@ -180,7 +188,7 @@ export function Tracking() {
           <div className="price-row"><span className="muted">{L("الخدمة", "Service")}</span><b>{pick(order, "service_name")}</b></div>
           <div className="price-row"><span className="muted">{L("السيارة", "Car")}</span><span>{order.vehicle_snapshot.make} {order.vehicle_snapshot.model}</span></div>
           <div className="price-row"><span className="muted">{L("طريقة الدفع", "Payment")}</span><span>{paymentLabel(order.payment_method)}{order.company_name ? ` — ${order.company_name}` : ""}</span></div>
-          {order.items.map((i: any) => <div key={i.serviceId} className="price-row"><span className="muted">{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
+          {order.items.map((i: any) => <div key={`${i.kind}-${i.serviceId}`} className="price-row"><span className="muted">{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
           {order.subtotal - order.total > 0 && <div className="price-row discount"><span>{L("الخصومات", "Discounts")}</span><span className="num">−{money(order.subtotal - order.total)}</span></div>}
           <div className="price-row total"><span>{L("الإجمالي", "Total")}</span><span className="num">{money(order.total)}</span></div>
           {order.refunded_amount > 0 && <div className="price-row discount"><span>{order.company_id ? L("خصم على فاتورة الشركة", "Taken off the company invoice") : L("مسترد إلى المحفظة", "Refunded to wallet")}</span><span className="num">{money(order.refunded_amount)}</span></div>}

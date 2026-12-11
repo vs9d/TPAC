@@ -31,6 +31,7 @@ export function Work() {
       <main className="app-main stack">
         {me.status === "pending_review" ? <Onboarding /> : me.status !== "active" ? <AccountGate me={me} /> : order ? <Job /> : <>
           <OnlineCard />
+          <HelperList />
           <PoolList />
           <NextBooking />
           <Today />
@@ -261,7 +262,16 @@ function Job() {
   }, [order.lat, order.lng, me?.lat, me?.lng, me?.heading]);
   const straight = me ? [[me.lat, me.lng], [order.lat, order.lng]] as [number, number][] : null;
 
-  const next = NEXT[order.status];
+  const helperRole = order.role === "helper";
+  const waitingHelper = !helperRole && order.captains_needed === 2 && !order.helper_joined_at;
+  const next = helperRole ? undefined : NEXT[order.status];
+  const solo = async () => {
+    const ok = await confirm.ask({ title: L("تكمل بدون كابتن ثاني؟", "Go ahead without a second captain?"), danger: true,
+      text: L(`ينشال مبلغ الكابتن الثاني (${money(order.extra_captain_fee)}) من حساب الزبون، ويوصله إشعار.`, `The second-captain fee (${money(order.extra_captain_fee)}) comes off the customer's bill.`),
+      confirm: L("إكمال لوحدي", "Go ahead alone") });
+    if (!ok) return;
+    try { setOrder(await api.post(`/captain/orders/${order.id}/solo`)); toast.success(L("صار الطلب بكابتن واحد", "Now a one-captain job")); } catch (e: any) { toast.error(e.message); }
+  };
   const act = async () => {
     if (order.status === "washing") {
       const ok = await confirm.ask({ title: L("تأكيد إنهاء الغسيل", "Confirm finished wash"),
@@ -269,6 +279,7 @@ function Job() {
         confirm: order.payment_method === "cash" ? L("استلمت المبلغ — إنهاء", "Cash collected — finish") : L("إنهاء", "Finish") });
       if (!ok) return;
     }
+    if (!next) return;
     setBusy(true);
     try {
       const r = await api.post(`/captain/orders/${order.id}/${next.path}`);
@@ -301,23 +312,38 @@ function Job() {
           <Avatar name={order.customer_name} />
           <div className="grow"><div className="bold">{order.customer_name || L("زبون", "Customer")}</div>
             <div className="xs muted">{order.address_text || L("موقع على الخريطة", "Pinned location")}</div></div>
-          <OrderChat api={api} sock={sock} base="/captain" orderId={order.id} side="captain" peer={order.customer_name || L("الزبون", "Customer")}
-            autoOpen={new URLSearchParams(location.search).has("chat")} />
+          {!helperRole && <OrderChat api={api} sock={sock} base="/captain" orderId={order.id} side="captain" peer={order.customer_name || L("الزبون", "Customer")}
+            autoOpen={new URLSearchParams(location.search).has("chat")} />}
           {order.customer_phone && <a className="btn primary icon" href={`tel:${order.customer_phone}`} aria-label={L("اتصال", "Call")}><Phone size={18} /></a>}
         </div>
         {order.notes && <div className="card flat small" style={{ marginTop: 10, background: "var(--warning-bg)" }}>📝 {order.notes}</div>}
       </div>
 
+      {helperRole && <div className="card helper-card">
+        <Avatar name={order.captain_name} />
+        <div className="grow"><div className="xs muted">{L("أنت الكابتن الثاني — الكابتن الأساسي", "You're the second captain — main captain")} <span className="vip-tag">VIP</span></div>
+          <div className="bold">{order.captain_name}</div><div className="xs muted">{L("هو يحدّث حالة الطلب، وانت تساعده بالغسيل", "They update the order; you help with the wash")}</div></div>
+        {order.captain_phone && <a className="btn secondary icon" href={`tel:${order.captain_phone}`} aria-label={L("اتصال", "Call")}><Phone size={18} /></a>}
+      </div>}
+      {!helperRole && order.captains_needed === 2 && (order.helper_joined_at ? <div className="card helper-card">
+        <Avatar name={order.helper_name} />
+        <div className="grow"><div className="xs muted">{L("الكابتن الثاني", "Second captain")} <span className="vip-tag">VIP</span></div><div className="bold">{order.helper_name}</div></div>
+        {order.helper_phone && <a className="btn secondary icon" href={`tel:${order.helper_phone}`} aria-label={L("اتصال", "Call")}><Phone size={18} /></a>}
+      </div> : <div className="card stack-sm">
+        <div className="helper-wait small"><Users size={18} /><span>{order.helper_name ? L(`الكابتن الثاني ${order.helper_name} محجوز — بانتظاره`, `Second captain ${order.helper_name} is booked — waiting`) : L("غسلة VIP: نبحث عن كابتن ثاني يساعدك. ما تبدأ الغسيل إلا وياه.", "VIP wash: finding a second captain. Washing starts once they join.")}</span></div>
+        {waitingHelper && <Button size="sm" variant="ghost" onClick={solo}>{L("إكمال بدون كابتن ثاني", "Go ahead without a second captain")}</Button>}
+      </div>)}
+
       <div className="card">
         <div className="row"><div className="icon-tile"><Car size={18} /></div><div className="grow"><div className="bold small">{order.vehicle_snapshot?.make} {order.vehicle_snapshot?.model} {order.vehicle_snapshot?.year ?? ""}</div>
           <div className="xs muted">{pick(order, "vehicle_type")}{order.vehicle_snapshot?.color ? ` • ${order.vehicle_snapshot.color}` : ""}{order.vehicle_snapshot?.plate ? ` • ${order.vehicle_snapshot.plate}` : ""}</div></div></div>
         <div style={{ marginTop: 10 }}>
-          {order.items?.map((i: any) => <div key={i.serviceId} className="price-row"><span>{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
+          {order.items?.map((i: any) => <div key={`${i.kind}-${i.serviceId}`} className="price-row"><span>{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
           <div className="price-row total"><span>{order.payment_method === "cash" ? L("المطلوب تحصيله نقداً", "Collect in cash") : order.payment_method === "company" ? L("لا تستلم شي — يُدفع بفاتورة الشركة", "Collect nothing — billed to the company") : L("مدفوع", "Paid")} — {paymentLabel(order.payment_method)}</span><span className="num">{money(order.payment_method === "cash" ? order.total : order.total)}</span></div>
         </div>
       </div>
 
-      <PhotosCard order={order} />
+      {!helperRole && <PhotosCard order={order} />}
       {next && <div className="job-action"><Button variant="primary" size="lg" block loading={busy} onClick={act}>{L(next.ar, next.en)}</Button></div>}
       <Button variant="ghost" block icon={<AlertTriangle size={16} />} onClick={() => setIssue(true)}>{L("الإبلاغ عن مشكلة", "Report a problem")}</Button>
       <IssueSheet open={issue} onClose={() => setIssue(false)} orderId={order.id} />
@@ -341,6 +367,39 @@ function IssueSheet({ open, onClose, orderId }: { open: boolean; onClose: () => 
         }}>{L("إرسال للعمليات", "Send to operations")}</Button>
       </div>
     </Sheet>
+  );
+}
+
+// ------------------------------------------------------------- VIP helper requests
+/** VIP jobs nearby that need a second captain; the first to join gets it. */
+function HelperList() {
+  const { helpers, setHelpers, setOrder, me } = useCaptain();
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!me?.is_online || !helpers.length) return null;
+  const join = async (orderId: string) => {
+    setBusy(orderId);
+    try { const r = await api.post(`/captain/orders/${orderId}/help`); setHelpers(() => []); setOrder(r); toast.success(L("انضممت ككابتن ثاني — توجّه للموقع", "You joined as second captain — head over")); }
+    catch (e: any) { toast.error(e.message); setHelpers((cur) => cur.filter((x) => x.order.id !== orderId)); }
+    finally { setBusy(null); }
+  };
+  return (
+    <div className="card pool-card rise">
+      <div className="row between"><div className="row"><div className="vip-faces" style={{ width: 38, height: 38, borderRadius: 13 }}><Users size={18} /></div><div><b>{L("مطلوب كابتن ثاني", "Second captain needed")} <span className="vip-tag">VIP</span></b>
+        <div className="xs muted">{L("ساعد كابتن بغسلة VIP وخذ نصيبك من الأجرة", "Help on a VIP wash and earn your share")}</div></div></div><Badge tone="aqua">{num(helpers.length)}</Badge></div>
+      <div className="stack-sm" style={{ marginTop: 12 }}>
+        {helpers.map((p) => (
+          <div key={p.order.id} className="pool-row">
+            <div className="grow" style={{ minWidth: 0 }}>
+              <div className="bold small">{pick(p.order, "service_name")} <span className="xs muted">• {pick(p.order, "vehicle_type")}</span></div>
+              <div className="xs muted ellipsis"><MapPin size={11} /> {p.order.address_text || p.order.zone_name_ar || L("موقع على الخريطة", "Pinned location")}</div>
+              <div className="xs" style={{ marginTop: 2 }}>{p.distance_m != null && <><b className="num">{km(p.distance_m)}</b> • </>}{L("الكابتن الأساسي", "Main captain")}: {p.order.captain_name}</div>
+            </div>
+            <Button size="sm" variant="primary" loading={busy === p.order.id} disabled={!!busy} onClick={() => join(p.order.id)}>{L("انضم", "Join")}</Button>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

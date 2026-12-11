@@ -22,8 +22,8 @@ const PERIODS: { key: string; ar: string; en: string; icon: React.ReactNode; tes
  * Day strip + free start times. Only times with a free captain are listed (the server hides full ones),
  * so whatever the customer taps can be booked — the final check still happens on confirm.
  */
-export function SlotPicker({ lat, lng, serviceId, addonIds, value, onChange, excludeOrder }: {
-  lat: number; lng: number; serviceId: number; addonIds: number[]; value: string | null; onChange: (iso: string | null) => void; excludeOrder?: string;
+export function SlotPicker({ lat, lng, serviceId, addonIds, value, onChange, excludeOrder, captains = 1 }: {
+  lat: number; lng: number; serviceId: number; addonIds: number[]; value: string | null; onChange: (iso: string | null) => void; excludeOrder?: string; captains?: number;
 }) {
   const [day, setDay] = useState<string | null>(value ? localDay(new Date(value)) : null);
   const [data, setData] = useState<SlotsResp | null>(null);
@@ -32,11 +32,11 @@ export function SlotPicker({ lat, lng, serviceId, addonIds, value, onChange, exc
   const load = () => {
     setLoading(true); setErr(null);
     const qs = new URLSearchParams({ lat: String(lat), lng: String(lng), serviceId: String(serviceId), addonIds: addonIds.join(","), ...(day ? { date: day } : {}),
-      ...(excludeOrder ? { excludeOrder } : {}) });
+      ...(excludeOrder ? { excludeOrder } : {}), ...(captains > 1 ? { captains: String(captains) } : {}) });
     api.get(`/customer/slots?${qs}`).then((r: SlotsResp) => { setData(r); if (!day && r.date) setDay(r.date); })
       .catch((e) => setErr(e.message)).finally(() => setLoading(false));
   };
-  useEffect(load, [day, lat, lng, serviceId, addonIds.join(",")]);
+  useEffect(load, [day, lat, lng, serviceId, addonIds.join(","), captains]);
   // A chosen time that vanished (someone took the last captain) is cleared.
   useEffect(() => { if (value && data?.date === localDay(new Date(value)) && !data.slots.some((s) => s.start === value)) onChange(null); }, [data]);
 
@@ -70,7 +70,7 @@ export function SlotPicker({ lat, lng, serviceId, addonIds, value, onChange, exc
 }
 
 /** Step in the order flow: now, or a time later. */
-export function WhenStep({ spot, serviceId, addonIds, when, setWhen, onNext, preferLater }: any) {
+export function WhenStep({ spot, serviceId, addonIds, when, setWhen, onNext, preferLater, captains = 1 }: any) {
   const [mode, setMode] = useState<"now" | "later">(when || preferLater ? "later" : "now");
   return (
     <div className="stack">
@@ -84,7 +84,7 @@ export function WhenStep({ spot, serviceId, addonIds, when, setWhen, onNext, pre
           <b>{L("موعد لاحق", "Book a time")}</b><span className="xs muted">{L("اختر اليوم والساعة المناسبة لك", "Pick the day and hour that suit you")}</span>
         </button>
       </div>
-      {mode === "later" && <SlotPicker lat={spot.lat} lng={spot.lng} serviceId={serviceId} addonIds={addonIds} value={when} onChange={setWhen} />}
+      {mode === "later" && <SlotPicker lat={spot.lat} lng={spot.lng} serviceId={serviceId} addonIds={addonIds} value={when} onChange={setWhen} captains={captains} />}
       {mode === "later" && when && <div className="card flat row rise" style={{ background: "var(--sun-50)", borderColor: "transparent" }}>
         <CalendarClock size={18} /><span className="small grow">{L("موعدك", "Your time")}: <b>{slotLabel(when)}</b></span></div>}
       <Button variant="primary" size="lg" block disabled={mode === "later" && !when} onClick={onNext}>{L("التالي", "Next")}</Button>
@@ -102,7 +102,7 @@ export function RescheduleSheet({ open, onClose, order, onDone }: { open: boolea
     <Sheet open={open} onClose={onClose} title={L("تعديل الموعد", "Change time")}>
       {open && <div className="stack">
         <div className="xs muted">{L("الموعد الحالي", "Current time")}: <b>{slotLabel(order.scheduled_at)}</b></div>
-        <SlotPicker lat={order.lat} lng={order.lng} serviceId={order.service_id} addonIds={order.addon_ids ?? []} value={when} onChange={setWhen} excludeOrder={order.id} />
+        <SlotPicker lat={order.lat} lng={order.lng} serviceId={order.service_id} addonIds={order.addon_ids ?? []} value={when} onChange={setWhen} excludeOrder={order.id} captains={order.captains_needed ?? 1} />
         <Button variant="primary" size="lg" block loading={busy} disabled={!when || when === order.scheduled_at} onClick={async () => {
           setBusy(true);
           try { const o = await api.post(`/customer/orders/${order.id}/reschedule`, { scheduledAt: when }); toast.success(L("تم تعديل موعدك", "Your time was changed")); onDone(o); }

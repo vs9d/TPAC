@@ -166,7 +166,7 @@ const orderBase = {
   serviceId: z.coerce.number().int(), addonIds: z.array(z.coerce.number().int()).max(10).optional(),
   paymentMethod: z.enum(["cash", "wallet", "gateway", "subscription", "credit", "company"]),
   promoCode: z.string().trim().max(30).nullable().optional(), pointsToUse: z.coerce.number().int().min(0).optional(),
-  subscriptionId: zId.nullable().optional(), creditId: zId.nullable().optional(),
+  subscriptionId: zId.nullable().optional(), creditId: zId.nullable().optional(), secondCaptain: z.boolean().optional(),
 };
 
 customerRouter.post("/quote", async (req, res) => {
@@ -230,7 +230,8 @@ customerRouter.post("/orders/:id/reschedule", async (req, res) => {
  */
 customerRouter.get("/slots", async (req, res) => {
   const b = parse(z.object({ lat: z.coerce.number(), lng: z.coerce.number(), serviceId: z.coerce.number().int(),
-    addonIds: z.string().optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), excludeOrder: zId.optional() }), req.query);
+    addonIds: z.string().optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), excludeOrder: zId.optional(),
+    captains: z.coerce.number().int().min(1).max(2).optional() }), req.query);
   const s = await getSettings();
   if (!s.booking.enabled) return res.json({ enabled: false, days: [], slots: [] });
   const cov = await coverageAt(pool, b.lat, b.lng, new Date(Date.now() + 86400_000));
@@ -241,7 +242,7 @@ customerRouter.get("/slots", async (req, res) => {
   const date = b.date && days.includes(b.date) ? b.date : days[0];
   if (!date) return res.json({ enabled: true, days, slots: [], minutes });
   const grid = await daySlots(pool, date, zone?.id ?? null, minutes, { zoneHours: zone?.hours, exceptOrder: b.excludeOrder ?? null });
-  res.json({ enabled: true, days, date, minutes, slots: grid.slots.filter((x) => x.free > 0).map(({ start, time }) => ({ start, time })) });
+  res.json({ enabled: true, days, date, minutes, slots: grid.slots.filter((x) => x.free >= (b.captains ?? 1)).map(({ start, time }) => ({ start, time })) });
 });
 customerRouter.post("/orders/:id/cancel", async (req, res) => {
   const o = await ownOrder(req);

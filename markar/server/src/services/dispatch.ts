@@ -28,7 +28,7 @@ export async function findCandidates(db: Db, order: any, limit = 8, pool = false
         AND c.lat BETWEEN $4 AND $5 AND c.lng BETWEEN $6 AND $7
         AND haversine_m(c.lat, c.lng, $1, $2) <= $8::float8
         AND NOT (c.id = ANY($11::uuid[]))
-        AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.captain_id = c.id AND o.status IN ('accepted','en_route','arrived','washing'))
+        AND NOT EXISTS (SELECT 1 FROM orders o WHERE (o.captain_id = c.id OR o.helper_id = c.id) AND o.status IN ('accepted','en_route','arrived','washing'))
         AND ($16::boolean OR NOT EXISTS (SELECT 1 FROM dispatch_offers f WHERE f.captain_id = c.id AND f.status = 'pending'))
         -- an appointment coming up soon keeps the captain free for it
         AND NOT EXISTS (SELECT 1 FROM captain_bookings b JOIN orders bo ON bo.id = b.order_id
@@ -96,7 +96,7 @@ export async function dispatchOrder(orderId: string): Promise<{ offered?: string
         const offer = await one(
           `INSERT INTO dispatch_offers(order_id, captain_id, attempt, round, distance_m, eta_seconds, expires_at)
            SELECT $1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7)
-            WHERE NOT EXISTS (SELECT 1 FROM orders x WHERE x.captain_id=$2 AND x.status IN ('accepted','en_route','arrived','washing'))
+            WHERE NOT EXISTS (SELECT 1 FROM orders x WHERE (x.captain_id=$2 OR x.helper_id=$2) AND x.status IN ('accepted','en_route','arrived','washing'))
               AND EXISTS (SELECT 1 FROM captains k WHERE k.id=$2 AND k.is_online AND k.status='active')
            RETURNING *`,
           [orderId, cand.id, o.dispatch_attempts + 1, o.dispatch_round, Math.round(cand.distance_m), cand.rank_s ?? null,
@@ -173,6 +173,7 @@ export async function acceptOffer(captainId: string, offerId: string) {
       await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "تم قبول طلبك",
         body: `الكابتن ${full?.captain_name ?? ""} قبل طلبك وسيتوجه إليك قريباً`, data: { order_id: o.id } });
       await notifyAdmins("order_accepted", `تم قبول الطلب ${o.order_no}`, `الكابتن ${full?.captain_name ?? ""}`, { order_id: o.id });
+      if (o.captains_needed === 2) await (await import("./helpers.js")).requestHelper(o.id);
     });
     return o.id as string;
   });
@@ -293,6 +294,7 @@ export async function acceptFromPool(captainId: string, orderId: string) {
       await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "تم قبول طلبك",
         body: `الكابتن ${full?.captain_name ?? ""} قبل طلبك وسيتوجه إليك قريباً`, data: { order_id: orderId } });
       await notifyAdmins("order_accepted", `تم قبول الطلب ${o.order_no}`, `الكابتن ${full?.captain_name ?? ""} (من قائمة المنطقة)`, { order_id: orderId });
+      if (o.captains_needed === 2) await (await import("./helpers.js")).requestHelper(orderId);
     });
     return orderId;
   });

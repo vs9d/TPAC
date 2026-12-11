@@ -19,8 +19,10 @@ export function Services() {
     fields={[{ name: "key", label: L("المعرّف", "Key"), required: true, half: true }, { name: "kind", label: L("النوع", "Kind"), type: "select", default: "main", options: [{ value: "main", label: L("خدمة رئيسية", "Main service") }, { value: "addon", label: L("إضافة", "Add-on") }] },
       ...nameFields(), { name: "description_ar", label: L("الوصف بالعربية", "Arabic description"), type: "textarea", nullable: true }, { name: "description_en", label: L("الوصف بالإنجليزية", "English description"), type: "textarea", nullable: true },
       { name: "duration_min", label: L("المدة (دقيقة)", "Duration (min)"), type: "number", default: 30 }, { name: "badge_ar", label: L("شارة بالعربية", "Badge (AR)"), nullable: true, half: true }, { name: "badge_en", label: L("شارة بالإنجليزية", "Badge (EN)"), nullable: true, half: true },
+      { name: "extra_captain_fee", label: L("مبلغ الكابتن الثاني (VIP)", "Second captain fee (VIP)"), type: "number", nullable: true,
+        hint: L("فارغ = ما يطلع خيار كابتن ثاني لهاي الخدمة. مثال: 10000", "Empty = no second-captain option for this service") },
       { name: "image_url", label: L("رابط صورة", "Image URL"), nullable: true }, { name: "sort", label: L("الترتيب", "Sort"), type: "number" }, { name: "is_active", label: L("مفعّلة", "Active"), type: "bool" }]}
-    columns={[{ label: L("الاسم", "Name"), render: (r) => <b>{pick(r, "name")}</b> }, { label: L("النوع", "Kind"), render: (r) => <Badge tone={r.kind === "main" ? "aqua" : ""}>{r.kind === "main" ? L("رئيسية", "Main") : L("إضافة", "Add-on")}</Badge> },
+    columns={[{ label: L("الاسم", "Name"), render: (r) => <b>{pick(r, "name")}{r.extra_captain_fee != null && <Badge tone="aqua">{L("كابتنين", "2 captains")}</Badge>}</b> }, { label: L("النوع", "Kind"), render: (r) => <Badge tone={r.kind === "main" ? "aqua" : ""}>{r.kind === "main" ? L("رئيسية", "Main") : L("إضافة", "Add-on")}</Badge> },
       { label: L("المدة", "Duration"), render: (r) => `${r.duration_min} ${L("د", "min")}` }, { label: L("الحالة", "Status"), render: (r) => <OnOff on={r.is_active} /> }]} />;
 }
 

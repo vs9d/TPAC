@@ -107,7 +107,7 @@ export async function daySlots(db: Db, date: string, zoneId: number | null, minu
 }
 
 /** Checks the requested start against the grid (ignoring capacity, which the reservation itself enforces). */
-export async function assertBookable(db: Db, start: Date, zoneId: number | null, minutes: number, zoneHours?: any) {
+export async function assertBookable(db: Db, start: Date, zoneId: number | null, minutes: number, zoneHours?: any, captains = 1) {
   const s = (await getSettings(db)).booking;
   if (!s.enabled) throw bad("booking_disabled", "الحجز المسبق غير متاح حالياً");
   const p = localParts(start);
@@ -119,13 +119,15 @@ export async function assertBookable(db: Db, start: Date, zoneId: number | null,
   if (slot.past) throw bad("slot_too_soon", "هذا الموعد قريب جداً، اختر وقتاً لاحقاً");
   if (slot.blocked) throw bad("slot_closed", "هذا الوقت مغلق للحجز");
   if (slot.free === 0) throw conflict("slot_full", "هذا الموعد ممتلئ، اختر وقتاً آخر");
+  if (slot.free < captains) throw conflict("slot_full", "ما يتوفر كابتنين بهذا الموعد، اختر وقتاً آخر");
 }
 
 /**
  * Reserves a captain for [start, start+minutes+buffer). Prefers `prefer` (rescheduling keeps the same captain),
  * then the captain with the fewest jobs that day. Runs inside the order transaction.
  */
-export async function reserveCaptain(c: Db, orderId: string, start: Date, minutes: number, zoneId: number | null, prefer?: string | null) {
+export async function reserveCaptain(c: Db, orderId: string, start: Date, minutes: number, zoneId: number | null, prefer?: string | null,
+  role: "main" | "helper" = "main", exclude: (string | null)[] = []) {
   const st = await getSettings(c);
   const end = new Date(start.getTime() + minutes * 60_000);
   const until = new Date(end.getTime() + st.booking.buffer_min * 60_000);
@@ -133,12 +135,12 @@ export async function reserveCaptain(c: Db, orderId: string, start: Date, minute
   const load = await q<{ captain_id: string; n: number }>(
     `SELECT captain_id, count(*)::int n FROM captain_bookings WHERE during && tstzrange($1, $2) GROUP BY captain_id`, [at(date, 0), at(date, 24 * 60)], c);
   const n = new Map(load.map((r) => [r.captain_id, r.n]));
-  const cands = (await zoneCaptains(c, zoneId)).filter((k) => onShift(k, st, start, end))
+  const cands = (await zoneCaptains(c, zoneId)).filter((k) => onShift(k, st, start, end) && !exclude.includes(k.id))
     .sort((a, b) => (a.id === prefer ? -1 : b.id === prefer ? 1 : (n.get(a.id) ?? 0) - (n.get(b.id) ?? 0)));
   for (const k of cands) {
     await q("SAVEPOINT reserve", [], c);
     try {
-      await q(`INSERT INTO captain_bookings(order_id, captain_id, during, kind) VALUES ($1, $2, tstzrange($3, $4, '[)'), 'scheduled')`, [orderId, k.id, start, until], c);
+      await q(`INSERT INTO captain_bookings(order_id, captain_id, during, kind, role) VALUES ($1, $2, tstzrange($3, $4, '[)'), 'scheduled', $5)`, [orderId, k.id, start, until, role], c);
       await q("RELEASE SAVEPOINT reserve", [], c);
       return k;
     } catch (e: any) {
@@ -150,12 +152,19 @@ export async function reserveCaptain(c: Db, orderId: string, start: Date, minute
   throw conflict("slot_full", "هذا الموعد لم يعد متاحاً، اختر وقتاً آخر");
 }
 
+/** Reserves the second captain of a two-captain appointment (never the main captain) and records them on the order. */
+export async function reserveHelper(c: Db, orderId: string, start: Date, minutes: number, zoneId: number | null, mainId: string, prefer?: string | null) {
+  const k = await reserveCaptain(c, orderId, start, minutes, zoneId, prefer, "helper", [mainId]);
+  await q("UPDATE orders SET helper_id=$2, helper_joined_at=NULL WHERE id=$1", [orderId, k.id], c);
+  return k;
+}
+
 /** Marks a captain's time as taken by an on-demand job (best effort: never blocks the job itself). */
-export async function holdOnDemand(c: Db, orderId: string, captainId: string, minutes: number) {
+export async function holdOnDemand(c: Db, orderId: string, captainId: string, minutes: number, role: "main" | "helper" = "main") {
   await q("SAVEPOINT hold", [], c);
   try {
-    await q(`INSERT INTO captain_bookings(order_id, captain_id, during, kind) VALUES ($1, $2, tstzrange(now(), now() + make_interval(mins => $3), '[)'), 'on_demand')
-             ON CONFLICT (order_id) DO UPDATE SET captain_id = EXCLUDED.captain_id, during = EXCLUDED.during`, [orderId, captainId, minutes], c);
+    await q(`INSERT INTO captain_bookings(order_id, captain_id, during, kind, role) VALUES ($1, $2, tstzrange(now(), now() + make_interval(mins => $3), '[)'), 'on_demand', $4)
+             ON CONFLICT (order_id, role) DO UPDATE SET captain_id = EXCLUDED.captain_id, during = EXCLUDED.during`, [orderId, captainId, minutes, role], c);
     await q("RELEASE SAVEPOINT hold", [], c);
   } catch (e: any) {
     await q("ROLLBACK TO SAVEPOINT hold", [], c);
@@ -196,9 +205,18 @@ export async function activateDueBookings() {
         fx.add(() => notifyAdmins("order_issue", `الحجز ${o.order_no}: الكابتن المحجوز غير متاح`, "تم تحويله للإسناد التلقائي", { order_id: id }));
         return;
       }
+      if (o.helper_id) {
+        const h = await one("SELECT status FROM captains WHERE id=$1", [o.helper_id], c);
+        if (h?.status !== "active") {
+          await q("DELETE FROM captain_bookings WHERE order_id=$1 AND role='helper'", [id], c);
+          await q("UPDATE orders SET helper_id=NULL WHERE id=$1", [id], c);
+          o.helper_id = null;
+        }
+      }
       await q("SAVEPOINT act", [], c);
       try {
-        await q(`UPDATE orders SET status='accepted', accepted_at=now(), updated_at=now() WHERE id=$1`, [id], c);
+        await q(`UPDATE orders SET status='accepted', accepted_at=now(), helper_joined_at = CASE WHEN helper_id IS NULL THEN NULL ELSE now() END,
+                        updated_at=now() WHERE id=$1`, [id], c);
         await q("RELEASE SAVEPOINT act", [], c);
       } catch (e: any) {
         await q("ROLLBACK TO SAVEPOINT act", [], c);
@@ -214,6 +232,12 @@ export async function activateDueBookings() {
       started++;
       fx.add(async () => {
         await broadcastOrder(pool, id);
+        if (o.captains_needed === 2) {
+          const { requestHelper } = await import("./helpers.js");
+          if (o.helper_id) await notify({ to: { type: "captain", id: o.helper_id }, kind: "booking_start", title: "حان موعد حجزك (كابتن ثاني)",
+            body: `الطلب ${o.order_no} — موعده ${hhmm(localParts(new Date(o.scheduled_at)).minutes)}. انطلق للمساعدة`, data: { order_id: id } });
+          else await requestHelper(id);
+        }
         await notify({ to: { type: "captain", id: o.captain_id }, kind: "booking_start", title: "حان موعد حجزك",
           body: `الطلب ${o.order_no} — موعده ${hhmm(localParts(new Date(o.scheduled_at)).minutes)}. انطلق إلى الزبون`, data: { order_id: id } });
         await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "الكابتن يستعد للتوجه إليك",
@@ -288,7 +312,7 @@ export async function availabilityBoard(db: Db, date: string, zoneId: number | n
   const grid = await daySlots(db, date, zoneId, Math.max(st.booking.slot_min, 30));
   const caps = await q(
     `SELECT c.id, c.name, c.photo_url, c.is_online, c.status, c.schedule,
-            EXISTS (SELECT 1 FROM orders o WHERE o.captain_id=c.id AND o.status IN ('accepted','en_route','arrived','washing')) AS busy,
+            EXISTS (SELECT 1 FROM orders o WHERE (o.captain_id=c.id OR o.helper_id=c.id) AND o.status IN ('accepted','en_route','arrived','washing')) AS busy,
             COALESCE((SELECT array_agg(cz.zone_id) FROM captain_zones cz WHERE cz.captain_id=c.id), '{}') AS zone_ids
        FROM captains c WHERE c.status='active'
         AND ($1::int IS NULL OR NOT EXISTS (SELECT 1 FROM captain_zones cz WHERE cz.captain_id=c.id)

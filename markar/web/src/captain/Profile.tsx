@@ -173,7 +173,7 @@ export function HistoryDetail() {
             <div className="row between"><b>{pick(o, "service_name")}</b><StatusBadge status={o.status} /></div>
             <div className="small muted" style={{ marginTop: 4 }}>{o.vehicle_snapshot?.make} {o.vehicle_snapshot?.model} • {pick(o, "vehicle_type")}</div>
             <div style={{ marginTop: 10 }}>
-              {o.items.map((i: any) => <div key={i.serviceId} className="price-row"><span>{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
+              {o.items.map((i: any) => <div key={`${i.kind}-${i.serviceId}`} className="price-row"><span>{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
               <div className="price-row"><span className="muted">{L("طريقة الدفع", "Payment")}</span><span>{paymentLabel(o.payment_method)}</span></div>
               <div className="price-row total"><span>{L("الإجمالي", "Total")}</span><span className="num">{money(o.total)}</span></div>
               {o.captain_earning != null && <div className="price-row" style={{ color: "var(--success)" }}><span>{L("ربحك", "Your earning")}</span><b className="num">{money(o.captain_earning)}</b></div>}

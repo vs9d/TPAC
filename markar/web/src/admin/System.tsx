@@ -36,6 +36,7 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
   support: { phone: ["هاتف الدعم", "Support phone"], whatsapp: ["واتساب", "WhatsApp"], email: ["البريد", "Email"], hours_ar: ["ساعات الدعم (عربي)", "Hours (AR)"], hours_en: ["ساعات الدعم (إنجليزي)", "Hours (EN)"] },
   home_hero: { image_url: ["الصورة", "Picture"], title_ar: ["العنوان (عربي)", "Title (Arabic)", "فارغ = «احجز غسلة بمكانك»"], title_en: ["العنوان (إنجليزي)", "Title (English)"],
     subtitle_ar: ["السطر الثاني (عربي)", "Subtitle (Arabic)", "فارغ = «كابتن مركار يوصلك وين ما تكون»"], subtitle_en: ["السطر الثاني (إنجليزي)", "Subtitle (English)"] },
+  two_captains: { helper_share_percent: ["نصيب الكابتن الثاني من حصة الكباتن (%)", "Second captain's part of the captains' share (%)", "مثال: 50 = تنقسم حصة الكباتن بالنص بين الاثنين"] },
   order_note: { enabled: ["إظهار الملاحظة للزبون", "Show the note to customers", "تطلع بملخص الطلب قبل ما يأكد"], text_ar: ["نص الملاحظة (عربي)", "Note (Arabic)"], text_en: ["نص الملاحظة (إنجليزي)", "Note (English)"] },
   store: { ios_customer: ["رابط مركار على App Store", "mrcar on the App Store", "يطلع بصفحة الموقع الرئيسية. اتركه فارغ حتى يطلع «قريباً»"], android_customer: ["رابط مركار على Google Play", "mrcar on Google Play"],
     ios_captain: ["رابط مركار كابتن على App Store", "mrcar Captain on the App Store"], android_captain: ["رابط مركار كابتن على Google Play", "mrcar Captain on Google Play"] },
@@ -43,7 +44,7 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
 const SECTIONS: [string, string, string][] = [["dispatch", "توزيع الطلبات", "Dispatch"], ["booking", "الحجز المسبق وساعات العمل", "Booking & hours"],
   ["sounds", "نغمات الإشعارات", "Notification sounds"], ["photos", "تصوير السيارة", "Car photos"], ["commission", "العمولة", "Commission"], ["orders", "الطلبات والدفع", "Orders & payment"], ["coverage", "التغطية", "Coverage"],
   ["captain", "الكباتن", "Captains"], ["captain_wallet", "محافظ الكباتن", "Captain wallets"], ["wallet", "محافظ الزبائن", "Customer wallets"], ["loyalty", "الولاء والنقاط", "Loyalty"],
-  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["store", "روابط المتاجر", "App stores"]];
+  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["store", "روابط المتاجر", "App stores"]];
 
 export function Settings() {
   const { data, error, reload } = useLoad<any>(api, "/admin/settings");
@@ -269,22 +270,55 @@ export function Audit() {
 const DAYS: [string, string][] = [["الأحد", "Sun"], ["الاثنين", "Mon"], ["الثلاثاء", "Tue"], ["الأربعاء", "Wed"], ["الخميس", "Thu"], ["الجمعة", "Fri"], ["السبت", "Sat"]];
 
 /** Which days customers can book and the hours on each (one range per day; a day switched off takes no bookings). */
+/**
+ * Working days and hours for bookings. One range per day; an end at or before the start runs past midnight
+ * (00:00 – 00:00 = open all 24 hours). Quick presets fill every day at once.
+ */
 function HoursEditor({ value, onChange }: { value: Record<string, [string, string][]>; onChange: (v: Record<string, [string, string][]>) => void }) {
+  const [from, setFrom] = useState("10:00");
+  const [to, setTo] = useState("22:00");
+  const allDays = (r: [string, string] | null) => onChange(Object.fromEntries(DAYS.map((_, i) => [String(i), r ? [r] : []])));
+  const is24 = (r?: [string, string]) => !!r && r[0] === r[1];
+  const label = (r: [string, string]) => is24(r) ? L("24 ساعة", "24 hours")
+    : r[1] <= r[0] ? L(`${r[0]} – ${r[1]} (لليوم الثاني)`, `${r[0]} – ${r[1]} (next day)`) : `${r[0]} – ${r[1]}`;
   return (
-    <div>
-      <div className="small bold" style={{ marginBottom: 8 }}>{L("أيام وساعات العمل", "Working days & hours")}</div>
-      <div className="stack-sm">{DAYS.map(([ar, en], i) => {
-        const r = value?.[String(i)]?.[0];
-        const set = (x: [string, string][] ) => onChange({ ...value, [String(i)]: x });
-        return (
-          <div key={i} className="row hours-row">
-            <Switch on={!!r} onChange={(on) => set(on ? [["08:00", "20:00"]] : [])} />
-            <span className="small" style={{ width: 70 }}>{L(ar, en)}</span>
-            {r ? <><input className="input ltr" type="time" value={r[0]} onChange={(e) => set([[e.target.value, r[1]]])} /><span>–</span>
-              <input className="input ltr" type="time" value={r[1]} onChange={(e) => set([[r[0], e.target.value]])} /></> : <span className="xs muted">{L("عطلة — بدون حجوزات", "Closed — no bookings")}</span>}
-          </div>
-        );
-      })}</div>
+    <div className="stack">
+      <div className="card flat stack-sm hours-quick">
+        <div className="small bold">{L("تطبيق نفس الدوام على كل الأيام", "Same hours for every day")}</div>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <button type="button" className="chip" onClick={() => allDays(["00:00", "00:00"])}>{L("24 ساعة (00:00 – 00:00)", "24 hours (00:00 – 00:00)")}</button>
+          <button type="button" className="chip" onClick={() => allDays(["10:00", "22:00"])}>{L("10 الصبح – 10 بالليل", "10 am – 10 pm")}</button>
+          <button type="button" className="chip" onClick={() => allDays(["08:00", "20:00"])}>{L("8 الصبح – 8 بالليل", "8 am – 8 pm")}</button>
+        </div>
+        <div className="row wrap" style={{ gap: 8, alignItems: "center" }}>
+          <span className="small">{L("أو حدد:", "Or set:")}</span>
+          <input className="input ltr" style={{ width: 130 }} type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <span>–</span>
+          <input className="input ltr" style={{ width: 130 }} type="time" value={to} onChange={(e) => setTo(e.target.value)} />
+          <Button size="sm" variant="secondary" onClick={() => allDays([from, to])}>{L("طبّق على كل الأيام", "Apply to all days")}</Button>
+        </div>
+        <div className="xs muted">{L("إذا وقت النهاية قبل البداية أو يساويها، الدوام يكمل لليوم الثاني. مثال: 00:00 – 00:00 = طول اليوم، و 16:00 – 02:00 = من 4 العصر لـ 2 بالليل.",
+          "An end at or before the start runs into the next day: 00:00 – 00:00 = all day, 16:00 – 02:00 = 4 pm to 2 am.")}</div>
+      </div>
+      <div>
+        <div className="small bold" style={{ marginBottom: 8 }}>{L("كل يوم لحاله", "Day by day")}</div>
+        <div className="stack-sm">{DAYS.map(([ar, en], i) => {
+          const r = value?.[String(i)]?.[0];
+          const set = (x: [string, string][]) => onChange({ ...value, [String(i)]: x });
+          return (
+            <div key={i} className="row wrap hours-row" style={{ gap: 8 }}>
+              <Switch on={!!r} onChange={(on) => set(on ? [["10:00", "22:00"]] : [])} />
+              <span className="small" style={{ width: 70 }}>{L(ar, en)}</span>
+              {r ? <>
+                <input className="input ltr" style={{ width: 120 }} type="time" value={r[0]} onChange={(e) => set([[e.target.value, r[1]]])} /><span>–</span>
+                <input className="input ltr" style={{ width: 120 }} type="time" value={r[1]} onChange={(e) => set([[r[0], e.target.value]])} />
+                <button type="button" className={`chip ${is24(r) ? "on" : ""}`} onClick={() => set([is24(r) ? ["10:00", "22:00"] : ["00:00", "00:00"]])}>{L("24 ساعة", "24h")}</button>
+                <span className="xs muted">{label(r)}</span>
+              </> : <span className="xs muted">{L("عطلة — بدون حجوزات", "Closed — no bookings")}</span>}
+            </div>
+          );
+        })}</div>
+      </div>
     </div>
   );
 }

@@ -20,6 +20,7 @@ import { notifyAdmins } from "../services/notify.js";
 import { forAudience, loadOrder, orderEvents } from "../services/orderView.js";
 import { advanceOrder, completeOrder, reportIssue } from "../services/orders.js";
 import { route } from "../services/routing.js";
+import { acceptHelp, dropSecondCaptain, helperRequestsFor } from "../services/helpers.js";
 import { captainStats } from "../services/stats.js";
 
 export const captainRouter = Router();
@@ -132,12 +133,14 @@ captainRouter.post("/location", async (req, res) => {
 });
 
 captainRouter.get("/current", async (req, res) => {
-  const active = await one("SELECT id FROM orders WHERE captain_id=$1 AND status IN ('accepted','en_route','arrived','washing')", [cid(req)]);
+  const active = await one(`SELECT id, CASE WHEN captain_id=$1 THEN 'main' ELSE 'helper' END AS role FROM orders
+                             WHERE (captain_id=$1 OR helper_id=$1) AND status IN ('accepted','en_route','arrived','washing')
+                             ORDER BY (captain_id=$1) DESC LIMIT 1`, [cid(req)]);
   const offer = await one(
     `SELECT f.id, f.order_id, f.expires_at, f.distance_m, f.eta_seconds, EXTRACT(epoch FROM (f.expires_at - f.created_at))::int AS timeout_sec
        FROM dispatch_offers f WHERE f.captain_id=$1 AND f.status='pending' AND f.expires_at > now()`, [cid(req)]);
   res.json({
-    order: active ? forAudience(await loadOrder(pool, active.id), "captain") : null,
+    order: active ? { ...forAudience(await loadOrder(pool, active.id), "captain"), role: active.role } : null,
     offer: offer ? { offer, order: { ...forAudience(await loadOrder(pool, offer.order_id), "captain"), customer_phone: null } } : null,
   });
 });
@@ -162,6 +165,16 @@ captainRouter.post("/orders/:id/complete", async (req, res) => {
   await completeOrder(cid(req), String(req.params.id));
   res.json(forAudience(await loadOrder(pool, String(req.params.id)), "captain"));
 });
+// VIP «كابتن ثاني»: requests to help, joining one, and going ahead alone.
+captainRouter.get("/helper-requests", async (req, res) => { res.json(await helperRequestsFor(cid(req))); });
+captainRouter.post("/orders/:id/help", async (req, res) => {
+  await acceptHelp(cid(req), String(req.params.id));
+  res.json({ ...forAudience(await loadOrder(pool, String(req.params.id)), "captain"), role: "helper" });
+});
+captainRouter.post("/orders/:id/solo", async (req, res) => {
+  await dropSecondCaptain(String(req.params.id), { type: "captain", id: cid(req) });
+  res.json(forAudience(await loadOrder(pool, String(req.params.id)), "captain"));
+});
 captainRouter.post("/orders/:id/issue", async (req, res) => {
   const b = parse(z.object({ text: z.string().trim().min(3).max(300) }), req.body);
   await reportIssue({ type: "captain", id: cid(req) }, String(req.params.id), b.text);
@@ -170,16 +183,18 @@ captainRouter.post("/orders/:id/issue", async (req, res) => {
 
 captainRouter.get("/orders", async (req, res) => {
   res.json(await q(
-    `SELECT o.id, o.order_no, o.status, o.total, o.payment_method, o.captain_earning, o.created_at, o.accepted_at, o.closed_at, o.rating,
+    `SELECT o.id, o.order_no, o.status, o.total, o.payment_method,
+            CASE WHEN o.captain_id=$1 THEN o.captain_earning ELSE o.helper_earning END AS captain_earning,
+            CASE WHEN o.captain_id=$1 THEN 'main' ELSE 'helper' END AS role, o.created_at, o.accepted_at, o.closed_at, o.rating,
             o.vehicle_snapshot, s.name_ar AS service_name_ar, s.name_en AS service_name_en, o.address_text
-       FROM orders o JOIN services s ON s.id=o.service_id WHERE o.captain_id=$1 ORDER BY o.accepted_at DESC NULLS LAST LIMIT 200`, [cid(req)]));
+       FROM orders o JOIN services s ON s.id=o.service_id WHERE o.captain_id=$1 OR o.helper_id=$1 ORDER BY o.accepted_at DESC NULLS LAST LIMIT 200`, [cid(req)]));
 });
 captainRouter.use("/orders/:id/messages", chatRouter("captain"));
 
 captainRouter.get("/orders/:id", async (req, res) => {
   const o = await loadOrder(pool, String(req.params.id));
-  if (!o || o.captain_id !== cid(req)) throw notFound();
-  res.json({ order: forAudience(o, "captain"), events: await orderEvents(pool, o.id), photos: await orderPhotos(pool, o, "captain") });
+  if (!o || (o.captain_id !== cid(req) && o.helper_id !== cid(req))) throw notFound();
+  res.json({ order: { ...forAudience(o, "captain"), role: o.captain_id === cid(req) ? "main" : "helper" }, events: await orderEvents(pool, o.id), photos: await orderPhotos(pool, o, "captain") });
 });
 
 /** Optional photos of the car before and after the wash (the operator can switch this off). */

@@ -13,6 +13,8 @@ export type QuoteInput = {
   pointsToUse?: number;
   subscriptionId?: string | null;
   creditId?: string | null;
+  /** VIP: a second captain for the service's extra fee. */
+  secondCaptain?: boolean;
 };
 
 export type Quote = {
@@ -29,6 +31,8 @@ export type Quote = {
   tier: { key: string; name_ar: string; discount_percent: number } | null;
   coveredBy: "subscription" | "credit" | null;
   company: { id: string; name: string; discount_percent: number } | null;
+  captainsNeeded: 1 | 2;
+  extraCaptainFee: number;
 };
 
 const ROUND = 250; // smallest practical cash denomination in IQD
@@ -44,8 +48,8 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
   const vt = await one("SELECT id FROM vehicle_types WHERE id=$1 AND is_active", [input.vehicleTypeId], db);
   if (!vt) throw bad("vehicle_type_unavailable", "نوع السيارة غير متاح");
 
-  const rows = await q<{ id: number; kind: string; name_ar: string; name_en: string; is_active: boolean; price: number | null }>(
-    `SELECT s.id, s.kind, s.name_ar, s.name_en, s.is_active, p.price FROM services s
+  const rows = await q<{ id: number; kind: string; name_ar: string; name_en: string; is_active: boolean; price: number | null; extra_captain_fee: number | null }>(
+    `SELECT s.id, s.kind, s.name_ar, s.name_en, s.is_active, p.price, s.extra_captain_fee FROM services s
        LEFT JOIN service_prices p ON p.service_id = s.id AND p.vehicle_type_id = $2
       WHERE s.id = ANY($1::int[])`, [[input.serviceId, ...addonIds], input.vehicleTypeId], db);
   const main = rows.find((r) => r.id === input.serviceId);
@@ -54,9 +58,17 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
   if (addons.some((a) => !a || a.kind !== "addon" || !a.is_active || a.price == null)) throw bad("addon_unavailable", "إحدى الخدمات الإضافية غير متاحة");
 
   const items = [main, ...(addons as typeof rows)].map((r) => ({ serviceId: r.id, kind: r.kind, name_ar: r.name_ar, name_en: r.name_en, price: r.price! }));
+  let extraCaptainFee = 0;
+  if (input.secondCaptain) {
+    if (main.extra_captain_fee == null) throw bad("second_captain_unavailable", "خدمة الكابتن الثاني غير متاحة لهذه الغسلة");
+    if (input.paymentMethod === "subscription" || input.paymentMethod === "credit") throw bad("second_captain_payment", "الكابتن الثاني غير متاح مع الاشتراك أو الغسلة المجانية");
+    extraCaptainFee = Number(main.extra_captain_fee);
+    items.push({ serviceId: main.id, kind: "extra_captain", name_ar: "كابتن ثاني", name_en: "Second captain", price: extraCaptainFee });
+  }
   const subtotal = items.reduce((s, i) => s + i.price, 0);
   const base: Quote = { items, subtotal, tierDiscount: 0, promoDiscount: 0, pointsDiscount: 0, companyDiscount: 0, pointsUsed: 0, total: subtotal,
-    grossValue: subtotal, promoId: null, tier: null, coveredBy: null, company: null };
+    grossValue: subtotal, promoId: null, tier: null, coveredBy: null, company: null,
+    captainsNeeded: input.secondCaptain ? 2 : 1, extraCaptainFee };
 
   if (input.paymentMethod === "subscription") {
     if (!input.subscriptionId) throw bad("subscription_required", "اختر الاشتراك");

@@ -22,6 +22,7 @@ import { notify } from "../services/notify.js";
 import { forAudience, loadOrder, orderEvents } from "../services/orderView.js";
 import { adminReassign, adminRefund, cancelOrder, listOrderTrail, rescheduleOrder, retrySearch } from "../services/orders.js";
 import { availabilityBoard, lateOrders, todayLocal } from "../services/booking.js";
+import { adminSetHelper, dropSecondCaptain } from "../services/helpers.js";
 import { BUILTIN_SOUNDS, orderPhotos } from "../services/media.js";
 import { listMessages } from "../services/chat.js";
 import multer from "multer";
@@ -68,7 +69,7 @@ adminRouter.get("/map", requirePerm("map.view"), async (_req, res) => {
             u.name AS customer_name,
             (SELECT f.order_id FROM dispatch_offers f WHERE f.captain_id=c.id AND f.status='pending' LIMIT 1) AS offer_order_id
        FROM captains c
-       LEFT JOIN orders o ON o.captain_id=c.id AND o.status IN ('accepted','en_route','arrived','washing')
+       LEFT JOIN orders o ON (o.captain_id=c.id OR o.helper_id=c.id) AND o.status IN ('accepted','en_route','arrived','washing')
        LEFT JOIN users u ON u.id=o.user_id
       WHERE c.status <> 'pending_review' AND c.lat IS NOT NULL`);
   const orders = await q(
@@ -205,6 +206,18 @@ adminRouter.post("/orders/:id/reassign", requirePerm("orders.manage"), async (re
   await audit(pool, req, "order.reassign", "order", String(req.params.id), null, { captainId: b.captainId ?? null }, b.reason);
   res.json({ ok: true });
 });
+// VIP «كابتن ثاني»: pick the helper (null = remove and invite again), or run the job with one captain.
+adminRouter.post("/orders/:id/helper", requirePerm("orders.manage"), async (req, res) => {
+  const b = parse(z.object({ captainId: zId.nullable() }), req.body);
+  await adminSetHelper(String(req.params.id), aid(req), b.captainId);
+  await audit(pool, req, "order.helper", "order", String(req.params.id), null, { captainId: b.captainId });
+  res.json({ ok: true });
+});
+adminRouter.post("/orders/:id/solo", requirePerm("orders.manage"), async (req, res) => {
+  await dropSecondCaptain(String(req.params.id), { type: "admin", id: aid(req) });
+  await audit(pool, req, "order.solo", "order", String(req.params.id), null, null);
+  res.json({ ok: true });
+});
 adminRouter.post("/orders/:id/retry", requirePerm("orders.manage"), async (req, res) => {
   await retrySearch(String(req.params.id), { type: "admin", id: aid(req) });
   res.json({ ok: true });
@@ -286,7 +299,7 @@ adminRouter.get("/captains", requirePerm("captains.view"), async (req, res) => {
   const status = req.query.status ? String(req.query.status) : null;
   res.json(await q(
     `SELECT c.id, c.name, c.phone, c.photo_url, c.status, c.is_online, c.location_at, c.rating_avg, c.rating_count, c.created_at, c.vehicle,
-            (SELECT o.order_no FROM orders o WHERE o.captain_id=c.id AND o.status IN ('accepted','en_route','arrived','washing') LIMIT 1) AS current_order,
+            (SELECT o.order_no FROM orders o WHERE (o.captain_id=c.id OR o.helper_id=c.id) AND o.status IN ('accepted','en_route','arrived','washing') LIMIT 1) AS current_order,
             (SELECT count(*)::int FROM orders o WHERE o.captain_id=c.id AND o.status='closed') AS completed,
             (SELECT COALESCE(sum(balance),0)::bigint FROM ledger_accounts a WHERE a.owner_type='captain' AND a.owner_id=c.id) AS balance,
             (SELECT count(*)::int FROM captain_documents d WHERE d.captain_id=c.id AND d.status='pending') AS pending_docs
@@ -514,6 +527,7 @@ crud("services", "services", "catalog.manage", [
   { name: "key", schema: t(2, 30) }, { name: "kind", schema: z.enum(["main", "addon"]) }, { name: "name_ar", schema: t() }, { name: "name_en", schema: t() },
   { name: "description_ar", schema: opt(t(0, 1000)) }, { name: "description_en", schema: opt(t(0, 1000)) }, { name: "duration_min", schema: z.coerce.number().int().min(1) },
   { name: "image_url", schema: opt(t(0, 500)) }, { name: "badge_ar", schema: opt(t(0, 40)) }, { name: "badge_en", schema: opt(t(0, 40)) },
+  { name: "extra_captain_fee", schema: opt(z.coerce.number().int().min(0).max(10_000_000)) },
   { name: "sort", schema: z.coerce.number().int() }, { name: "is_active", schema: z.boolean() }], { orderBy: "sort, id" });
 crud("promo-codes", "promo_codes", "catalog.manage", [
   { name: "code", schema: t(3, 30).transform((s) => s.toUpperCase()) }, { name: "title_ar", schema: opt(t(0)) }, { name: "title_en", schema: opt(t(0)) },
@@ -788,6 +802,7 @@ function checkSetting(key: string, v: any) {
     num("offer_timeout_sec", 10, 600, "مدة قبول الطلب (ثانية)");
   }
   if (key === "wheel") num("expiry_days", 1, 90, "صلاحية جوائز العجلة (يوم)");
+  if (key === "two_captains") num("helper_share_percent", 0, 100, "نصيب الكابتن الثاني (%)");
   if (key === "order_note" && (String(v.text_ar ?? "").length > 300 || String(v.text_en ?? "").length > 300)) throw bad("setting_range", "الملاحظة لازم تكون أقل من 300 حرف");
   if (key === "home_hero") {
     if (v.image_url && !/^\/uploads\/public\/images\/[\w-]+\.(jpe?g|png|webp)$/.test(v.image_url) && !/^https:\/\/\S+$/.test(v.image_url)) throw bad("setting_range", "رابط الصورة غير صحيح");

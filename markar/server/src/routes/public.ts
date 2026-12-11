@@ -89,7 +89,7 @@ publicRouter.get("/zones", async (_req, res) => {
 publicRouter.get("/catalog", async (_req, res) => {
   const [vehicleTypes, services, prices, plans, banners, tiers, rewards, faqs] = await Promise.all([
     q("SELECT id, key, name_ar, name_en, icon FROM vehicle_types WHERE is_active ORDER BY sort, id"),
-    q("SELECT id, key, kind, name_ar, name_en, description_ar, description_en, duration_min, image_url, badge_ar, badge_en FROM services WHERE is_active ORDER BY sort, id"),
+    q("SELECT id, key, kind, name_ar, name_en, description_ar, description_en, duration_min, image_url, badge_ar, badge_en, extra_captain_fee FROM services WHERE is_active ORDER BY sort, id"),
     q("SELECT service_id, vehicle_type_id, price FROM service_prices"),
     q(`SELECT id, name_ar, name_en, description_ar, description_en, price, washes, duration_days, vehicle_type_ids, service_ids, terms_ar, terms_en,
               is_featured, is_renewable, is_giftable FROM subscription_plans WHERE is_active AND deleted_at IS NULL ORDER BY sort, id`),

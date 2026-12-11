@@ -32,7 +32,7 @@ export async function setOnline(captainId: string, online: boolean, loc?: Locati
       ? "حسابك قيد المراجعة. سنخبرك فور تفعيله" : "حسابك موقوف، تواصل مع الدعم");
     if (s.captain.enforce_schedule && !withinHours(cap.schedule)) throw new AppError(422, "outside_schedule", "أنت خارج أوقات العمل المحددة لك");
   } else {
-    const active = await one("SELECT order_no FROM orders WHERE captain_id=$1 AND status IN ('accepted','en_route','arrived','washing')", [captainId]);
+    const active = await one("SELECT order_no FROM orders WHERE (captain_id=$1 OR helper_id=$1) AND status IN ('accepted','en_route','arrived','washing')", [captainId]);
     if (active) throw conflict("active_order", `أكمل الطلب ${active.order_no} قبل التحول إلى غير متاح`);
   }
   await tx(async (c) => {
@@ -111,7 +111,7 @@ export async function autoOfflineSilentCaptains() {
   const s = await getSettings();
   const rows = await q<{ id: string }>(
     `SELECT c.id FROM captains c WHERE c.is_online AND (c.location_at IS NULL OR c.location_at < now() - make_interval(mins => $1))
-        AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.captain_id=c.id AND o.status IN ('accepted','en_route','arrived','washing'))`,
+        AND NOT EXISTS (SELECT 1 FROM orders o WHERE (o.captain_id=c.id OR o.helper_id=c.id) AND o.status IN ('accepted','en_route','arrived','washing'))`,
     [s.captain.auto_offline_after_min]);
   for (const r of rows) {
     await setOnline(r.id, false).catch(() => {});

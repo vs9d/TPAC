@@ -88,6 +88,7 @@ export function OrderDetail() {
   const [live, setLive] = useState<any>(null);
   const [refund, setRefund] = useState(false);
   const [reassign, setReassign] = useState(false);
+  const [helperPick, setHelperPick] = useState(false);
   const [resched, setResched] = useState<{ date: string; time: string } | null>(null);
 
   useEffect(() => { if (!connected) return; const s = sock.get(); s?.emit("order:watch", id); return () => { s?.emit("order:unwatch", id); }; }, [connected, id]);
@@ -185,6 +186,19 @@ export function OrderDetail() {
             <dl className="kv">
               <dt>{L("الزبون", "Customer")}</dt><dd><Link className="link" to={`/customers/${o.user_id}`}>{o.customer_name || "—"}</Link> <span className="ltr xs muted">{o.customer_phone}</span></dd>
               <dt>{L("الكابتن", "Captain")}</dt><dd>{o.captain_id ? <><Link className="link" to={`/captains/${o.captain_id}`}>{o.captain_name}</Link> <span className="ltr xs muted">{o.captain_phone}</span></> : "—"}</dd>
+              {o.captains_needed === 2 && <><dt>{L("الكابتن الثاني", "Second captain")}</dt><dd>
+                {o.helper_id ? <><Link className="link" to={`/captains/${o.helper_id}`}>{o.helper_name}</Link> <span className="ltr xs muted">{o.helper_phone}</span>
+                  {!o.helper_joined_at && <Badge>{L("محجوز للموعد", "Booked")}</Badge>}</> : <Badge tone="warning">{L("بانتظار كابتن ثاني", "Waiting for a second captain")}</Badge>}
+                {can("orders.manage") && ["scheduled", "accepted", "en_route", "arrived"].includes(o.status) && <div className="row wrap" style={{ marginTop: 6, gap: 6 }}>
+                  <Button size="sm" variant="secondary" onClick={() => setHelperPick(true)}>{o.helper_id ? L("تغيير الكابتن الثاني", "Change") : L("تعيين كابتن ثاني", "Assign")}</Button>
+                  <Button size="sm" variant="soft-danger" onClick={async () => {
+                    const ok = await confirm.ask({ title: L("إكمال بكابتن واحد؟", "Go ahead with one captain?"), danger: true,
+                      text: L(`ينشال مبلغ الكابتن الثاني (${money(o.extra_captain_fee)}) من الطلب، وإذا كان مدفوع يرجع لمحفظة الزبون.`, `The second-captain fee (${money(o.extra_captain_fee)}) comes off the order and is refunded if paid.`) });
+                    if (ok) await act(() => api.post(`/admin/orders/${id}/solo`), L("صار الطلب بكابتن واحد", "Now one captain"));
+                  }}>{L("بدون كابتن ثاني", "No second captain")}</Button>
+                </div>}
+              </dd></>}
+              {o.helper_earning > 0 && <><dt>{L("حصة الكابتن الثاني", "Second captain's share")}</dt><dd className="num">{money(o.helper_earning)}</dd></>}
               <dt>{L("السيارة", "Car")}</dt><dd>{o.vehicle_snapshot.make} {o.vehicle_snapshot.model} {o.vehicle_snapshot.year ?? ""} • {o.vehicle_type_ar}{o.vehicle_snapshot.plate ? ` • ${o.vehicle_snapshot.plate}` : ""}</dd>
               <dt>{L("العنوان", "Address")}</dt><dd>{o.address_text || "—"}{o.zone_name_ar ? ` • ${o.zone_name_ar}` : ""}</dd>
               <dt>{L("ملاحظات", "Notes")}</dt><dd>{o.notes || "—"}</dd>
@@ -195,7 +209,7 @@ export function OrderDetail() {
             </dl>
           </div>
           <div className="card">
-            {o.items.map((i: any) => <div key={i.serviceId} className="price-row"><span>{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
+            {o.items.map((i: any) => <div key={`${i.kind}-${i.serviceId}`} className="price-row"><span>{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
             {o.promo_discount > 0 && <div className="price-row discount"><span>{L("كود خصم", "Promo")}</span><span className="num">−{money(o.promo_discount)}</span></div>}
             {o.tier_discount > 0 && <div className="price-row discount"><span>{L("خصم المستوى", "Tier discount")}</span><span className="num">−{money(o.tier_discount)}</span></div>}
             {o.points_discount > 0 && <div className="price-row discount"><span>{L("نقاط", "Points")}</span><span className="num">−{money(o.points_discount)}</span></div>}
@@ -223,6 +237,7 @@ export function OrderDetail() {
       </div>
       <RefundSheet open={refund} onClose={() => setRefund(false)} order={o} onDone={() => { setRefund(false); void reload(); }} />
       <ReassignSheet open={reassign} onClose={() => setReassign(false)} order={o} onDone={() => { setReassign(false); void reload(); }} />
+      <HelperSheet open={helperPick} onClose={() => setHelperPick(false)} order={o} onDone={() => { setHelperPick(false); void reload(); }} />
       {confirm.node}
     </div>
   );
@@ -230,7 +245,8 @@ export function OrderDetail() {
 
 const EVENT: Record<string, [string, string]> = { offer_sent: ["أُرسل عرض لكابتن", "Offer sent"], offer_declined: ["رفض الكابتن", "Captain declined"], offer_expired: ["لم يرد الكابتن", "No response"],
   rated: ["قيّم الزبون", "Rated"], issue: ["بلاغ مشكلة", "Issue reported"], refund: ["استرداد", "Refund"], reassigned: ["أُعيد الإسناد", "Reassigned"], paid: ["تم الدفع", "Paid"],
-  payment_failed: ["فشل الدفع", "Payment failed"], search_restarted: ["إعادة البحث", "Search restarted"] };
+  payment_failed: ["فشل الدفع", "Payment failed"], search_restarted: ["إعادة البحث", "Search restarted"],
+  helper_joined: ["انضم الكابتن الثاني", "Second captain joined"], helper_dropped: ["صار بكابتن واحد", "Went ahead with one captain"] };
 const eventLabel = (s: string) => (EVENT[s] ? L(EVENT[s][0], EVENT[s][1]) : s);
 const actorLabel = (a: string) => ({ customer: L("زبون", "Customer"), captain: L("كابتن", "Captain"), admin: L("إدارة", "Admin"), system: L("النظام", "System") } as Record<string, string>)[a] ?? a;
 
@@ -251,6 +267,32 @@ function RefundSheet({ open, onClose, order, onDone }: any) {
           setBusy(true);
           try { await api.post(`/admin/orders/${order.id}/refund`, { amount, reason }); toast.success(L("تم الاسترداد", "Refunded")); onDone(); } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
         }}>{L("تنفيذ الاسترداد", "Refund")}</Button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Pick the second captain of a VIP order (or put it back to inviting free captains). */
+function HelperSheet({ open, onClose, order, onDone }: any) {
+  const { data } = useLoad<any>(api, open ? "/admin/map" : null, [open]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const toast = useToast();
+  const free = (data?.captains ?? []).filter((c: any) => c.status === "active" && (order.status === "scheduled" || (c.is_online && !c.order_id)) && c.id !== order.captain_id && c.id !== order.helper_id);
+  const pickIt = async (captainId: string | null) => {
+    setBusy(captainId ?? "auto");
+    try { await api.post(`/admin/orders/${order.id}/helper`, { captainId }); toast.success(L("تم", "Done")); onDone(); } catch (e: any) { toast.error(e.message); } finally { setBusy(null); }
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title={L("الكابتن الثاني", "Second captain")}>
+      <div className="stack-sm" style={{ maxHeight: 380, overflowY: "auto" }}>
+        <button className="tile" style={{ width: "100%" }} disabled={!!busy} onClick={() => pickIt(null)}><span className="grow" style={{ textAlign: "start" }}>
+          <b>{L("تلقائي: إرسال طلب لكل الكباتن الفارغين", "Automatic: invite every free captain")}</b><div className="xs muted">{L("أول واحد يقبل يصير الكابتن الثاني", "The first to accept joins")}</div></span></button>
+        {free.map((c: any) => (
+          <button key={c.id} className="tile" style={{ width: "100%" }} disabled={!!busy} onClick={() => pickIt(c.id)}>
+            <span className="grow" style={{ textAlign: "start" }}><b>{c.name}</b><div className="xs muted">{c.is_online ? L("متصل", "Online") : L("غير متصل", "Offline")}</div></span>
+            {busy === c.id && <span className="spin" />}
+          </button>))}
+        {data && !free.length && <div className="small muted">{L("ماكو كباتن فارغين الآن", "No free captains right now")}</div>}
       </div>
     </Sheet>
   );

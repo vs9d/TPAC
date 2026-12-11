@@ -27,12 +27,14 @@ export async function loadOrder(db: Db, id: string) {
             c.name AS captain_name, c.phone AS captain_phone, c.photo_url AS captain_photo,
             c.rating_avg AS captain_rating, c.rating_count AS captain_rating_count, c.vehicle AS captain_vehicle,
             c.lat AS captain_lat, c.lng AS captain_lng, c.heading AS captain_heading, c.location_at AS captain_location_at,
-            z.name_ar AS zone_name_ar, co.name AS company_name
+            z.name_ar AS zone_name_ar, co.name AS company_name,
+            h.name AS helper_name, h.phone AS helper_phone, h.photo_url AS helper_photo, h.rating_avg AS helper_rating
        FROM orders o
        JOIN services s ON s.id = o.service_id
        JOIN vehicle_types vt ON vt.id = o.vehicle_type_id
        JOIN users u ON u.id = o.user_id
        LEFT JOIN captains c ON c.id = o.captain_id
+       LEFT JOIN captains h ON h.id = o.helper_id
        LEFT JOIN zones z ON z.id = o.zone_id
        LEFT JOIN companies co ON co.id = o.company_id
       WHERE o.id = $1`, [id], db);
@@ -47,6 +49,8 @@ export function forAudience(o: any, audience: "customer" | "captain" | "admin") 
     const { customer_phone, commission, captain_earning, excluded_captains, gross_value, issue_flag, client_key, ...rest } = base;
     if (!tracking) { rest.captain_lat = null; rest.captain_lng = null; rest.captain_heading = null; }
     if (!o.captain_id) rest.captain_phone = null;
+    if (!o.helper_joined_at) rest.helper_phone = null;
+    delete rest.helper_earning;
     return rest;
   }
   // captain: sees the customer's contact only while the job is theirs and active
@@ -71,6 +75,7 @@ export async function broadcastOrder(db: Db, orderId: string) {
   if (!o) return;
   emit([rooms.customer(o.user_id), rooms.order(o.id)], "order:update", forAudience(o, "customer"));
   if (o.captain_id) emit(rooms.captain(o.captain_id), "order:update", forAudience(o, "captain"));
+  if (o.helper_id) emit(rooms.captain(o.helper_id), "order:update", { ...forAudience(o, "captain"), role: "helper" });
   emit(rooms.admins, "admin:order", forAudience(o, "admin"));
   return o;
 }

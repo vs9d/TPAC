@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Banknote, Briefcase, Droplets, Building2, Car, Check, Clock, CreditCard, Crosshair, Crown, Gift, Home as HomeIcon, MapPin, Plus, Ticket, Wallet as WalletIcon } from "lucide-react";
+import { Banknote, Briefcase, Droplets, Building2, Car, Check, Clock, CreditCard, Crosshair, Crown, Gift, Home as HomeIcon, MapPin, Plus, Ticket, Users, Wallet as WalletIcon } from "lucide-react";
 import { uid } from "../shared/api";
 import { ServiceArt } from "../shared/art";
 import { useLoad } from "../shared/hooks";
@@ -30,6 +30,7 @@ export function OrderFlow() {
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [clientKey] = useState(uid());
   const [when, setWhen] = useState<string | null>(null);
+  const [two, setTwo] = useState(params.get("vip") === "1"); // VIP: a second captain
   // Fleet mode (from the company page): several company cars, one service, place and time.
   const fleet = params.get("fleet") === "1";
   const [fleetIds, setFleetIds] = useState<string[]>([]);
@@ -57,14 +58,15 @@ export function OrderFlow() {
       <div className="steps" style={{ marginBottom: 18 }}>{STEPS.map((s, i) => <span key={s} className={i <= idx ? "on" : ""} />)}</div>
       {step === "vehicle" && <VehicleStep vehicles={vehicles} vehicleId={vehicleId} setVehicleId={setVehicleId} onNext={() => setStep("service")}
         fleet={fleet} fleetIds={fleetIds} setFleetIds={setFleetIds} />}
-      {step === "service" && vehicle && <ServiceStep vehicle={vehicle} fleetCount={fleet ? fleetIds.length : 0} serviceId={serviceId} setServiceId={setServiceId} addons={addons} setAddons={setAddons} onNext={() => setStep("location")} />}
+      {step === "service" && vehicle && <ServiceStep vehicle={vehicle} fleetCount={fleet ? fleetIds.length : 0} serviceId={serviceId} setServiceId={setServiceId} addons={addons} setAddons={setAddons}
+        two={!fleet && two} setTwo={fleet ? undefined : setTwo} onNext={() => setStep("location")} />}
       {step === "location" && <LocationStep spot={spot} setSpot={setSpot} addressText={addressText} setAddressText={setAddressText} notes={notes} setNotes={setNotes}
         onNext={() => { setPlace({ lat: spot.lat, lng: spot.lng, title: addressText || L("الموقع المحدد", "Pinned location"), addressText, notes }); setStep(booking ? "when" : "payment"); }} />}
-      {step === "when" && serviceId && <WhenStep spot={spot} serviceId={serviceId} addonIds={addons} when={when} setWhen={setWhen} preferLater={params.get("when") === "later"} onNext={() => setStep("payment")} />}
+      {step === "when" && serviceId && <WhenStep spot={spot} serviceId={serviceId} addonIds={addons} captains={two && !fleet ? 2 : 1} when={when} setWhen={setWhen} preferLater={params.get("when") === "later"} onNext={() => setStep("payment")} />}
       {step === "payment" && fleet && vehicle && serviceId && <FleetPayment cars={(vehicles.data ?? []).filter((v) => fleetIds.includes(v.id))} serviceId={serviceId} addons={addons}
         spot={spot} addressText={addressText} notes={notes} clientKey={clientKey} when={when} booking={booking} catalog={catalog} onEdit={(s: Step) => setStep(s)}
         onDone={() => nav("/company", { replace: true })} />}
-      {step === "payment" && !fleet && vehicle && serviceId && <PaymentStep vehicle={vehicle} serviceId={serviceId} addons={addons} spot={spot} addressText={addressText} notes={notes}
+      {step === "payment" && !fleet && vehicle && serviceId && <PaymentStep vehicle={vehicle} serviceId={serviceId} addons={addons} two={two && catalog?.services.find((x) => x.id === serviceId)?.extra_captain_fee != null} spot={spot} addressText={addressText} notes={notes}
         clientKey={clientKey} gateways={config?.gateways ?? []} allowed={config?.payment} catalog={catalog} when={when} booking={booking}
         onEdit={(s: Step) => setStep(s)}
         onPlaced={(r: any) => { if (r.checkoutUrl) location.href = r.checkoutUrl; else {
@@ -166,13 +168,15 @@ export function VehicleForm({ open, onClose, onSaved, initial, base = "/customer
 }
 
 // -------------------------------------------------------------- service
-function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNext, fleetCount = 0 }: any) {
+function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNext, fleetCount = 0, two = false, setTwo }: any) {
   const { catalog } = useData();
   if (!catalog) return <Skeleton h={200} r={20} />;
   const vt = vehicle.vehicle_type_id;
   const mains = catalog.services.filter((s) => s.kind === "main" && priceOf(s, vt) != null);
   const extras = catalog.services.filter((s) => s.kind === "addon" && priceOf(s, vt) != null);
-  const total = (priceOf(catalog.services.find((s) => s.id === serviceId), vt) ?? 0) + addons.reduce((a: number, id: number) => a + (priceOf(catalog.services.find((s) => s.id === id), vt) ?? 0), 0);
+  const chosen = catalog.services.find((s) => s.id === serviceId);
+  const fee: number | null = setTwo && chosen?.extra_captain_fee != null ? Number(chosen.extra_captain_fee) : null;
+  const total = (priceOf(chosen, vt) ?? 0) + addons.reduce((a: number, id: number) => a + (priceOf(catalog.services.find((s) => s.id === id), vt) ?? 0), 0) + (fee != null && two ? fee : 0);
   return (
     <div className="stack">
       <div className="small muted">{L("الأسعار لفئة", "Prices for")} <b>{pick(vehicle, "type")}</b>{fleetCount > 1 && <> — {L(`السعر النهائي لكل سيارة حسب فئتها، مع خصم الشركة`, "each car is priced by its category, with the company discount")}</>}</div>
@@ -189,6 +193,7 @@ function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNe
           </div>
         </button>
       ))}
+      {fee != null && <TwoCaptains on={two} fee={fee} onChange={setTwo} />}
       {extras.length > 0 && <>
         <h3 style={{ marginTop: 10 }}>{L("خدمات إضافية", "Extras")}</h3>
         <div className="soft-list">
@@ -209,6 +214,20 @@ function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNe
         {L("التالي", "Next")}{serviceId ? <span className="num" style={{ opacity: .75 }}> • {money(total)}</span> : null}
       </Button>
     </div>
+  );
+}
+
+/** VIP: two captains wash together — faster, for an extra fee the business sets per service. */
+function TwoCaptains({ on, fee, onChange }: { on: boolean; fee: number; onChange: (v: boolean) => void }) {
+  return (
+    <button type="button" className={`vip-two ${on ? "on" : ""}`} onClick={() => onChange(!on)} aria-pressed={on}>
+      <span className="vip-faces"><span><Users size={18} /></span></span>
+      <span className="grow" style={{ textAlign: "start" }}>
+        <span className="row" style={{ gap: 6 }}><b>{L("غسيل VIP بكابتنين", "VIP wash with two captains")}</b><span className="vip-tag">VIP</span></span>
+        <span className="xs muted" style={{ display: "block", marginTop: 2 }}>{L("كابتنين يشتغلون سوة، فتخلص غسلتك أسرع وبعناية أكثر", "Two captains work together: faster, with extra care")}</span>
+      </span>
+      <span className="stack-xs" style={{ alignItems: "flex-end" }}><span className="small num bold">+{money(fee)}</span><span className={`switch ${on ? "on" : ""}`} /></span>
+    </button>
   );
 }
 
@@ -279,7 +298,7 @@ function OrderNote() {
   return <div className="card flat row order-note"><div className="icon-tile aqua" style={{ width: 38, height: 38 }}><Droplets size={19} /></div><span className="small bold grow">{text}</span></div>;
 }
 
-function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, clientKey, gateways, allowed, catalog, when, booking, onEdit, onPlaced, onSlotGone }: any) {
+function PaymentStep({ vehicle, serviceId, addons, two = false, spot, addressText, notes, clientKey, gateways, allowed, catalog, when, booking, onEdit, onPlaced, onSlotGone }: any) {
   const home = useLoad<any>(api, "/customer/home");
   const credits = useLoad<any[]>(api, "/customer/credits");
   const [method, setMethod] = useState<string>("");
@@ -297,10 +316,10 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
   const service = catalog?.services.find((s: any) => s.id === serviceId);
   const onAccount = !!vehicle.company_id; // a company car is always charged to the company
 
-  const eligibleSubs = useMemo(() => (home.data?.subscriptions ?? []).filter((s: any) =>
+  const eligibleSubs = useMemo(() => two ? [] : (home.data?.subscriptions ?? []).filter((s: any) =>
     (!s.plan_snapshot.vehicle_type_ids?.length || s.plan_snapshot.vehicle_type_ids.includes(vehicle.vehicle_type_id)) &&
-    [serviceId, ...addons].every((id: number) => s.plan_snapshot.service_ids.includes(id))), [home.data, serviceId, addons]);
-  const eligibleCredits = (credits.data ?? []).filter((c: any) => c.service_id === serviceId && !addons.length && (!c.vehicle_type_id || c.vehicle_type_id === vehicle.vehicle_type_id));
+    [serviceId, ...addons].every((id: number) => s.plan_snapshot.service_ids.includes(id))), [home.data, serviceId, addons, two]);
+  const eligibleCredits = two ? [] : (credits.data ?? []).filter((c: any) => c.service_id === serviceId && !addons.length && (!c.vehicle_type_id || c.vehicle_type_id === vehicle.vehicle_type_id));
 
   // Default payment method: subscription > free wash > wallet (if enough) > cash.
   useEffect(() => {
@@ -316,7 +335,7 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
     if (!method) return;
     setQErr(null);
     api.post("/customer/quote", { vehicleId: vehicle.id, serviceId, addonIds: addons, paymentMethod: method === "gateway" ? "gateway" : method,
-      promoCode: promoApplied, pointsToUse: pointsToUse || undefined, subscriptionId, creditId })
+      promoCode: promoApplied, pointsToUse: pointsToUse || undefined, subscriptionId, creditId, secondCaptain: two || undefined })
       .then(setQuote).catch((e) => { setQErr(e.message); if (e.code?.startsWith("promo")) setPromoApplied(null); if (e.code?.startsWith("points")) setUsePoints(false); });
   }, [method, promoApplied, usePoints, subscriptionId, creditId]);
 
@@ -327,7 +346,8 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
     try {
       const r = await api.post("/customer/orders", { vehicleId: vehicle.id, serviceId, addonIds: addons, lat: spot.lat, lng: spot.lng, addressText: addressText || null, notes: notes || null,
         paymentMethod: method, gateway: method === "gateway" ? (gateway || gateways[0]?.key) : null, promoCode: prepaid ? null : promoApplied, pointsToUse: prepaid ? 0 : pointsToUse || 0,
-        subscriptionId: method === "subscription" ? subscriptionId : null, creditId: method === "credit" ? creditId : null, scheduledAt: when ?? null },
+        subscriptionId: method === "subscription" ? subscriptionId : null, creditId: method === "credit" ? creditId : null, scheduledAt: when ?? null,
+        secondCaptain: two || undefined },
         { "Idempotency-Key": `${clientKey}${when ? `-${when}` : ""}` });
       onPlaced(r);
     } catch (e: any) {
@@ -350,7 +370,7 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
         <div className="bold">{vehicle.make} {vehicle.model} <span className="muted small">• {pick(vehicle, "type")}</span></div>
         <hr className="divider" />
         <div className="row between"><span className="small muted">{L("الخدمة", "Service")}</span><button className="link" onClick={() => onEdit("service")}>{L("تغيير", "Change")}</button></div>
-        <div className="bold">{pick(service, "name")}{addons.length ? <span className="muted small"> + {addons.length} {L("إضافات", "extras")}</span> : null}</div>
+        <div className="bold">{pick(service, "name")}{addons.length ? <span className="muted small"> + {addons.length} {L("إضافات", "extras")}</span> : null}{two && <span className="vip-tag" style={{ marginInlineStart: 6 }}>{L("كابتنين", "2 captains")}</span>}</div>
         <hr className="divider" />
         <div className="row between"><span className="small muted">{L("الموقع", "Location")}</span><button className="link" onClick={() => onEdit("location")}>{L("تغيير", "Change")}</button></div>
         <div className="bold small">{addressText || L("الموقع المحدد على الخريطة", "Pinned on the map")}</div>
@@ -403,7 +423,7 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
 
       {qErr && <ErrorBox message={qErr} />}
       {quote && <div className="card">
-        {quote.items.map((i: any) => <div key={i.serviceId} className="price-row"><span>{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
+        {quote.items.map((i: any) => <div key={`${i.kind}-${i.serviceId}`} className="price-row"><span>{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
         {quote.companyDiscount > 0 && <div className="price-row discount"><span>{L(`خصم الشركة ${quote.company?.discount_percent}%`, `Company discount ${quote.company?.discount_percent}%`)}</span><span className="num">−{money(quote.companyDiscount)}</span></div>}
         {quote.tierDiscount > 0 && <div className="price-row discount"><span>{L(`خصم مستوى ${quote.tier?.name_ar}`, "Tier discount")}</span><span className="num">−{money(quote.tierDiscount)}</span></div>}
         {quote.promoDiscount > 0 && <div className="price-row discount"><span>{L("كود الخصم", "Promo")}</span><span className="num">−{money(quote.promoDiscount)}</span></div>}
