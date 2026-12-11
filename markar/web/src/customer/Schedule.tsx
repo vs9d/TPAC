@@ -87,7 +87,7 @@ export function WhenStep({ spot, serviceId, addonIds, when, setWhen, onNext, pre
       {mode === "later" && <SlotPicker lat={spot.lat} lng={spot.lng} serviceId={serviceId} addonIds={addonIds} value={when} onChange={setWhen} captains={captains} />}
       {mode === "later" && when && <div className="card flat row rise" style={{ background: "var(--sun-50)", borderColor: "transparent" }}>
         <CalendarClock size={18} /><span className="small grow">{L("موعدك", "Your time")}: <b>{slotLabel(when)}</b></span></div>}
-      <Button variant="primary" size="lg" block disabled={mode === "later" && !when} onClick={onNext}>{L("التالي", "Next")}</Button>
+<div className="cta-bar"><Button variant="primary" size="lg" block disabled={mode === "later" && !when} onClick={onNext}>{L("التالي", "Next")}</Button></div>
     </div>
   );
 }

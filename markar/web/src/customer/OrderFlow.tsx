@@ -56,6 +56,7 @@ export function OrderFlow() {
 
   return (
     <Page title={titles[step]}>
+      <div className="of-wrap">
       <div className="steps" style={{ marginBottom: 18 }}>{STEPS.map((s, i) => <span key={s} className={i <= idx ? "on" : ""} />)}</div>
       {step === "vehicle" && <VehicleStep vehicles={vehicles} vehicleId={vehicleId} setVehicleId={setVehicleId} onNext={() => setStep("service")}
         fleet={fleet} fleetIds={fleetIds} setFleetIds={setFleetIds} />}
@@ -74,6 +75,7 @@ export function OrderFlow() {
           toast.success(r.order.status === "scheduled" ? L("تم تأكيد موعدك ✅", "Your booking is confirmed ✅") : L("تم إرسال طلبك، نبحث الآن عن أقرب كابتن", "Order placed — finding the nearest captain"));
           nav(`/orders/${r.order.id}`, { replace: true }); } }}
         onSlotGone={() => { setWhen(null); setStep("when"); }} />}
+      </div>
     </Page>
   );
 }
@@ -121,7 +123,7 @@ function VehicleStep({ vehicles, vehicleId, setVehicleId, onNext, fleet, fleetId
         <h3 className="row" style={{ gap: 8, marginTop: 6 }}><Building2 size={18} />{L("سيارات", "Cars of")} {company[0].company_name}</h3>
         {company.map(card)}
       </>}
-      <Button variant="primary" size="lg" block disabled={!vehicleId} onClick={onNext}>{L("التالي", "Next")}</Button>
+      <div className="cta-bar"><Button variant="primary" size="lg" block disabled={!vehicleId} onClick={onNext}>{L("التالي", "Next")}</Button></div>
       <VehicleForm open={adding} onClose={() => setAdding(false)} onSaved={(v) => { setAdding(false); void vehicles.reload(); setVehicleId(v.id); }} />
     </div>
   );
@@ -187,14 +189,14 @@ function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNe
     <div className="stack">
       <div className="small muted">{L("الأسعار لفئة", "Prices for")} <b>{pick(vehicle, "type")}</b>{fleetCount > 1 && <> — {L(`السعر النهائي لكل سيارة حسب فئتها، مع خصم الشركة`, "each car is priced by its category, with the company discount")}</>}</div>
       {mains.map((s, i) => (
-        <button key={s.id} className={`tile ${s.id === serviceId ? "on" : ""}`} style={{ padding: 10, borderRadius: 26 }} onClick={() => setServiceId(s.id)}>
-          <div className="row" style={{ alignItems: "stretch", gap: 12 }}>
-            <div style={{ width: 96, minHeight: 96, borderRadius: 20, overflow: "hidden", flex: "none", position: "relative" }}><ServiceArt k={s.key} src={s.image_url} index={i} /></div>
-            <div className="grow" style={{ padding: "4px 0" }}>
-              <div className="row between"><b>{pick(s, "name")}</b><span className="tick">{s.id === serviceId && <Check size={14} />}</span></div>
-              {s.badge_ar && <span className="chip-s tone-sky" style={{ padding: "2px 9px", fontSize: 11, marginTop: 4 }}>{pick(s, "badge")}</span>}
-              <p className="small muted" style={{ marginTop: 4 }}>{pick(s, "description")}</p>
-              <div className="row" style={{ marginTop: 8, gap: 8 }}><span className="chip-s tone-sky num" style={{ padding: "4px 10px" }}>{money(priceOf(s, vt))}</span><span className="chip-s tone-peach" style={{ padding: "4px 10px", fontSize: 12 }}><Clock size={12} />{s.duration_min} {L("دقيقة تقريباً", "min approx.")}</span></div>
+        <button key={s.id} className={`tile ${s.id === serviceId ? "on" : ""}`} style={{ padding: 12 }} onClick={() => setServiceId(s.id)}>
+          <div className="svc-pick">
+            <div className="th"><ServiceArt k={s.key} src={s.image_url} index={i} /></div>
+            <div className="grow">
+              <div className="row between" style={{ alignItems: "flex-start" }}><b>{pick(s, "name")}</b><span className="tick">{s.id === serviceId && <Check size={14} />}</span></div>
+              <p className="xs muted" style={{ marginTop: 2 }}>{pick(s, "description")}</p>
+              <div className="row" style={{ marginTop: 6, gap: 10 }}><span className="pr num">{money(priceOf(s, vt))}</span><span className="xs muted row" style={{ gap: 4 }}><Clock size={12} />{s.duration_min} {L("د", "min")}</span>
+                {s.badge_ar && <span className="badge" style={{ background: "var(--sun-500)", color: "var(--ink-950)", borderRadius: 6 }}>{pick(s, "badge")}</span>}</div>
             </div>
           </div>
         </button>
@@ -206,19 +208,20 @@ function ServiceStep({ vehicle, serviceId, setServiceId, addons, setAddons, onNe
           {extras.map((s, i) => {
             const on = addons.includes(s.id);
             return (
-              <label key={s.id} className="soft-row" style={{ cursor: "pointer", boxShadow: on ? "0 0 0 2px var(--sun-500), var(--sh-1)" : undefined, background: on ? "var(--sun-50)" : undefined }}>
+              <label key={s.id} className="soft-row" style={{ cursor: "pointer", borderColor: on ? "var(--ink-950)" : undefined }}>
                 <div className="thumb"><ServiceArt k={s.key} src={s.image_url} index={i} /></div>
                 <div className="grow"><div className="bold small">{pick(s, "name")}</div><div className="xs muted">{pick(s, "description")}</div></div>
                 <span className="small num bold">+{money(priceOf(s, vt))}</span>
-                <input type="checkbox" checked={on} style={{ width: 20, height: 20, accentColor: "var(--aqua-600)" }} onChange={() => setAddons(on ? addons.filter((a: number) => a !== s.id) : [...addons, s.id])} />
+                <input type="checkbox" checked={on} style={{ width: 20, height: 20, accentColor: "var(--ink-950)" }} onChange={() => setAddons(on ? addons.filter((a: number) => a !== s.id) : [...addons, s.id])} />
               </label>
             );
           })}
         </div>
       </>}
-      <Button variant="primary" size="lg" block disabled={!serviceId} onClick={onNext}>
-        {L("التالي", "Next")}{serviceId ? <span className="num" style={{ opacity: .75 }}> • {money(total)}</span> : null}
-      </Button>
+      <div className="cta-bar">
+        {serviceId ? <span className="tot"><small>{L("المجموع", "Total")}</small><b className="num">{money(total)}</b></span> : null}
+        <Button variant="primary" size="lg" block disabled={!serviceId} onClick={onNext}>{L("التالي", "Next")}</Button>
+      </div>
     </div>
   );
 }
@@ -269,7 +272,7 @@ function LocationStep({ spot, setSpot, addressText, setAddressText, notes, setNo
   };
   return (
     <div className="stack">
-      <div style={{ position: "relative", height: 320, borderRadius: 22, overflow: "hidden", border: "1px solid var(--border)" }}>
+      <div className="map-wrap">
         <MapView key={mapKey} center={spot} zoom={16} onMove={(c) => setSpot(c)} />
         <div className="map-center-pin"><svg width="38" height="50" viewBox="0 0 34 44"><path d="M17 1C8.2 1 1 8 1 16.7 1 28.5 17 43 17 43s16-14.5 16-26.3C33 8 25.8 1 17 1z" fill="#151517" stroke="white" strokeWidth="2" /><circle cx="17" cy="16.5" r="6" fill="#feca02" /></svg></div>
         <button className="btn secondary sm" style={{ position: "absolute", bottom: 12, insetInlineEnd: 12, zIndex: 600, boxShadow: "var(--sh-2)" }} onClick={findMe}><Crosshair size={16} />{L("موقعي", "My location")}</button>
@@ -291,7 +294,7 @@ function LocationStep({ spot, setSpot, addressText, setAddressText, notes, setNo
         </div>
         {saveAs === "other" && <input className="input" style={{ marginTop: 8 }} maxLength={40} placeholder={L("مثال: بيت أهلي، النادي…", "e.g. parents' house, gym…")} value={otherName} onChange={(e) => setOtherName(e.target.value)} />}
       </Field>
-      <Button variant="primary" size="lg" block loading={checking && !coverage} disabled={!coverage?.ok} onClick={next}>{L("تأكيد الموقع", "Confirm location")}</Button>
+      <div className="cta-bar"><Button variant="primary" size="lg" block loading={checking && !coverage} disabled={!coverage?.ok} onClick={next}>{L("تأكيد الموقع", "Confirm location")}</Button></div>
     </div>
   );
 }
@@ -439,10 +442,13 @@ function PaymentStep({ vehicle, serviceId, addons, two = false, spot, addressTex
         <div className="price-row total"><span>{L("الإجمالي", "Total")}</span><span className="num">{money(quote.total)}</span></div>
       </div>}
 
-      <Button variant="primary" size="lg" block loading={busy} disabled={!quote || !!insufficient || !method || (method === "gateway" && !gateway && gateways.length > 1)}
-        onClick={() => void place()}>
-        {method === "gateway" ? L("المتابعة للدفع", "Continue to payment") : when ? L("تأكيد الحجز", "Confirm booking") : L("تأكيد الطلب", "Confirm order")}
-      </Button>
+      <div className="cta-bar">
+        {quote && <span className="tot"><small>{L("الإجمالي", "Total")}</small><b className="num">{money(quote.total)}</b></span>}
+        <Button variant="primary" size="lg" block loading={busy} disabled={!quote || !!insufficient || !method || (method === "gateway" && !gateway && gateways.length > 1)}
+          onClick={() => void place()}>
+          {method === "gateway" ? L("المتابعة للدفع", "Continue to payment") : when ? L("تأكيد الحجز", "Confirm booking") : L("تأكيد الطلب", "Confirm order")}
+        </Button>
+      </div>
       <p className="xs faint center">{onAccount ? L("الإلغاء قبل وصول الكابتن ما يكلف الشركة شي", "Cancelling before the captain arrives costs the company nothing") : when ? L("يمكنك تعديل الموعد أو إلغاؤه من صفحة الطلب حسب سياسة الحجز", "You can change or cancel the booking from the order page, per the booking policy")
         : L("يمكنك الإلغاء مجاناً قبل وصول الكابتن، ويعود المبلغ لمحفظتك فوراً", "Free cancellation before the captain arrives — refunds go straight to your wallet")}</p>
     </div>
