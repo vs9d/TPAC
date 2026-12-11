@@ -267,4 +267,22 @@ describe("zone pool and notifications", () => {
       h2.close();
     }
   });
+
+  it("13. the admin stops orders for right now; booking a later time keeps working", async () => {
+    await admin.ok("PUT", "/admin/settings/orders", { instant_enabled: false, instant_off_ar: "الطلب الفوري متوقف لحد الساعة 6" });
+    try {
+      const cfg = await new Api(ctx.base).ok("GET", "/config");
+      expect(cfg.instant).toMatchObject({ enabled: false, message_ar: "الطلب الفوري متوقف لحد الساعة 6" });
+      const c = await customer();
+      const now = await c.api.post("/customer/orders", { vehicleId: c.car.id, serviceId: await serviceId("exterior"), paymentMethod: "cash", ...BAGHDAD });
+      expect(now.status).toBe(422);
+      expect(now.body.error).toMatchObject({ code: "instant_off", message: "الطلب الفوري متوقف لحد الساعة 6" });
+      const later = await book(c, slotAt(baghdadDate(2), "15:00"));
+      expect(later.status).toBe(201);
+      expect(later.body.order.status).toBe("scheduled");
+    } finally {
+      await admin.ok("PUT", "/admin/settings/orders", { instant_enabled: true });
+    }
+    expect((await new Api(ctx.base).ok("GET", "/config")).instant.enabled).toBe(true);
+  });
 });

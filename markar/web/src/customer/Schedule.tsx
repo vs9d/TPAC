@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, Moon, Sun, Sunrise, Zap } from "lucide-react";
 import { L, locale } from "../shared/i18n";
 import { Button, ErrorBox, Sheet, Skeleton, useToast } from "../shared/ui";
-import { api } from "./ctx";
+import { api, instantMessage, instantOff, useData } from "./ctx";
 
 type Slot = { start: string; time: string };
 type SlotsResp = { enabled: boolean; days: string[]; date?: string; slots: Slot[]; minutes?: number; message?: string };
@@ -71,13 +71,15 @@ export function SlotPicker({ lat, lng, serviceId, addonIds, value, onChange, exc
 
 /** Step in the order flow: now, or a time later. */
 export function WhenStep({ spot, serviceId, addonIds, when, setWhen, onNext, preferLater, captains = 1 }: any) {
-  const [mode, setMode] = useState<"now" | "later">(when || preferLater ? "later" : "now");
+  const { config } = useData();
+  const off = instantOff(config);
+  const [mode, setMode] = useState<"now" | "later">(when || preferLater || off ? "later" : "now");
   return (
     <div className="stack">
       <div className="grid-2">
-        <button className={`tile when ${mode === "now" ? "on" : ""}`} onClick={() => { setMode("now"); setWhen(null); }}>
+        <button className={`tile when ${mode === "now" ? "on" : ""}`} disabled={off} style={off ? { opacity: 0.55 } : undefined} onClick={() => { setMode("now"); setWhen(null); }}>
           <div className="dot-ic tone-sun"><Zap size={22} /></div>
-          <b>{L("الآن", "Now")}</b><span className="xs muted">{L("أقرب كابتن يصلك خلال دقائق", "The nearest captain comes in minutes")}</span>
+          <b>{L("الآن", "Now")}</b><span className="xs muted">{off ? instantMessage(config, L) : L("أقرب كابتن يصلك خلال دقائق", "The nearest captain comes in minutes")}</span>
         </button>
         <button className={`tile when ${mode === "later" ? "on" : ""}`} onClick={() => setMode("later")}>
           <div className="dot-ic tone-sky"><CalendarClock size={22} /></div>

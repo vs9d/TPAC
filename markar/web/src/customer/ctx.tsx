@@ -10,7 +10,7 @@ export type Catalog = {
 };
 export type Config = { gateways: { key: string; name_ar: string; name_en: string }[]; payment: { cash: boolean; wallet: boolean; gateway: boolean };
   support: any; loyalty: any; wallet: { min_topup: number; max_topup: number }; gifts: any; vapidPublicKey: string | null;
-  booking?: { enabled: boolean; days_ahead: number; change_until_min: number; cancel_until_min: number }; dispatch_mode?: string; wheel?: { enabled: boolean };
+  booking?: { enabled: boolean; days_ahead: number; change_until_min: number; cancel_until_min: number }; dispatch_mode?: string; wheel?: { enabled: boolean }; instant?: { enabled: boolean; message_ar: string; message_en: string };
   photos?: { enabled: boolean; show_to_customer: boolean }; sounds?: any; push?: { apns: boolean; fcm: boolean };
   order_note?: { text_ar: string; text_en: string } | null; home_hero?: { image_url: string; title_ar: string; title_en: string; subtitle_ar: string; subtitle_en: string } | null };
 
@@ -44,3 +44,8 @@ export async function joinBranchWaitlist(branchId: number) {
 export const useData = () => useContext(Ctx);
 
 export const priceOf = (service: any, vehicleTypeId: number | undefined) => (vehicleTypeId ? service?.prices?.[vehicleTypeId] : undefined) as number | undefined;
+
+/** Orders for right now can be paused by the admin (booking a later time keeps working). */
+export const instantOff = (config: Config | null) => config?.instant?.enabled === false;
+export const instantMessage = (config: Config | null, ar: (a: string, e: string) => string) =>
+  ar(config?.instant?.message_ar || "الطلب الفوري متوقف حالياً", config?.instant?.message_en || config?.instant?.message_ar || "Orders for right now are paused");

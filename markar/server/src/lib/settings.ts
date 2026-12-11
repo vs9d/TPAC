@@ -10,7 +10,7 @@ export type Settings = {
   loyalty: { enabled: boolean; points_per_1000: number; subscription_bonus: number; referral_referrer: number; referral_referee: number; point_value_iqd: number; max_redeem_percent: number; min_redeem_points: number };
   wallet: { min_topup: number; max_topup: number; max_balance: number; refund_destination: "wallet" };
   captain_wallet: { pending_hold_hours: number; min_withdrawal: number; max_cash_debt: number };
-  orders: { customer_cancel_until: string; allow_cash: boolean; allow_wallet: boolean; allow_gateway: boolean };
+  orders: { customer_cancel_until: string; allow_cash: boolean; allow_wallet: boolean; allow_gateway: boolean; instant_enabled?: boolean; instant_off_ar?: string; instant_off_en?: string };
   gifts: { expiry_days: number; max_balance_gift: number };
   subscriptions: { reminder_days: number; reminder_remaining_washes: number };
   coverage: { require_zone: boolean };

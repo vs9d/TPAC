@@ -54,6 +54,8 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
     if (input.paymentMethod === "company" && !vehicle.company_id) throw bad("company_car_required", "الدفع على حساب الشركة لسيارات الشركة فقط");
     const start = input.scheduledAt ? new Date(input.scheduledAt) : null;
     if (start && Number.isNaN(start.getTime())) throw bad("slot_invalid", "موعد غير صالح");
+    // The admin can stop on-demand orders («وقف الطلب الآن»); booking a later time keeps working.
+    if (!start && s.orders.instant_enabled === false) throw new AppError(422, "instant_off", s.orders.instant_off_ar || "الطلب الفوري متوقف حالياً");
     const zone = await assertCoverage(c, input.lat, input.lng, start ?? undefined);
     const minutes = await jobMinutes(c, input.serviceId, input.addonIds ?? []);
     if (start) await assertBookable(c, start, zone?.id ?? null, minutes, zone?.hours, input.secondCaptain ? 2 : 1);

@@ -9,7 +9,7 @@ import { useSocketEvent } from "../shared/socket";
 import { CUSTOMER_STEPS, StatusBadge } from "../shared/status";
 import { PHOTOS, ServiceArt } from "../shared/art";
 import { Button, ErrorBox, Gauge, Ring, Skeleton } from "../shared/ui";
-import { api, priceOf, sock, useData } from "./ctx";
+import { api, instantMessage, instantOff, priceOf, sock, useData } from "./ctx";
 import { clock, countdown, dayName, dayNum, monthName } from "./Schedule";
 import { StampCard } from "./Stamps";
 import { BranchSoon } from "./BranchSoon";
@@ -105,8 +105,12 @@ export function Home() {
             <span className="go"><Arrow size={22} /></span>
           </span>
         </button>
+        {instantOff(config) && <div className="card row rise" style={{ gap: 10, background: "#fff4e5", borderColor: "transparent" }}>
+          <Clock size={18} color="#b26a00" /><span className="small grow">{instantMessage(config, L)}</span></div>}
         {config?.booking?.enabled && <div className="quick-when rise">
-          <button onClick={() => nav(chosen ? `/order?service=${chosen}` : "/order")}><Zap size={17} /><span><b>{L("الآن", "Now")}</b><small>{L("أقرب كابتن خلال دقائق", "Nearest captain in minutes")}</small></span></button>
+          <button disabled={instantOff(config)} style={instantOff(config) ? { opacity: 0.55 } : undefined}
+            onClick={() => nav(chosen ? `/order?service=${chosen}` : "/order")}><Zap size={17} /><span><b>{L("الآن", "Now")}</b>
+            <small>{instantOff(config) ? L("متوقف حالياً", "Paused for now") : L("أقرب كابتن خلال دقائق", "Nearest captain in minutes")}</small></span></button>
           <button onClick={() => nav(chosen ? `/order?service=${chosen}&when=later` : "/order?when=later")}><CalendarClock size={17} /><span><b>{L("حجز مسبق", "Book ahead")}</b><small>{L(`حتى ${config.booking.days_ahead} أيام قادمة`, `Up to ${config.booking.days_ahead} days ahead`)}</small></span></button>
         </div>}
         {config?.wheel?.enabled && <button className="wheel-banner rise" onClick={() => nav("/wheel")}>

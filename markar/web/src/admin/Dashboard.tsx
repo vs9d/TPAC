@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Activity, Car, CheckCircle2, ClipboardList, Coins, Landmark, Ticket, Users, Wallet, XCircle } from "lucide-react";
+import { Activity, Car, PauseCircle, PlayCircle, CheckCircle2, ClipboardList, Coins, Landmark, Ticket, Users, Wallet, XCircle } from "lucide-react";
 import { BarChart } from "../shared/charts";
 import { useInterval, useLoad } from "../shared/hooks";
 import { L, money, num } from "../shared/i18n";
 import { useSocketEvent } from "../shared/socket";
-import { ErrorBox, Segmented, Skeleton } from "../shared/ui";
-import { api, sock } from "./ctx";
+import { Button, ErrorBox, Segmented, Skeleton, Switch, useToast } from "../shared/ui";
+import { api, sock, useAdmin } from "./ctx";
 
 export function Dashboard() {
   const { data: d, error, reload } = useLoad<any>(api, "/admin/dashboard");
@@ -26,6 +26,7 @@ export function Dashboard() {
   };
   return (
     <div className="stack-lg">
+      <InstantSwitch />
       <div className="kpis">
         {k(<ClipboardList size={16} />, L("طلبات جديدة / قيد البحث", "New / searching"), num(d?.orders_new), "/orders?status=received,searching,no_captain,awaiting_payment", "gold")}
         {k(<Activity size={16} />, L("طلبات قيد التنفيذ", "In progress"), num(d?.orders_active), "/orders?status=accepted,en_route,arrived,washing", "aqua")}
@@ -62,6 +63,43 @@ export function Dashboard() {
             series={[{ key: "orders", label: L("مكتملة", "Completed"), color: "var(--success)" }, { key: "cancelled", label: L("ملغاة", "Cancelled"), color: "var(--danger)" }]} />
         </>}
       </div>
+    </div>
+  );
+}
+
+/** «وقف الطلب الآن»: one switch to stop on-demand orders (booking a later time keeps working). */
+function InstantSwitch() {
+  const { can, me } = useAdmin();
+  const [o, setO] = useState<any>(null);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const allowed = can("settings.manage") && !me?.branch_id;
+  useEffect(() => { if (allowed) api.get("/admin/settings").then((s) => { setO(s.orders); setMsg(s.orders?.instant_off_ar ?? ""); }).catch(() => {}); }, [allowed]);
+  if (!allowed || !o) return null;
+  const on = o.instant_enabled !== false;
+  const save = async (patch: any, ok: string) => {
+    setBusy(true);
+    try { setO(await api.put("/admin/settings/orders", patch)); toast.success(ok); } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="card stack" style={on ? undefined : { background: "#fff4e5", borderColor: "#f5c26b" }}>
+      <div className="row" style={{ gap: 12 }}>
+        <span className="icon-tile" style={{ width: 40, height: 40, borderRadius: 12, background: on ? "var(--sky-bg)" : "#ffe3b8" }}>
+          {on ? <PlayCircle size={20} color="var(--aqua-700)" /> : <PauseCircle size={20} color="#b26a00" />}</span>
+        <div className="grow">
+          <b>{on ? L("الطلب الآن شغّال", "Orders for right now: on") : L("الطلب الآن متوقف", "Orders for right now: paused")}</b>
+          <div className="xs muted">{on ? L("الزبائن يگدرون يطلبون كابتن هسه، ويحجزون مواعيد لاحقة.", "Customers can order now and book later times.")
+            : L("الزبائن ما يگدرون يطلبون «الآن». الحجز بموعد لاحق شغّال، والطلبات الحالية تكمل عادي.", "Customers can't order for right now; booking later and current orders carry on.")}</div>
+        </div>
+        <Switch on={on} disabled={busy} onChange={(v) => save({ instant_enabled: v }, v ? L("رجع الطلب الآن", "Orders for now are back on") : L("توقف الطلب الآن", "Orders for now paused"))} />
+      </div>
+      {!on && <div className="row wrap" style={{ gap: 8, alignItems: "flex-end" }}>
+        <label className="grow small" style={{ minWidth: 220 }}>{L("الرسالة اللي يشوفها الزبون", "What customers see")}
+          <input className="input" style={{ marginTop: 6 }} value={msg} onChange={(e) => setMsg(e.target.value)} /></label>
+        <Button size="sm" variant="secondary" loading={busy} disabled={msg.trim() === (o.instant_off_ar ?? "") || msg.trim().length < 3}
+          onClick={() => save({ instant_off_ar: msg.trim() }, L("انحفظت الرسالة", "Message saved"))}>{L("حفظ الرسالة", "Save message")}</Button>
+      </div>}
     </div>
   );
 }
