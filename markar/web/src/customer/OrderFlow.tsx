@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Banknote, Briefcase, Building2, Car, Check, Clock, CreditCard, Crosshair, Crown, Gift, Home as HomeIcon, MapPin, Plus, Ticket, Wallet as WalletIcon } from "lucide-react";
+import { Banknote, Briefcase, Droplets, Building2, Car, Check, Clock, CreditCard, Crosshair, Crown, Gift, Home as HomeIcon, MapPin, Plus, Ticket, Wallet as WalletIcon } from "lucide-react";
 import { uid } from "../shared/api";
 import { ServiceArt } from "../shared/art";
 import { useLoad } from "../shared/hooks";
@@ -271,6 +271,14 @@ function LocationStep({ spot, setSpot, addressText, setAddressText, notes, setNo
 }
 
 // -------------------------------------------------------------- payment
+/** The business's note to customers before they confirm (e.g. "we bring everything, we only need water"). */
+function OrderNote() {
+  const note = useData().config?.order_note;
+  const text = note ? pick(note, "text") : "";
+  if (!text) return null;
+  return <div className="card flat row order-note"><div className="icon-tile aqua" style={{ width: 38, height: 38 }}><Droplets size={19} /></div><span className="small bold grow">{text}</span></div>;
+}
+
 function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, clientKey, gateways, allowed, catalog, when, booking, onEdit, onPlaced, onSlotGone }: any) {
   const home = useLoad<any>(api, "/customer/home");
   const credits = useLoad<any[]>(api, "/customer/credits");
@@ -352,6 +360,8 @@ function PaymentStep({ vehicle, serviceId, addons, spot, addressText, notes, cli
           <div className="bold small">{when ? slotLabel(when) : L("الآن — أقرب كابتن متاح", "Now — nearest available captain")}</div>
         </>}
       </div>
+
+      <OrderNote />
 
       <h3>{L("طريقة الدفع", "Payment method")}</h3>
       {home.loading && !home.data ? <Skeleton h={160} r={20} /> : onAccount ? <div className="stack-sm">
@@ -471,6 +481,8 @@ function FleetPayment({ cars, serviceId, addons, spot, addressText, notes, clien
           <div className="bold small">{when ? slotLabel(when) : L("الآن — أقرب الكباتن المتاحين", "Now — nearest available captains")}</div>
         </>}
       </div>
+
+      <OrderNote />
 
       <div className="tile on" style={{ cursor: "default" }}>
         <div className="row"><div className="icon-tile"><Building2 size={20} /></div><div className="grow"><div className="bold small">{L("على حساب", "Charged to")} {company}</div>

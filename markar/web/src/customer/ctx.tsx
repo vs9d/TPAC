@@ -11,7 +11,8 @@ export type Catalog = {
 export type Config = { gateways: { key: string; name_ar: string; name_en: string }[]; payment: { cash: boolean; wallet: boolean; gateway: boolean };
   support: any; loyalty: any; wallet: { min_topup: number; max_topup: number }; gifts: any; vapidPublicKey: string | null;
   booking?: { enabled: boolean; days_ahead: number; change_until_min: number; cancel_until_min: number }; dispatch_mode?: string; wheel?: { enabled: boolean };
-  photos?: { enabled: boolean; show_to_customer: boolean }; sounds?: any; push?: { apns: boolean; fcm: boolean } };
+  photos?: { enabled: boolean; show_to_customer: boolean }; sounds?: any; push?: { apns: boolean; fcm: boolean };
+  order_note?: { text_ar: string; text_en: string } | null; home_hero?: { image_url: string; title_ar: string; title_en: string; subtitle_ar: string; subtitle_en: string } | null };
 
 const Ctx = createContext<{ catalog: Catalog | null; config: Config | null; refresh: () => void }>({ catalog: null, config: null, refresh: () => {} });
 

@@ -210,10 +210,31 @@ export async function advanceOrder(captainId: string, orderId: string, to: "en_r
   await fx.flush();
 }
 
-function commissionFor(gross: number, captain: any, s: Awaited<ReturnType<typeof getSettings>>) {
-  const type = captain.commission_type ?? s.commission.type;
-  const value = Number(captain.commission_type ? captain.commission_value : s.commission.value);
-  const c = type === "percent" ? Math.round((gross * value) / 100) : Math.round(value);
+/** The captain-share rule for an order: car type + service first, then the service, then the car type. */
+export async function shareRuleFor(db: Db, vehicleTypeId: number, serviceId: number) {
+  return one<{ share_type: "percent" | "fixed"; share_value: string }>(
+    `SELECT share_type, share_value FROM captain_share_rules
+      WHERE (vehicle_type_id = $1 OR vehicle_type_id IS NULL) AND (service_id = $2 OR service_id IS NULL)
+        AND NOT (vehicle_type_id IS NULL AND service_id IS NULL)
+      ORDER BY (service_id IS NOT NULL AND vehicle_type_id IS NOT NULL) DESC, (service_id IS NOT NULL) DESC
+      LIMIT 1`, [vehicleTypeId, serviceId], db);
+}
+
+/**
+ * Company commission on a finished wash. A captain's own commission (set on their profile) wins; then a captain-share
+ * rule for the car type / service (the captain gets a percent of the wash or a fixed amount); then the default commission.
+ */
+export function commissionFor(gross: number, captain: any, s: Awaited<ReturnType<typeof getSettings>>, rule?: { share_type: string; share_value: string | number } | null) {
+  let c: number;
+  if (!captain.commission_type && rule) {
+    const v = Number(rule.share_value);
+    const share = rule.share_type === "percent" ? Math.round((gross * v) / 100) : Math.round(v);
+    c = gross - Math.min(gross, share);
+  } else {
+    const type = captain.commission_type ?? s.commission.type;
+    const value = Number(captain.commission_type ? captain.commission_value : s.commission.value);
+    c = type === "percent" ? Math.round((gross * value) / 100) : Math.round(value);
+  }
   return Math.max(0, Math.min(gross, c));
 }
 
@@ -232,7 +253,7 @@ export async function completeOrder(captainId: string, orderId: string) {
     const captain = await one("SELECT * FROM captains WHERE id=$1", [captainId], c);
     const cap = { lat: captain.lat, lng: captain.lng };
     const gross = o.gross_value as number;
-    const commission = commissionFor(gross, captain, s);
+    const commission = commissionFor(gross, captain, s, await shareRuleFor(c, o.vehicle_type_id, o.service_id));
     const earning = gross - commission;
     const discounts = gross - o.total;
 

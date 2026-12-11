@@ -58,7 +58,7 @@ export default function Landing() {
   const steps = [
     [MapPin, L("حدد موقعك", "Set your location"), L("البيت، الشغل، أو أي مكان واقفة بيه سيارتك.", "Home, work or wherever the car is parked.")],
     [Sparkles, L("اختار الغسلة", "Pick your wash"), L("نوع السيارة والخدمة، والسعر يطلعلك قبل ما تأكد.", "Car type and service, with the price before you confirm.")],
-    [Star, L("الكابتن يجيك", "The captain comes to you"), L("بكل معداته ومائه، ويغسلها بمكانها. وبعدها قيّم الخدمة.", "Fully equipped, water included. Then rate the wash.")],
+    [Star, L("الكابتن يجيك", "The captain comes to you"), L("بكل معداته، ويغسلها بمكانها. كلشي من عدنا، نحتاج منك بس ماي.", "Fully equipped, washing it where it is. We only need water from you.")],
   ] as const;
 
   return (

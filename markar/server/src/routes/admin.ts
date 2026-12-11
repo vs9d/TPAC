@@ -167,6 +167,20 @@ const soundUpload = multer({
   fileFilter: (_r, f, cb) => ([".mp3", ".wav", ".m4a", ".ogg", ".aac"].includes(extname(f.originalname).toLowerCase()) && /^audio\//.test(f.mimetype)
     ? cb(null, true) : cb(bad("file_type", "ارفع ملف صوت (mp3 أو wav أو m4a) حتى 1 ميغابايت"))),
 });
+// ------------------------------------------------------------ app pictures (home picture)
+const imageDir = join(config.uploadDir, "public", "images");
+const imageUpload = multer({
+  storage: multer.diskStorage({ destination: (_r, _f, cb) => { mkdirSync(imageDir, { recursive: true }); cb(null, imageDir); },
+    filename: (_r, f, cb) => cb(null, `${randomUUID()}${extname(f.originalname).toLowerCase()}`) }),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_r, f, cb) => ([".jpg", ".jpeg", ".png", ".webp"].includes(extname(f.originalname).toLowerCase()) && /^image\/(jpeg|png|webp)$/.test(f.mimetype)
+    ? cb(null, true) : cb(bad("file_type", "ارفع صورة (jpg أو png أو webp) حتى 5 ميغابايت"))),
+});
+adminRouter.post("/images", requirePerm("settings.manage"), imageUpload.single("file"), async (req, res) => {
+  if (!req.file) throw bad("file_required", "اختر صورة");
+  await audit(pool, req, "images.upload", "settings", "images", null, { file: req.file.filename });
+  res.status(201).json({ url: `/uploads/public/images/${req.file.filename}` });
+});
 adminRouter.get("/sounds", async (_req, res) => res.json({ builtin: BUILTIN_SOUNDS }));
 adminRouter.post("/sounds", requirePerm("settings.manage"), soundUpload.single("file"), async (req, res) => {
   if (!req.file) throw bad("file_required", "اختر ملف صوت");
@@ -558,6 +572,34 @@ adminRouter.put("/prices", requirePerm("catalog.manage"), async (req, res) => {
   });
   res.json(await q("SELECT * FROM service_prices"));
 });
+// ------------------------------------------------------------ captain share (by car type / service)
+adminRouter.get("/captain-share", async (_req, res) => {
+  const s = await getSettings(pool);
+  res.json({ rules: await q("SELECT id, vehicle_type_id, service_id, share_type, share_value::float8 AS share_value FROM captain_share_rules ORDER BY service_id NULLS FIRST, vehicle_type_id NULLS FIRST"),
+    commission: s.commission });
+});
+adminRouter.put("/captain-share", requirePerm("settings.manage"), async (req, res) => {
+  const rows = parse(z.array(z.object({
+    vehicle_type_id: z.coerce.number().int().positive().nullable(), service_id: z.coerce.number().int().positive().nullable(),
+    share_type: z.enum(["percent", "fixed"]), share_value: z.coerce.number().min(0).max(100_000_000),
+  })).max(200), req.body?.rules);
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (r.vehicle_type_id == null && r.service_id == null) throw bad("share_scope", "اختار نوع سيارة أو خدمة لكل قاعدة");
+    if (r.share_type === "percent" && r.share_value > 100) throw bad("share_range", "النسبة لازم تكون من 0 إلى 100");
+    const k = `${r.vehicle_type_id ?? 0}:${r.service_id ?? 0}`;
+    if (seen.has(k)) throw bad("share_duplicate", "اكو قاعدتين لنفس السيارة والخدمة");
+    seen.add(k);
+  }
+  await tx(async (c) => {
+    const before = await q("SELECT * FROM captain_share_rules", [], c);
+    await q("DELETE FROM captain_share_rules", [], c);
+    for (const r of rows) await q("INSERT INTO captain_share_rules(vehicle_type_id, service_id, share_type, share_value) VALUES ($1,$2,$3,$4)",
+      [r.vehicle_type_id, r.service_id, r.share_type, r.share_value], c);
+    await audit(c, req, "captain_share.update", "captain_share_rules", null, before, rows);
+  });
+  res.json(await q("SELECT id, vehicle_type_id, service_id, share_type, share_value::float8 AS share_value FROM captain_share_rules"));
+});
 adminRouter.get("/prices", async (_req, res) => res.json(await q("SELECT * FROM service_prices")));
 
 adminRouter.get("/content-pages", async (_req, res) => res.json(await q("SELECT * FROM content_pages ORDER BY key")));
@@ -746,6 +788,11 @@ function checkSetting(key: string, v: any) {
     num("offer_timeout_sec", 10, 600, "مدة قبول الطلب (ثانية)");
   }
   if (key === "wheel") num("expiry_days", 1, 90, "صلاحية جوائز العجلة (يوم)");
+  if (key === "order_note" && (String(v.text_ar ?? "").length > 300 || String(v.text_en ?? "").length > 300)) throw bad("setting_range", "الملاحظة لازم تكون أقل من 300 حرف");
+  if (key === "home_hero") {
+    if (v.image_url && !/^\/uploads\/public\/images\/[\w-]+\.(jpe?g|png|webp)$/.test(v.image_url) && !/^https:\/\/\S+$/.test(v.image_url)) throw bad("setting_range", "رابط الصورة غير صحيح");
+    for (const k of ["title_ar", "title_en", "subtitle_ar", "subtitle_en"]) if (String(v[k] ?? "").length > 80) throw bad("setting_range", "النص لازم يكون أقل من 80 حرف");
+  }
   if (key === "store") for (const [k, u] of Object.entries(v)) {
     if (typeof u !== "string" || (u.trim() && !/^https:\/\/(apps\.apple\.com|play\.google\.com)\/\S+$/.test(u.trim()))) throw bad("setting_range", `رابط المتجر لازم يبدي بـ https://apps.apple.com أو https://play.google.com (${k})`);
     v[k] = u.trim();

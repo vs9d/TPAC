@@ -21,6 +21,7 @@ import { Banners, Faqs, Prices, PromoCodes, Services, VehicleTypes } from "./Cat
 import { Plans, SoldSubscriptions, Gifts, LoyaltyRewards, LoyaltyTiers, RewardRules, WheelAdmin } from "./Programs";
 import { Finance, Gateways, Payments, Transactions, Withdrawals } from "./Finance";
 import { Campaigns } from "./Campaigns";
+import { CaptainShare } from "./CaptainShare";
 import { Audit, ContentPages, Settings, Staff } from "./System";
 import { SectionTitle } from "./kit";
 
@@ -52,6 +53,7 @@ const NAV: { group: [string, string]; items: Item[] }[] = [
     { to: "/finance", icon: Landmark, ar: "الملخص المالي", en: "Finance", perm: "finance.view" },
     { to: "/transactions", icon: FileText, ar: "سجل المعاملات", en: "Ledger", perm: "finance.view" },
     { to: "/payments", icon: Wallet, ar: "المدفوعات", en: "Payments", perm: "finance.view" },
+    { to: "/captain-share", icon: BarChart3, ar: "حصة الكابتن", en: "Captain share", perm: "finance.view" },
     { to: "/withdrawals", icon: Wallet, ar: "سحوبات الكباتن", en: "Withdrawals", perm: "captains.finance" },
     { to: "/gateways", icon: ShieldCheck, ar: "بوابات الدفع", en: "Gateways", perm: "payments.manage" },
   ] },
@@ -232,6 +234,7 @@ function App() {
           <Route path="finance" element={g("finance.view", <Finance />)} />
           <Route path="transactions" element={g("finance.view", <Transactions />)} />
           <Route path="payments" element={g("finance.view", <Payments />)} />
+          <Route path="captain-share" element={g("finance.view", <CaptainShare />)} />
           <Route path="withdrawals" element={g("captains.finance", <Withdrawals />)} />
           <Route path="gateways" element={g("payments.manage", <Gateways />)} />
           <Route path="campaigns" element={g("notifications.send", <Campaigns />)} />

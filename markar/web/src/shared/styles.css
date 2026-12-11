@@ -1064,3 +1064,5 @@ html, body { overflow-x: clip; max-width: 100%; }
   .invoice-doc { position: absolute; inset: 0; box-shadow: none; border-radius: 0; padding: 24px; }
   .no-print { display: none !important; }
 }
+.order-note { background: #e8f8fa; border-color: transparent; gap: 12px; }
+.stack-xs { display: flex; flex-direction: column; gap: 4px; }

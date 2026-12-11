@@ -34,13 +34,16 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
   photos: { enabled: ["تصوير السيارة قبل وبعد الغسيل", "Before/after car photos", "اختياري للكابتن ويگدر يتخطاه"], show_to_customer: ["إظهار الصور للزبون بعد انتهاء الغسلة", "Show photos to the customer when done"] },
   sounds: { enabled: ["تشغيل أصوات التنبيه", "Alert sounds on"], new_order: ["نغمة الطلب الجديد", "New order tone"], important: ["نغمة التنبيهات المهمة", "Important alert tone"] },
   support: { phone: ["هاتف الدعم", "Support phone"], whatsapp: ["واتساب", "WhatsApp"], email: ["البريد", "Email"], hours_ar: ["ساعات الدعم (عربي)", "Hours (AR)"], hours_en: ["ساعات الدعم (إنجليزي)", "Hours (EN)"] },
+  home_hero: { image_url: ["الصورة", "Picture"], title_ar: ["العنوان (عربي)", "Title (Arabic)", "فارغ = «احجز غسلة بمكانك»"], title_en: ["العنوان (إنجليزي)", "Title (English)"],
+    subtitle_ar: ["السطر الثاني (عربي)", "Subtitle (Arabic)", "فارغ = «كابتن مركار يوصلك وين ما تكون»"], subtitle_en: ["السطر الثاني (إنجليزي)", "Subtitle (English)"] },
+  order_note: { enabled: ["إظهار الملاحظة للزبون", "Show the note to customers", "تطلع بملخص الطلب قبل ما يأكد"], text_ar: ["نص الملاحظة (عربي)", "Note (Arabic)"], text_en: ["نص الملاحظة (إنجليزي)", "Note (English)"] },
   store: { ios_customer: ["رابط مركار على App Store", "mrcar on the App Store", "يطلع بصفحة الموقع الرئيسية. اتركه فارغ حتى يطلع «قريباً»"], android_customer: ["رابط مركار على Google Play", "mrcar on Google Play"],
     ios_captain: ["رابط مركار كابتن على App Store", "mrcar Captain on the App Store"], android_captain: ["رابط مركار كابتن على Google Play", "mrcar Captain on Google Play"] },
 };
 const SECTIONS: [string, string, string][] = [["dispatch", "توزيع الطلبات", "Dispatch"], ["booking", "الحجز المسبق وساعات العمل", "Booking & hours"],
   ["sounds", "نغمات الإشعارات", "Notification sounds"], ["photos", "تصوير السيارة", "Car photos"], ["commission", "العمولة", "Commission"], ["orders", "الطلبات والدفع", "Orders & payment"], ["coverage", "التغطية", "Coverage"],
   ["captain", "الكباتن", "Captains"], ["captain_wallet", "محافظ الكباتن", "Captain wallets"], ["wallet", "محافظ الزبائن", "Customer wallets"], ["loyalty", "الولاء والنقاط", "Loyalty"],
-  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["store", "روابط المتاجر", "App stores"]];
+  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["store", "روابط المتاجر", "App stores"]];
 
 export function Settings() {
   const { data, error, reload } = useLoad<any>(api, "/admin/settings");
@@ -59,8 +62,10 @@ export function Settings() {
       <div className="row wrap" style={{ marginBottom: 14 }}>{SECTIONS.map(([k, ar, en]) => <button key={k} className={`chip ${sec === k ? "on" : ""}`} onClick={() => setSec(k)}>{L(ar, en)}</button>)}</div>
       <div className="card stack" style={{ maxWidth: 720 }}>
         {sec === "sounds" && <SoundsEditor draft={draft} setDraft={setDraft} />}
+        {sec === "home_hero" && <HeroEditor draft={draft} setDraft={setDraft} />}
         {Object.entries(draft).map(([k, v]) => {
           if (sec === "sounds" && k !== "enabled") return null;
+          if (sec === "home_hero" && k === "image_url") return null;
           if (k === "zone_min") return null;
           if (k === "hours" && sec === "booking") return <HoursEditor key={k} value={v as any} onChange={(h) => setDraft({ ...draft, hours: h })} />;
           const lb = labels[k];
@@ -315,6 +320,37 @@ function SoundsEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => v
       {row("new_order", "نغمة استقبال الطلب الجديد", "New order tone")}
       {row("important", "نغمة التنبيهات المهمة (موعد بدأ، طلب أُسند إليك…)", "Important alerts (booking starts, order assigned…)")}
       <div className="xs muted">{L("على الآيفون والأندرويد، نغمة الإشعار والتطبيق مسكّر تكون من النغمات الجاهزة (المرفوعة تشتغل داخل التطبيق). وصوت الإشعار يتبع إعدادات صوت الموبايل.", "On iPhone and Android, notifications while the app is closed use the built-in tones (uploaded tones play inside the app), and follow the phone's sound settings.")}</div>
+    </div>
+  );
+}
+
+/** The big picture on the customer home screen: preview with the words on it, upload or go back to the built-in one. */
+function HeroEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => void }) {
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const src = draft.image_url || "/img/book-wash.jpg";
+  return (
+    <div className="stack-sm">
+      <div style={{ position: "relative", borderRadius: 18, overflow: "hidden", aspectRatio: "2 / 1", background: "#111" }}>
+        <img src={src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+        <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to left, rgba(0,0,0,.55), transparent 70%)", color: "#fff", padding: 18, display: "flex", flexDirection: "column", justifyContent: "center" }}>
+          <b style={{ fontSize: 22 }}>{draft.title_ar || "احجز غسلة بمكانك"}</b>
+          <span className="small">{draft.subtitle_ar || "كابتن مركار يوصلك وين ما تكون"}</span>
+        </div>
+      </div>
+      <div className="row wrap">
+        <label className="btn secondary sm" style={{ cursor: "pointer" }}>
+          {busy ? L("جاري الرفع…", "Uploading…") : L("رفع صورة جديدة", "Upload a picture")}
+          <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async (e) => {
+            const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+            const fd = new FormData(); fd.append("file", f); setBusy(true);
+            try { const r = await api.upload("/admin/images", fd); setDraft({ ...draft, image_url: r.url }); toast.info(L("اضغط حفظ حتى تطلع الصورة بالتطبيق", "Press Save to show it in the app")); }
+            catch (err: any) { toast.error(err.message); } finally { setBusy(false); }
+          }} />
+        </label>
+        {draft.image_url && <Button size="sm" variant="secondary" onClick={() => setDraft({ ...draft, image_url: "" })}>{L("رجّع الصورة الأصلية", "Back to the original")}</Button>}
+      </div>
+      <div className="xs muted">{L("الأفضل صورة عرضية (مثلاً 1200×600)، والكلام يطلع على يمين الصورة.", "A wide picture works best (e.g. 1200×600); the words sit on the right.")}</div>
     </div>
   );
 }

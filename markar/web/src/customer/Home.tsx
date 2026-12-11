@@ -25,6 +25,7 @@ function greeting() {
 export function Home() {
   const { data, loading, error, reload } = useLoad<any>(api, api.loggedIn ? "/customer/home" : null);
   const { catalog, config } = useData();
+  const hero = config?.home_hero;
   const nav = useNavigate();
   const [place, setP] = useState<PickedPlace | null>(getPlace());
   const [coverage, setCoverage] = useState<{ ok: boolean; message?: string; zone?: any } | null>(null);
@@ -93,10 +94,10 @@ export function Home() {
         </button>
 
         <button className="book-hero rise" style={{ marginTop: 14 }} onClick={() => nav(chosen ? `/order?service=${chosen}` : "/order")}>
-          <img className="photo" src={PHOTOS.book} alt="" />
+          <img className="photo" src={hero?.image_url || PHOTOS.book} alt="" />
           <span className="copy">
-            <b>{L("احجز غسلة بمكانك", "Book a wash where you are")}</b>
-            <span className="small" style={{ opacity: .9 }}>{L("كابتن مركار يوصلك وين ما تكون", "An mrcar captain comes to you")}</span>
+            <b>{(hero && pick(hero, "title")) || L("احجز غسلة بمكانك", "Book a wash where you are")}</b>
+            <span className="small" style={{ opacity: .9 }}>{(hero && pick(hero, "subtitle")) || L("كابتن مركار يوصلك وين ما تكون", "An mrcar captain comes to you")}</span>
             <span className="go"><Arrow size={22} /></span>
           </span>
         </button>

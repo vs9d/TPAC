@@ -18,6 +18,8 @@ export type Settings = {
   wheel: { enabled: boolean; expiry_days: number };
   companies: { auto_invoice: boolean };
   support: { phone: string; whatsapp: string; email: string; hours_ar: string; hours_en: string };
+  order_note?: { enabled: boolean; text_ar: string; text_en: string };
+  home_hero?: { image_url: string; title_ar: string; title_en: string; subtitle_ar: string; subtitle_en: string };
   store?: { ios_customer: string; android_customer: string; ios_captain: string; android_captain: string };
 };
 
