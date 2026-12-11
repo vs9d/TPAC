@@ -34,11 +34,13 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
   photos: { enabled: ["تصوير السيارة قبل وبعد الغسيل", "Before/after car photos", "اختياري للكابتن ويگدر يتخطاه"], show_to_customer: ["إظهار الصور للزبون بعد انتهاء الغسلة", "Show photos to the customer when done"] },
   sounds: { enabled: ["تشغيل أصوات التنبيه", "Alert sounds on"], new_order: ["نغمة الطلب الجديد", "New order tone"], important: ["نغمة التنبيهات المهمة", "Important alert tone"] },
   support: { phone: ["هاتف الدعم", "Support phone"], whatsapp: ["واتساب", "WhatsApp"], email: ["البريد", "Email"], hours_ar: ["ساعات الدعم (عربي)", "Hours (AR)"], hours_en: ["ساعات الدعم (إنجليزي)", "Hours (EN)"] },
+  store: { ios_customer: ["رابط مركار على App Store", "mrcar on the App Store", "يطلع بصفحة الموقع الرئيسية. اتركه فارغ حتى يطلع «قريباً»"], android_customer: ["رابط مركار على Google Play", "mrcar on Google Play"],
+    ios_captain: ["رابط مركار كابتن على App Store", "mrcar Captain on the App Store"], android_captain: ["رابط مركار كابتن على Google Play", "mrcar Captain on Google Play"] },
 };
 const SECTIONS: [string, string, string][] = [["dispatch", "توزيع الطلبات", "Dispatch"], ["booking", "الحجز المسبق وساعات العمل", "Booking & hours"],
   ["sounds", "نغمات الإشعارات", "Notification sounds"], ["photos", "تصوير السيارة", "Car photos"], ["commission", "العمولة", "Commission"], ["orders", "الطلبات والدفع", "Orders & payment"], ["coverage", "التغطية", "Coverage"],
   ["captain", "الكباتن", "Captains"], ["captain_wallet", "محافظ الكباتن", "Captain wallets"], ["wallet", "محافظ الزبائن", "Customer wallets"], ["loyalty", "الولاء والنقاط", "Loyalty"],
-  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"]];
+  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["store", "روابط المتاجر", "App stores"]];
 
 export function Settings() {
   const { data, error, reload } = useLoad<any>(api, "/admin/settings");

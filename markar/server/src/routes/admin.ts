@@ -746,6 +746,10 @@ function checkSetting(key: string, v: any) {
     num("offer_timeout_sec", 10, 600, "مدة قبول الطلب (ثانية)");
   }
   if (key === "wheel") num("expiry_days", 1, 90, "صلاحية جوائز العجلة (يوم)");
+  if (key === "store") for (const [k, u] of Object.entries(v)) {
+    if (typeof u !== "string" || (u.trim() && !/^https:\/\/(apps\.apple\.com|play\.google\.com)\/\S+$/.test(u.trim()))) throw bad("setting_range", `رابط المتجر لازم يبدي بـ https://apps.apple.com أو https://play.google.com (${k})`);
+    v[k] = u.trim();
+  }
   if (key === "companies" && typeof v.auto_invoice !== "boolean") throw bad("setting_range", "الفوترة الشهرية: تشغيل أو إيقاف");
   if (key === "booking") {
     num("days_ahead", 0, 60, "أيام الحجز المسبق"); num("slot_min", 10, 240, "طول الفترة (دقيقة)"); num("lead_min", 0, 1440, "أقل مدة قبل الموعد");

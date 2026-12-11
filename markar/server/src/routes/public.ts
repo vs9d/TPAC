@@ -45,6 +45,7 @@ publicRouter.get("/config", async (_req, res) => {
     gateways: await enabledGateways(),
     payment: { cash: s.orders.allow_cash, wallet: s.orders.allow_wallet, gateway: s.orders.allow_gateway },
     support: s.support,
+    store: s.store ?? null,
     loyalty: { point_value_iqd: s.loyalty.point_value_iqd, max_redeem_percent: s.loyalty.max_redeem_percent, min_redeem_points: s.loyalty.min_redeem_points, enabled: s.loyalty.enabled },
     wallet: { min_topup: s.wallet.min_topup, max_topup: s.wallet.max_topup },
     gifts: s.gifts,

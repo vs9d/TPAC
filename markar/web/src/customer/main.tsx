@@ -1,6 +1,6 @@
 import { ScrollTop } from "../shared/nav";
 import { ServiceDetail } from "./ServiceDetail";
-import { StrictMode, useEffect, useState } from "react";
+import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import "../shared/styles.css";
@@ -65,6 +65,21 @@ function Main({ authed }: { authed: boolean }) {
   );
 }
 
+const Landing = lazy(() => import("./Landing"));
+
+/** The bare address in a browser shows the landing page (decided in index.html before anything paints); "use it on the web" opens the app. */
+function Root() {
+  const [landing, setLanding] = useState(() => document.documentElement.classList.contains("landing"));
+  if (landing) return <Suspense fallback={null}><Landing onOpenApp={() => {
+    localStorage.setItem("mrcar.web", "1");
+    sessionStorage.setItem("markar.splash.seen", "1");
+    document.documentElement.classList.remove("landing");
+    window.scrollTo(0, 0);
+    setLanding(false);
+  }} /></Suspense>;
+  return <App />;
+}
+
 createRoot(document.getElementById("root")!).render(
-  <StrictMode><I18nProvider><ToastProvider><BrowserRouter><App /></BrowserRouter></ToastProvider></I18nProvider></StrictMode>,
+  <StrictMode><I18nProvider><ToastProvider><BrowserRouter><Root /></BrowserRouter></ToastProvider></I18nProvider></StrictMode>,
 );
