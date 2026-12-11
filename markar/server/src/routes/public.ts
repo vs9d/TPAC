@@ -30,7 +30,8 @@ publicRouter.get("/health", async (_req, res) => {
 
 /** Map tiles from the environment (a provider key is public in the browser anyway). */
 function mapTiles() {
-  const url = (process.env.MAP_TILE_URL || process.env.VITE_TILE_URL || "").trim();
+  // Keep only the URL itself: a value pasted with a line break and more text after it still works.
+  const url = (process.env.MAP_TILE_URL || process.env.VITE_TILE_URL || "").trim().split(/\s/)[0];
   if (!/^https:\/\//.test(url)) return null;
   const attribution = (process.env.MAP_TILE_ATTRIBUTION || process.env.VITE_TILE_ATTRIBUTION || "").trim()
     || (url.includes("maptiler.com") ? "&copy; MapTiler &copy; OpenStreetMap contributors" : null);
