@@ -21,6 +21,7 @@ export type Settings = {
   order_note?: { enabled: boolean; text_ar: string; text_en: string };
   home_hero?: { image_url: string; title_ar: string; title_en: string; subtitle_ar: string; subtitle_en: string };
   two_captains?: { helper_share_percent: number };
+  stamps?: { enabled: boolean; washes_needed: number; service_id: number | null; expiry_days: number };
   store?: { ios_customer: string; android_customer: string; ios_captain: string; android_captain: string };
 };
 

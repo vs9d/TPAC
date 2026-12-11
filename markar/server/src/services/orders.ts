@@ -315,6 +315,24 @@ export async function completeOrder(captainId: string, orderId: string) {
                     paid_at = CASE WHEN payment_method='company' THEN paid_at ELSE COALESCE(paid_at, now()) END, updated_at=now() WHERE id=$1`, [orderId], c);
     await addEvent(c, orderId, "closed", "system", null, "تمت تسوية المستحقات");
 
+    // Stamp card: every N paid washes, the next one is free.
+    const st = s.stamps;
+    if (st?.enabled && !o.company_id && ["cash", "wallet", "gateway"].includes(o.payment_method) && o.total > 0 && st.service_id) {
+      const need = Math.max(1, Math.trunc(st.washes_needed || 4));
+      const u = await one<{ stamps: number }>("UPDATE users SET stamps = stamps + 1 WHERE id=$1 RETURNING stamps", [o.user_id], c);
+      await q("UPDATE orders SET stamped=true WHERE id=$1", [orderId], c);
+      if ((u?.stamps ?? 0) >= need) {
+        await q("UPDATE users SET stamps = stamps - $2 WHERE id=$1", [o.user_id, need], c);
+        const price = await one<{ p: number }>("SELECT max(price)::bigint AS p FROM service_prices WHERE service_id=$1", [st.service_id], c);
+        await q(`INSERT INTO wash_credits(user_id, service_id, unit_value, funding, source, expires_at)
+                 VALUES ($1,$2,$3,'promo','stamps', now() + make_interval(days => $4))`,
+          [o.user_id, st.service_id, price?.p ?? 0, Math.max(1, Math.min(365, Math.trunc(st.expiry_days || 60)))], c);
+        fx.add(() => notify({ to: { type: "customer", id: o.user_id }, kind: "stamps", title: "غسلتك الجاية مجانية 🎁",
+          body: `كملت ${need} غسلات، فالغسلة الجاية علينا. تلگاها بطرق الدفع وقت الحجز`, data: { stamps: true } }));
+      }
+      fx.add(() => emit(rooms.customer(o.user_id), "stamps:update", {}));
+    }
+
     let earned = 0;
     if (o.total > 0 && !o.company_id) { // company money earns no personal points
       earned = await pointsForAmount(c, o.user_id, o.total);

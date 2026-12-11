@@ -95,7 +95,13 @@ customerRouter.get("/home", async (req, res) => {
     q("SELECT max(completed_at) AS at, count(*)::int AS n FROM orders WHERE user_id=$1 AND status='closed'", [id]),
   ]);
   const activeOrders = await Promise.all(active.map(async (a) => forAudience(await loadOrder(pool, a.id), "customer")));
-  res.json({ me, activeOrders, recent, subscriptions: subs, credits: credits[0].n, pendingGifts: gifts[0].n, unread: unread[0].n,
+  const st = (await getSettings()).stamps;
+  const stampRow = st?.enabled ? await one(`SELECT u.stamps, s.name_ar, s.name_en,
+      (SELECT count(*)::int FROM wash_credits w WHERE w.user_id=u.id AND w.source='stamps' AND w.status='available' AND (w.expires_at IS NULL OR w.expires_at > now())) AS ready
+      FROM users u LEFT JOIN services s ON s.id=$2 WHERE u.id=$1`, [id, st.service_id]) : null;
+  const stamps = st?.enabled && stampRow ? { needed: Math.max(1, Math.trunc(st.washes_needed || 4)), have: stampRow.stamps, ready: stampRow.ready,
+    service_name_ar: stampRow.name_ar, service_name_en: stampRow.name_en } : null;
+  res.json({ me, activeOrders, stamps, recent, subscriptions: subs, credits: credits[0].n, pendingGifts: gifts[0].n, unread: unread[0].n,
     lastWashAt: last[0].at, washesDone: last[0].n });
 });
 

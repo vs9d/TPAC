@@ -803,6 +803,7 @@ function checkSetting(key: string, v: any) {
   }
   if (key === "wheel") num("expiry_days", 1, 90, "صلاحية جوائز العجلة (يوم)");
   if (key === "two_captains") num("helper_share_percent", 0, 100, "نصيب الكابتن الثاني (%)");
+  if (key === "stamps") { num("washes_needed", 1, 20, "عدد الغسلات للحصول على غسلة مجانية"); num("expiry_days", 1, 365, "صلاحية الغسلة المجانية (يوم)"); }
   if (key === "order_note" && (String(v.text_ar ?? "").length > 300 || String(v.text_en ?? "").length > 300)) throw bad("setting_range", "الملاحظة لازم تكون أقل من 300 حرف");
   if (key === "home_hero") {
     if (v.image_url && !/^\/uploads\/public\/images\/[\w-]+\.(jpe?g|png|webp)$/.test(v.image_url) && !/^https:\/\/\S+$/.test(v.image_url)) throw bad("setting_range", "رابط الصورة غير صحيح");

@@ -11,6 +11,7 @@ import { PHOTOS, ServiceArt } from "../shared/art";
 import { Button, ErrorBox, Gauge, Logo, Ring, Skeleton } from "../shared/ui";
 import { api, priceOf, sock, useData } from "./ctx";
 import { clock, countdown, dayName, dayNum, monthName } from "./Schedule";
+import { StampCard } from "./Stamps";
 
 export type PickedPlace = { lat: number; lng: number; title: string; addressText?: string | null; notes?: string | null };
 export const PLACE_KEY = "markar.place";
@@ -38,6 +39,7 @@ export function Home() {
 
   useSocketEvent(sock, "order:update", () => void reload());
   useSocketEvent(sock, "notification", () => void reload());
+  useSocketEvent(sock, "stamps:update", () => void reload());
 
   useEffect(() => {
     if (place) return;
@@ -145,6 +147,8 @@ export function Home() {
             </Link>
           );
         })}
+
+        <StampCard s={data?.stamps} />
 
         <div className="section-title" style={{ marginTop: 6 }}><h2>{L("حجم سيارتك", "Your car size")}</h2><span className="xs faint">{L("الأسعار حسب الحجم", "Prices by size")}</span></div>
         <div className="size-row">

@@ -36,6 +36,9 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
   support: { phone: ["هاتف الدعم", "Support phone"], whatsapp: ["واتساب", "WhatsApp"], email: ["البريد", "Email"], hours_ar: ["ساعات الدعم (عربي)", "Hours (AR)"], hours_en: ["ساعات الدعم (إنجليزي)", "Hours (EN)"] },
   home_hero: { image_url: ["الصورة", "Picture"], title_ar: ["العنوان (عربي)", "Title (Arabic)", "فارغ = «احجز غسلة بمكانك»"], title_en: ["العنوان (إنجليزي)", "Title (English)"],
     subtitle_ar: ["السطر الثاني (عربي)", "Subtitle (Arabic)", "فارغ = «كابتن مركار يوصلك وين ما تكون»"], subtitle_en: ["السطر الثاني (إنجليزي)", "Subtitle (English)"] },
+  stamps: { enabled: ["تفعيل بطاقة الأختام", "Stamp card on", "ختم لكل غسلة مدفوعة، وبعد العدد المحدد الغسلة الجاية مجانية"],
+    washes_needed: ["عدد الغسلات للحصول على غسلة مجانية", "Paid washes for a free one", "مثال: 4 = الغسلة الخامسة مجانية"],
+    service_id: ["الغسلة المجانية تكون", "Free wash is"], expiry_days: ["صلاحية الغسلة المجانية (يوم)", "Free wash valid for (days)"] },
   two_captains: { helper_share_percent: ["نصيب الكابتن الثاني من حصة الكباتن (%)", "Second captain's part of the captains' share (%)", "مثال: 50 = تنقسم حصة الكباتن بالنص بين الاثنين"] },
   order_note: { enabled: ["إظهار الملاحظة للزبون", "Show the note to customers", "تطلع بملخص الطلب قبل ما يأكد"], text_ar: ["نص الملاحظة (عربي)", "Note (Arabic)"], text_en: ["نص الملاحظة (إنجليزي)", "Note (English)"] },
   store: { ios_customer: ["رابط مركار على App Store", "mrcar on the App Store", "يطلع بصفحة الموقع الرئيسية. اتركه فارغ حتى يطلع «قريباً»"], android_customer: ["رابط مركار على Google Play", "mrcar on Google Play"],
@@ -44,7 +47,7 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
 const SECTIONS: [string, string, string][] = [["dispatch", "توزيع الطلبات", "Dispatch"], ["booking", "الحجز المسبق وساعات العمل", "Booking & hours"],
   ["sounds", "نغمات الإشعارات", "Notification sounds"], ["photos", "تصوير السيارة", "Car photos"], ["commission", "العمولة", "Commission"], ["orders", "الطلبات والدفع", "Orders & payment"], ["coverage", "التغطية", "Coverage"],
   ["captain", "الكباتن", "Captains"], ["captain_wallet", "محافظ الكباتن", "Captain wallets"], ["wallet", "محافظ الزبائن", "Customer wallets"], ["loyalty", "الولاء والنقاط", "Loyalty"],
-  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["store", "روابط المتاجر", "App stores"]];
+  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["stamps", "بطاقة الأختام", "Stamp card"], ["store", "روابط المتاجر", "App stores"]];
 
 export function Settings() {
   const { data, error, reload } = useLoad<any>(api, "/admin/settings");
@@ -52,6 +55,8 @@ export function Settings() {
   const [draft, setDraft] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
+  const svc = useLoad<any>(api, sec === "stamps" ? "/admin/services" : null, [sec]);
+  const mainServices = (Array.isArray(svc.data) ? svc.data : svc.data?.rows ?? svc.data?.items ?? []).filter((x: any) => x.kind === "main");
   useEffect(() => { if (data) setDraft(structuredClone(data[sec] ?? {})); }, [data, sec]);
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data || !draft) return <SkeletonCards n={3} />;
@@ -86,6 +91,8 @@ export function Settings() {
                     : (k === "break_from" || k === "break_to") ? <input className="input ltr" type="time" value={String(v ?? "")} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
                     : k === "customer_cancel_until" ? <select className="input" value={String(v)} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}>
                       {["received", "searching", "accepted", "en_route", "arrived"].map((s) => <option key={s} value={s}>{s}</option>)}</select>
+                    : k === "service_id" && sec === "stamps" ? <select className="input" value={String(v ?? "")} onChange={(e) => setDraft({ ...draft, [k]: Number(e.target.value) })}>
+                      {(mainServices ?? []).map((x: any) => <option key={x.id} value={x.id}>{pick(x, "name")}</option>)}</select>
                     : k === "type" && sec === "commission" ? <select className="input" value={String(v)} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}><option value="percent">{L("نسبة مئوية", "Percent")}</option><option value="fixed">{L("مبلغ ثابت", "Fixed")}</option></select>
                     : <input className={`input ${typeof v === "number" ? "ltr num" : ""}`} type={typeof v === "number" ? "number" : "text"} step="any" value={String(v ?? "")}
                         onChange={(e) => setDraft({ ...draft, [k]: typeof v === "number" ? (e.target.value === "" ? 0 : Number(e.target.value)) : e.target.value })} />}
