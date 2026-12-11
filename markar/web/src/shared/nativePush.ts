@@ -1,4 +1,5 @@
 import type { Api } from "./api";
+import { enablePush } from "./push";
 
 const TOKEN_KEY = "markar.native.push";
 const TONES = ["chime", "bell", "horn", "alert", "soft"];
@@ -40,4 +41,10 @@ export async function registerNativePush(api: Api, base: "/customer" | "/captain
     await P.register();
     return "granted";
   } catch { return "unsupported"; }
+}
+
+/** The "enable notifications" button: the store app's own notifications inside the iPhone/Android app, web push in a browser. */
+export async function enableNotifications(api: Api, base: "/customer" | "/captain", app: "customer" | "captain"): Promise<"granted" | "denied" | "unsupported"> {
+  if (isNativeApp()) return registerNativePush(api, base, app);
+  return enablePush(api, base).catch(() => "unsupported" as const);
 }

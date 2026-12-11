@@ -4,9 +4,8 @@ import { Bell, Briefcase, Building2, LayoutDashboard, CalendarCheck, Car, Crown,
 import { Api } from "../shared/api";
 import { useLoad } from "../shared/hooks";
 import { ago, isRtl, L, money, num, pick, useI18n } from "../shared/i18n";
-import { enablePush } from "../shared/push";
 import { Badge, Button, Empty, ErrorBox, Field, Sheet, Skeleton, useConfirm, useToast } from "../shared/ui";
-import { nativeToken } from "../shared/nativePush";
+import { enableNotifications, isNativeApp, nativeToken } from "../shared/nativePush";
 import { api, useData } from "./ctx";
 import { VehicleForm } from "./OrderFlow";
 import { Page } from "./Shell";
@@ -164,9 +163,11 @@ function MemberProfile() {
             <Row icon={<Globe size={18} />} label={L("اللغة", "Language")} onClick={() => setLocale(locale === "ar" ? "en" : "ar")} end={<span className="small muted">{locale === "ar" ? "العربية" : "English"}</span>} />
             <Row icon={<Bell size={18} />} label={L("تفعيل الإشعارات", "Enable notifications")} onClick={async () => {
               try {
-                const r = await enablePush(api, "/customer");
+                const r = await enableNotifications(api, "/customer", "customer");
                 if (r === "granted") toast.success(L("تم تفعيل الإشعارات على هذا الجهاز", "Notifications enabled on this device"));
-                else toast.error(r === "denied" ? L("رُفض الإذن من المتصفح — فعّله من إعدادات المتصفح", "Permission denied — enable it in browser settings") : L("الإشعارات غير مدعومة على هذا الجهاز/المتصفح", "Not supported on this device/browser"));
+                else toast.error(r === "denied"
+                  ? (isNativeApp() ? L("الإشعارات مطفية لمركار — فعّلها من إعدادات الهاتف ← مركار ← الإشعارات", "Notifications are off for mrcar — turn them on in your phone's Settings › mrcar › Notifications") : L("رُفض الإذن من المتصفح — فعّله من إعدادات المتصفح", "Permission denied — enable it in browser settings"))
+                  : L("الإشعارات غير متاحة على هذا الجهاز حالياً", "Notifications aren't available on this device yet"));
               } catch (e: any) { toast.error(e.message); }
             }} />
             <Row icon={<Monitor size={18} />} label={L("الأجهزة والجلسات", "Devices & sessions")} onClick={() => setSessions(true)} end={<Chevron size={16} className="faint" />} />

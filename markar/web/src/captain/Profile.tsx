@@ -3,8 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Award, BarChart3, Bell, Camera, Check, FileText, Globe, LogOut, MapPin, Monitor, Upload } from "lucide-react";
 import { useLoad } from "../shared/hooks";
 import { date, dateTime, L, money, pick, time, useI18n } from "../shared/i18n";
-import { enablePush } from "../shared/push";
-import { nativeToken } from "../shared/nativePush";
+import { enableNotifications, isNativeApp, nativeToken } from "../shared/nativePush";
 import { paymentLabel, statusLabel, StatusBadge } from "../shared/status";
 import { Avatar, Badge, Button, Empty, ErrorBox, Field, Skeleton, SkeletonCards, Stars, useConfirm, useToast } from "../shared/ui";
 import { Sessions } from "../customer/Profile";
@@ -111,7 +110,7 @@ export function CaptainProfile() {
 
         <div className="card" style={{ padding: "4px 16px" }}><div className="list">
           <div className="list-row tap" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}><div className="icon-tile"><Globe size={18} /></div><span className="grow small bold">{L("اللغة", "Language")}</span><span className="small muted">{locale === "ar" ? "العربية" : "English"}</span></div>
-          <div className="list-row tap" onClick={async () => { const r = await enablePush(api, "/captain").catch(() => "unsupported"); r === "granted" ? toast.success(L("تم تفعيل الإشعارات", "Notifications enabled")) : toast.error(L("تعذر تفعيل الإشعارات على هذا الجهاز", "Couldn't enable notifications here")); }}>
+          <div className="list-row tap" onClick={async () => { const r = await enableNotifications(api, "/captain", "captain"); r === "granted" ? toast.success(L("تم تفعيل الإشعارات", "Notifications enabled")) : toast.error(r === "denied" && isNativeApp() ? L("الإشعارات مطفية لمركار كابتن — فعّلها من إعدادات الهاتف ← مركار كابتن ← الإشعارات", "Notifications are off — turn them on in your phone's Settings › mrcar Captain › Notifications") : L("تعذر تفعيل الإشعارات على هذا الجهاز", "Couldn't enable notifications here")); }}>
             <div className="icon-tile"><Bell size={18} /></div><span className="grow small bold">{L("تفعيل إشعارات الطلبات", "Enable order alerts")}</span></div>
           <div className="list-row tap" onClick={() => setSessions(true)}><div className="icon-tile"><Monitor size={18} /></div><span className="grow small bold">{L("الأجهزة والجلسات", "Devices & sessions")}</span></div>
         </div></div>
