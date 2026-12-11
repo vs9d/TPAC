@@ -14,6 +14,7 @@ public struct CapacitorView: UIViewControllerRepresentable {
 class MrcarBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(ExternalLinksPlugin())
+        bridge?.registerPluginInstance(LiveActivityPlugin())
     }
 }
 

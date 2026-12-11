@@ -4,6 +4,9 @@ import Capacitor
 class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         installNotificationSounds()
+        // Live Activity tokens go to the server from here too, so a card the server started while the app was closed
+        // (push-to-start) can be updated right away, before the web app runs.
+        LiveActivityCenter.shared.start()
         return true
     }
 

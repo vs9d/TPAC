@@ -1,5 +1,6 @@
 import { applyVehicleRules } from "../services/vehicles.js";
 import { Router } from "express";
+import { newDeviceKey } from "../services/liveActivity.js";
 import { one, pool, q, tx } from "../db/pool.js";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { config } from "../config.js";
@@ -38,6 +39,9 @@ async function profile(userId: string) {
 }
 
 customerRouter.get("/me", async (req, res) => res.json(await profile(uid(req))));
+
+/** A key for this iPhone to send its Live Activity (lock screen tracking) tokens with. */
+customerRouter.post("/live-activity/device", async (req, res) => res.json({ key: await newDeviceKey(uid(req)) }));
 
 /** Staff whose phone is linked to their account unlock the control panel from inside the app with their staff password. */
 const ctlLimiter = rateLimit({ windowMs: 15 * 60_000, limit: config.isTest ? 10_000 : 8, standardHeaders: true, legacyHeaders: false,

@@ -38,11 +38,11 @@ function apnsAuth() {
   return apnsToken.v;
 }
 
-function apnsSend(token: string, topic: string, body: object, urgent: boolean): Promise<number> {
+function apnsSend(token: string, topic: string, body: object, urgent: boolean, pushType = "alert"): Promise<number> {
   return new Promise((resolve) => {
     if (!h2 || h2.closed || h2.destroyed) { h2 = connect(apnsHost()); h2.on("error", () => { h2 = null; }); }
     const req = h2.request({ ":method": "POST", ":path": `/3/device/${token}`, authorization: `bearer ${apnsAuth()}`,
-      "apns-topic": topic, "apns-push-type": "alert", "apns-priority": urgent ? "10" : "5", "content-type": "application/json" });
+      "apns-topic": topic, "apns-push-type": pushType, "apns-priority": urgent ? "10" : "5", "content-type": "application/json" });
     let status = 0;
     req.on("response", (h) => { status = Number(h[":status"]); });
     req.on("data", () => {});
@@ -51,6 +51,11 @@ function apnsSend(token: string, topic: string, body: object, urgent: boolean): 
     req.setTimeout(10_000, () => { req.close(); resolve(0); });
     req.end(JSON.stringify(body));
   });
+}
+
+/** A Live Activity push (update / end / push-to-start) to the customer app. Returns the APNs status (0 = network error). */
+export function apnsLiveActivity(token: string, body: object, urgent: boolean) {
+  return apnsSend(token, `${BUNDLES.customer}.push-type.liveactivity`, body, urgent, "liveactivity");
 }
 
 // ------------------------------------------------------------------- FCM

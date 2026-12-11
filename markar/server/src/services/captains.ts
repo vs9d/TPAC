@@ -5,6 +5,8 @@ import { getSettings } from "../lib/settings.js";
 import { withinHours } from "../lib/time.js";
 import { emit, rooms } from "../realtime/bus.js";
 import { notify } from "./notify.js";
+import { liveOnEta } from "./liveActivity.js";
+import { loadOrder } from "./orderView.js";
 import { route } from "./routing.js";
 
 export type LocationInput = { lat: number; lng: number; heading?: number | null; speed?: number | null; accuracy?: number | null; at?: number | null };
@@ -95,6 +97,7 @@ export async function updateLocation(captainId: string, loc: LocationInput) {
     }
     if (order.status === "arrived" || order.status === "washing") eta = { distance_m: Math.round(straight), eta_seconds: 0, source: "on_site" };
     await q("UPDATE orders SET eta_seconds=$2, distance_m=$3 WHERE id=$1", [order.id, eta.eta_seconds, eta.distance_m]);
+    void liveOnEta(order.id, () => loadOrder(pool, order.id)).catch(() => {});
     emit(rooms.order(order.id), "captain:location", {
       order_id: order.id, lat: loc.lat, lng: loc.lng, heading: loc.heading ?? null, speed: loc.speed ?? null, at: at.toISOString(), ...eta,
     });

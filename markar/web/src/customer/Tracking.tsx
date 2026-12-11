@@ -6,6 +6,7 @@ import { ago, isRtl, km, L, mins, money, pick, time } from "../shared/i18n";
 import { MapView, type MapMarker } from "../shared/map";
 import { useConnected, useSocketEvent } from "../shared/socket";
 import { OrderChat } from "../shared/chat";
+import { syncLiveActivity } from "../shared/liveActivity";
 import { CUSTOMER_STEPS, paymentLabel, statusLabel, StatusBadge } from "../shared/status";
 import { Avatar, Button, ErrorBox, Field, Ring, Sheet, Skeleton, StarInput, Stars, useConfirm, useToast } from "../shared/ui";
 import { api, sock } from "./ctx";
@@ -66,6 +67,9 @@ export function Tracking() {
     setLive(p);
     setTrail((t) => [...t.slice(-400), [p.lat, p.lng]]);
   });
+
+  // The lock screen / Dynamic Island card follows the order (iPhone app).
+  useEffect(() => { if (order?.live_state) void syncLiveActivity(order); }, [order?.id, order?.status, order?.captain_id]);
 
   const tracking = order && TRACKING.includes(order.status);
   const stale = !live || now - new Date(live.at).getTime() > LIVE_STALE_MS;

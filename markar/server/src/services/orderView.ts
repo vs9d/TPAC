@@ -1,5 +1,6 @@
 import { one, q, type Db } from "../db/pool.js";
 import { emit, rooms } from "../realtime/bus.js";
+import { liveOnOrder, liveState } from "./liveActivity.js";
 
 export const ACTIVE_CAPTAIN_STATUSES = ["accepted", "en_route", "arrived", "washing"] as const;
 export const OPEN_STATUSES = ["awaiting_payment", "received", "searching", "no_captain", ...ACTIVE_CAPTAIN_STATUSES] as const;
@@ -51,6 +52,7 @@ export function forAudience(o: any, audience: "customer" | "captain" | "admin") 
     if (!o.captain_id) rest.captain_phone = null;
     if (!o.helper_joined_at) rest.helper_phone = null;
     delete rest.helper_earning;
+    rest.live_state = liveState(o);
     return rest;
   }
   // captain: sees the customer's contact only while the job is theirs and active
@@ -77,5 +79,6 @@ export async function broadcastOrder(db: Db, orderId: string) {
   if (o.captain_id) emit(rooms.captain(o.captain_id), "order:update", forAudience(o, "captain"));
   if (o.helper_id) emit(rooms.captain(o.helper_id), "order:update", { ...forAudience(o, "captain"), role: "helper" });
   emit(rooms.admins, "admin:order", forAudience(o, "admin"));
+  void liveOnOrder(o).catch((e) => console.error("live activity", (e as Error).message));
   return o;
 }

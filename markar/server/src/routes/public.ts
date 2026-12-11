@@ -16,6 +16,7 @@ import { enabledGateways } from "../services/payments/index.js";
 import { coverageAt } from "../services/zones.js";
 import { verifyMessagePhoto, verifyPhoto } from "../services/media.js";
 import { apnsReady, fcmReady } from "../services/nativePush.js";
+import { dropDeviceKey, saveToken } from "../services/liveActivity.js";
 import { join, resolve } from "node:path";
 
 export const publicRouter = Router();
@@ -184,6 +185,18 @@ publicRouter.post("/admin/auth/login", authLimiter, async (req, res) => {
   res.json(tokens);
 });
 
+const tokenLimiter = rateLimit({ windowMs: 15 * 60_000, limit: config.isTest ? 10_000 : 200, standardHeaders: true, legacyHeaders: false });
+/**
+ * Live Activity tokens from the iPhone app itself (it may run in the background without its web view, so it signs
+ * with the per-phone key from POST /customer/live-activity/device instead of a session).
+ */
+publicRouter.post("/live-activity/token", tokenLimiter, async (req, res) => {
+  const b = parse(z.object({ key: z.string().regex(/^[0-9a-f]{64}$/), kind: z.enum(["start", "activity"]),
+    token: z.string().regex(/^[0-9a-f]{16,512}$/), orderId: z.string().uuid().optional() }), req.body);
+  await saveToken(b.key, b.kind, b.token, b.orderId);
+  res.json({ ok: true });
+});
+
 /** Sessions & devices: list and revoke, for every kind of account. */
 for (const type of ["customer", "captain", "admin"] as const) {
   const base = type === "admin" ? "/admin" : `/${type}`;
@@ -191,6 +204,7 @@ for (const type of ["customer", "captain", "admin"] as const) {
     await revokeSession(req.auth!.sid);
     await q("DELETE FROM push_subscriptions WHERE subject_type=$1 AND subject_id=$2 AND endpoint=$3", [type, req.auth!.id, String(req.body?.endpoint ?? "")]);
     if (req.body?.nativeToken) await q("DELETE FROM native_push_tokens WHERE token=$1", [String(req.body.nativeToken)]);
+    if (type === "customer" && typeof req.body?.liveKey === "string") await dropDeviceKey(req.body.liveKey);
     res.json({ ok: true });
   });
   publicRouter.get(`${base}/sessions`, requireAuth(type), async (req, res) => {

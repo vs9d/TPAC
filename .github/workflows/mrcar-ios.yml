@@ -37,7 +37,7 @@ jobs:
       max-parallel: 1
       # (an `include` entry that matches no `app` value is added as a job of its own, so the list is chosen whole here)
       matrix:
-        include: ${{ fromJSON(inputs.app == 'customer' && '[{"app":"customer","bundle":"iq.mrcar.app","title":"مركار","path":"/","prefix":"mrcar CI"}]' || inputs.app == 'captain' && '[{"app":"captain","bundle":"iq.mrcar.captain","title":"مركار كابتن","path":"/captain/","prefix":"mrcar captain CI"}]' || '[{"app":"customer","bundle":"iq.mrcar.app","title":"مركار","path":"/","prefix":"mrcar CI"},{"app":"captain","bundle":"iq.mrcar.captain","title":"مركار كابتن","path":"/captain/","prefix":"mrcar captain CI"}]') }}
+        include: ${{ fromJSON(inputs.app == 'customer' && '[{"app":"customer","bundle":"iq.mrcar.app","ext":"iq.mrcar.app.LiveActivity","title":"مركار","path":"/","prefix":"mrcar CI"}]' || inputs.app == 'captain' && '[{"app":"captain","bundle":"iq.mrcar.captain","title":"مركار كابتن","path":"/captain/","prefix":"mrcar captain CI"}]' || '[{"app":"customer","bundle":"iq.mrcar.app","ext":"iq.mrcar.app.LiveActivity","title":"مركار","path":"/","prefix":"mrcar CI"},{"app":"captain","bundle":"iq.mrcar.captain","title":"مركار كابتن","path":"/captain/","prefix":"mrcar captain CI"}]') }}
     timeout-minutes: 60
     env:
       VERSION: ${{ inputs.version || '1.0' }}
@@ -52,6 +52,7 @@ jobs:
       BUNDLE: ${{ matrix.bundle }}
       TITLE: ${{ matrix.title }}
       APP_PATH: ${{ matrix.path }}
+      EXT_BUNDLE: ${{ matrix.ext }}
     defaults:
       run:
         shell: bash
@@ -82,6 +83,12 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$P"
           # The captain icon: the mrcar icon with a black CAPTAIN label.
           cp markar/mobile/icons/captain-1024.png markar/mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+      - name: Customer app Live Activities (lock screen + Dynamic Island order tracking)
+        if: matrix.app == 'customer'
+        run: |
+          P=markar/mobile/ios/App/App/Info.plist
+          plutil -replace NSSupportsLiveActivities -bool YES "$P"
+          plutil -replace NSSupportsLiveActivitiesFrequentUpdates -bool YES "$P"
       - name: Copy the web shell into the iOS project
         working-directory: markar/mobile
         run: npx cap sync ios
@@ -101,6 +108,7 @@ jobs:
       - name: Check the build (no signing)
         if: env.TEAM == '' || env.ASC_KEY == ''
         run: |
+          WITH_EXTENSION=$([ -n "$EXT_BUNDLE" ] && echo 1 || echo 0) ruby markar/mobile/ios-live-activity.rb
           "$RUNNER_TEMP/xb" -project "$PROJECT" -scheme App -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 
@@ -114,7 +122,7 @@ jobs:
           PASS="$(openssl rand -hex 16)"; echo "::add-mask::$PASS"
 
           # 1. App Store certificate + profile from the API (no registered device needed)
-          ASC_KEY_PATH="$KEY" BUNDLE_ID="$BUNDLE" APP_NAME="$TITLE" PROFILE_PREFIX="${{ matrix.prefix }}" OUT_DIR="$RUNNER_TEMP/sign" P12_PASS="$PASS" RUN="$BUILD" \
+          ASC_KEY_PATH="$KEY" BUNDLE_ID="$BUNDLE" EXT_BUNDLE_ID="$EXT_BUNDLE" APP_NAME="$TITLE" PROFILE_PREFIX="${{ matrix.prefix }}" OUT_DIR="$RUNNER_TEMP/sign" P12_PASS="$PASS" RUN="$BUILD" \
             node markar/mobile/ios-signing.mjs > "$RUNNER_TEMP/sign.env"
           source "$RUNNER_TEMP/sign.env"
           echo "Profile: $PROFILE_NAME ($PROFILE_UUID)"
@@ -150,6 +158,8 @@ jobs:
               puts "signing #{t.name} (#{ENV["BUNDLE"]}): Manual / Apple Distribution / #{ENV["PROFILE_NAME"]} / push=#{ENV["PUSH"]}"
             end
             pr.save'
+          # 3b. the Live Activity plugin, and for the customer app its widget extension (signed with its own profile)
+          WITH_EXTENSION=$([ -n "$EXT_BUNDLE" ] && echo 1 || echo 0) EXT_PROFILE_NAME="$EXT_PROFILE_NAME" ruby markar/mobile/ios-live-activity.rb
 
           # 4. archive, then sign for the App Store and upload
           "$RUNNER_TEMP/xb" -project "$PROJECT" -scheme App -configuration Release \
@@ -165,7 +175,7 @@ jobs:
             <key>teamID</key><string>$TEAM</string>
             <key>signingStyle</key><string>manual</string>
             <key>signingCertificate</key><string>Apple Distribution</string>
-            <key>provisioningProfiles</key><dict><key>$BUNDLE</key><string>$PROFILE_NAME</string></dict>
+            <key>provisioningProfiles</key><dict><key>$BUNDLE</key><string>$PROFILE_NAME</string>$([ -n "$EXT_PROFILE_NAME" ] && echo "<key>$EXT_BUNDLE</key><string>$EXT_PROFILE_NAME</string>")</dict>
             <key>uploadSymbols</key><true/>
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>

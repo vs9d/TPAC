@@ -2,7 +2,7 @@
 // App Store signing for the iPhone cloud build, through the App Store Connect API (no Mac, no registered device).
 // Creates an "Apple Distribution" certificate (key made here, never leaves the runner) and an App Store profile
 // for the bundle id, then writes the .p12 and the profile for the build to use.
-// Env: ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID, BUNDLE_ID, OUT_DIR, P12_PASS, RUN (build number)
+// Env: ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID, BUNDLE_ID, OUT_DIR, P12_PASS, RUN (build number), EXT_BUNDLE_ID (optional)
 // Prints shell lines PROFILE_NAME='…' PROFILE_UUID='…' P12='…' to `source`
 import { createPrivateKey, sign } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -116,10 +116,36 @@ const prof = await api("POST", "/profiles", {
   },
 });
 const uuid = prof.data.attributes.uuid;
-const content = Buffer.from(prof.data.attributes.profileContent, "base64");
-for (const dir of [join(homedir(), "Library/MobileDevice/Provisioning Profiles"), join(homedir(), "Library/Developer/Xcode/UserData/Provisioning Profiles")]) {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${uuid}.mobileprovision`), content);
+function install(p) {
+  const content = Buffer.from(p.data.attributes.profileContent, "base64");
+  for (const dir of [join(homedir(), "Library/MobileDevice/Provisioning Profiles"), join(homedir(), "Library/Developer/Xcode/UserData/Provisioning Profiles")]) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${p.data.attributes.uuid}.mobileprovision`), content);
+  }
+}
+install(prof);
+
+// 4. optional: an App Store profile for an app extension (e.g. the Live Activity widget), same certificate
+let extName = "";
+const EXT = process.env.EXT_BUNDLE_ID || "";
+if (EXT) {
+  const extIds = await api("GET", `/bundleIds?filter[identifier]=${encodeURIComponent(EXT)}&limit=200`);
+  let extBundle = extIds.data.find((b) => b.attributes.identifier === EXT);
+  if (!extBundle) {
+    console.error(`Registering App ID ${EXT}`);
+    extBundle = (await api("POST", "/bundleIds", { data: { type: "bundleIds", attributes: { identifier: EXT, name: EXT.replace(/\./g, " "), platform: "IOS" } } })).data;
+  }
+  extName = `${PREFIX} ${RUN} ext`;
+  install(await api("POST", "/profiles", {
+    data: {
+      type: "profiles",
+      attributes: { name: extName, profileType: "IOS_APP_STORE" },
+      relationships: {
+        bundleId: { data: { type: "bundleIds", id: extBundle.id } },
+        certificates: { data: [{ type: "certificates", id: cert.data.id }] },
+      },
+    },
+  }));
 }
 
 const q = (v) => `'${String(v).replace(/'/g, "'\\''")}'`; // shell-quoted, for `source`
@@ -127,3 +153,4 @@ console.log(`PROFILE_NAME=${q(name)}`);
 console.log(`PROFILE_UUID=${q(uuid)}`);
 console.log(`P12=${q(p12)}`);
 console.log(`PUSH=${push ? 1 : 0}`);
+console.log(`EXT_PROFILE_NAME=${q(extName)}`);
