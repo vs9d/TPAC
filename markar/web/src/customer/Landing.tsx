@@ -31,7 +31,7 @@ function Stores({ ios, android }: { ios?: string; android?: string }) {
   return <div className="lp-stores">{isAndroid ? [a, i] : [i, a]}</div>;
 }
 
-export default function Landing({ onOpenApp }: { onOpenApp: () => void }) {
+export default function Landing() {
   const { setLocale } = useI18n();
   const [cfg, setCfg] = useState<any>(null);
   const [cat, setCat] = useState<any>(null);
@@ -74,7 +74,7 @@ export default function Landing({ onOpenApp }: { onOpenApp: () => void }) {
           </nav>
           <div className="lp-nav-end">
             <button className="lp-lang" onClick={() => setLocale(locale() === "ar" ? "en" : "ar")} aria-label="Language"><Globe size={16} />{locale() === "ar" ? "EN" : "ع"}</button>
-            <button className="lp-btn dark sm" onClick={onOpenApp}>{L("احجز الآن", "Book now")}</button>
+            <button className="lp-btn dark sm" onClick={() => go("download")}>{L("حمّل التطبيق", "Get the app")}</button>
           </div>
         </div>
       </header>
@@ -86,7 +86,6 @@ export default function Landing({ onOpenApp }: { onOpenApp: () => void }) {
             <h1>{L("سيارتك تلمع", "Your car shines")}<br /><em>{L("وأنت بمكانك", "while you stay put")}</em></h1>
             <p>{L("احجز غسلتك بضغطة، وكابتن مركار يوصلك للبيت أو الشغل بكل معداته. لا انتظار ولا طوابير.", "Book in a tap and an mrcar captain comes to your home or work, fully equipped. No queues, no waiting.")}</p>
             <Stores ios={store.ios_customer} android={store.android_customer} />
-            <button className="lp-web" onClick={onOpenApp}>{L("أو احجز من المتصفح مباشرة ←", "Or book right here in the browser →")}</button>
           </div>
           <div className="lp-hero-art">
             <img className="lp-shot a" src="/img/landing/shot-2.jpg" alt="" width={280} height={607} />
@@ -165,12 +164,11 @@ export default function Landing({ onOpenApp }: { onOpenApp: () => void }) {
         </section>
       )}
 
-      <section className="lp-cta">
+      <section className="lp-cta" id="download">
         <div className="lp-wrap lp-narrow">
           <h2>{L("جاهز تخلي سيارتك تلمع؟", "Ready for a shining car?")}</h2>
           <p>{L("حمّل مركار واحجز أول غسلة هسه.", "Get mrcar and book your first wash now.")}</p>
           <Stores ios={store.ios_customer} android={store.android_customer} />
-          <button className="lp-web" onClick={onOpenApp}>{L("أو احجز من المتصفح ←", "Or book in the browser →")}</button>
         </div>
       </section>
 

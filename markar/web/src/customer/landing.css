@@ -42,7 +42,6 @@
 .lp-store-txt small { font-size: 11px; opacity: .85; }
 .lp-store-txt b { font-size: 19px; font-family: -apple-system, "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; }
 [dir="rtl"] .lp-store-txt small { font-family: var(--font); }
-.lp-web { margin-top: 14px; background: none; border: 0; font: inherit; font-weight: 700; color: var(--lp-ink); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; padding: 6px 0; }
 
 .lp-sec { padding: 84px 0; }
 .lp-sec.alt { background: var(--ink-50, #f6f6f7); }

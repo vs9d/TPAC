@@ -67,16 +67,9 @@ function Main({ authed }: { authed: boolean }) {
 
 const Landing = lazy(() => import("./Landing"));
 
-/** The bare address in a browser shows the landing page (decided in index.html before anything paints); "use it on the web" opens the app. */
+/** The bare address in a browser shows the landing page only (decided in index.html before anything paints); the store apps open the app. */
 function Root() {
-  const [landing, setLanding] = useState(() => document.documentElement.classList.contains("landing"));
-  if (landing) return <Suspense fallback={null}><Landing onOpenApp={() => {
-    localStorage.setItem("mrcar.web", "1");
-    sessionStorage.setItem("markar.splash.seen", "1");
-    document.documentElement.classList.remove("landing");
-    window.scrollTo(0, 0);
-    setLanding(false);
-  }} /></Suspense>;
+  if (document.documentElement.classList.contains("landing")) return <Suspense fallback={null}><Landing /></Suspense>;
   return <App />;
 }
 

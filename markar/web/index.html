@@ -18,12 +18,12 @@
     <meta property="og:image" content="https://mrcariq.app/img/landing/og.jpg" />
     <meta property="og:url" content="https://mrcariq.app/" />
     <meta name="twitter:card" content="summary_large_image" />
-    <!-- The bare address in a normal browser shows the landing page; the store apps, an installed web app and signed-in customers go straight to the app. -->
+    <!-- The bare address in a normal browser shows the landing page only; the store apps (and an already installed web app) go straight to the app. -->
     <script>(function () {
       try {
         var ua = navigator.userAgent, cap = window.Capacitor;
         var native = !!(cap && cap.isNativePlatform && cap.isNativePlatform()) || /; wv\)/.test(ua) || (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua) && !/Instagram|FBAN|FBAV|Snapchat|TikTok|musical_ly|Twitter|Line\//.test(ua));
-        var app = native || matchMedia("(display-mode: standalone)").matches || navigator.standalone || localStorage.getItem("markar.customer.session") || localStorage.getItem("mrcar.web") || /[?&]app\b/.test(location.search);
+        var app = native || matchMedia("(display-mode: standalone)").matches || navigator.standalone;
         if (location.pathname === "/" && !app) document.documentElement.classList.add("landing");
       } catch (e) {}
     })();</script>
