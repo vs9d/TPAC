@@ -4,9 +4,8 @@ import { L, pick } from "../shared/i18n";
 import { Avatar, Badge, Button, Field, useToast } from "../shared/ui";
 import { api } from "./ctx";
 import { useCaptain } from "./state";
+import { missingDocs, useDocs } from "./docs";
 
-const REQUIRED_DOCS: [string, string, string][] = [["national_id", "الهوية الوطنية", "National ID"], ["driving_license", "إجازة السوق", "Driving licence"],
-  ["vehicle_registration", "سنوية السيارة", "Vehicle registration"]];
 type Step = "profile" | "zones" | "vehicle" | "docs" | "review";
 
 /**
@@ -16,7 +15,8 @@ type Step = "profile" | "zones" | "vehicle" | "docs" | "review";
 export function Onboarding() {
   const { me, setMe, refresh } = useCaptain();
   const toast = useToast();
-  const docsDone = REQUIRED_DOCS.every(([k]) => me.documents.some((d: any) => d.kind === k && d.status !== "rejected"));
+  const docs = useDocs();
+  const docsDone = missingDocs(docs.required, me.documents).length === 0;
   const done: Record<Step, boolean> = {
     profile: !!(me.name && me.name.length >= 2 && me.photo_url),
     zones: me.zones.length > 0,
@@ -60,7 +60,7 @@ export function Onboarding() {
             <h3>{order.slice(0, 4).every((x) => done[x]) ? L("طلبك قيد المراجعة", "Your application is under review") : L("باقي خطوات", "A few steps left")}</h3>
             <p className="small muted">{L("يراجع فريق مركار بياناتك ومستمسكاتك عادةً خلال يوم عمل. يوصلك إشعار أول ما يتفعّل حسابك.", "mrcar's team usually reviews your details within a working day. You'll get a notification as soon as your account is active.")}</p>
             <div className="stack-sm" style={{ textAlign: "start" }}>
-              {REQUIRED_DOCS.map(([k, ar, en]) => {
+              {docs.list.map(({ key: k, ar, en }) => {
                 const d = me.documents.find((x: any) => x.kind === k);
                 return <div key={k} className="row"><span className="grow small">{L(ar, en)}</span>{d ? <Badge tone={d.status === "approved" ? "success" : d.status === "rejected" ? "danger" : "warning"}>{d.status === "approved" ? L("مقبول", "Approved") : d.status === "rejected" ? L("مرفوض", "Rejected") : L("قيد المراجعة", "In review")}</Badge> : <Badge>{L("غير مرفوع", "Missing")}</Badge>}</div>;
               })}
@@ -155,9 +155,11 @@ function VehicleStep({ onDone }: { onDone: () => void }) {
 
 function DocsStep({ onDone }: { onDone: () => void }) {
     const { me, refresh } = useCaptain(); const toast = useToast();
-    const docsDone = REQUIRED_DOCS.every(([k]) => me.documents.some((d: any) => d.kind === k && d.status !== "rejected"));
+    const docs = useDocs();
+    const docsDone = missingDocs(docs.required, me.documents).length === 0;
     const input = useRef<HTMLInputElement>(null);
-    const [kind, setKind] = useState("national_id");
+    const selfieInput = useRef<HTMLInputElement>(null);
+    const [kind, setKind] = useState("");
     const [busy, setBusy] = useState<string | null>(null);
     const upload = async (f: File) => {
       const fd = new FormData(); fd.append("file", f); fd.append("kind", kind); setBusy(kind);
@@ -167,20 +169,21 @@ function DocsStep({ onDone }: { onDone: () => void }) {
       <div className="stack">
         <h3>{L("المستمسكات", "Documents")}</h3>
         <p className="small muted">{L("صوّر كل مستمسك بوضوح. تبقى خاصة ولا يطّلع عليها إلا فريق مركار المخوّل.", "Photograph each document clearly. They stay private to authorised mrcar staff.")}</p>
-        {REQUIRED_DOCS.map(([k, ar, en]) => {
+        {docs.list.map(({ key: k, ar, en, required, selfie }) => {
           const d = me.documents.find((x: any) => x.kind === k);
           return (
             <div key={k} className="doc-row">
               <div className="icon-tile"><IdCard size={18} /></div>
-              <div className="grow"><div className="small bold">{L(ar, en)}</div>
+              <div className="grow"><div className="small bold">{L(ar, en)}{!required && <span className="xs muted"> {L("(اختياري)", "(optional)")}</span>}</div>
                 <div className="xs muted">{!d ? L("غير مرفوع", "Not uploaded") : d.status === "rejected" ? `${L("مرفوض", "Rejected")}${d.note ? ` — ${d.note}` : ""}` : d.status === "approved" ? L("مقبول", "Approved") : L("مرفوع — قيد المراجعة", "Uploaded — in review")}</div></div>
               <Button size="sm" variant={d && d.status !== "rejected" ? "secondary" : "primary"} loading={busy === k} disabled={!!busy}
-                icon={d && d.status !== "rejected" ? <Check size={14} /> : <Upload size={14} />} onClick={() => { setKind(k); setTimeout(() => input.current?.click(), 0); }}>
+                icon={d && d.status !== "rejected" ? <Check size={14} /> : <Upload size={14} />} onClick={() => { setKind(k); setTimeout(() => (selfie ? selfieInput : input).current?.click(), 0); }}>
                 {d && d.status !== "rejected" ? L("إعادة", "Redo") : L("رفع", "Upload")}</Button>
             </div>
           );
         })}
         <input ref={input} type="file" accept="image/*,application/pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ""; }} />
+        <input ref={selfieInput} type="file" accept="image/*" capture="user" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ""; }} />
         <Button variant="primary" size="lg" block disabled={!docsDone} onClick={onDone}>{L("إرسال للمراجعة", "Submit for review")}</Button>
       </div>
     );

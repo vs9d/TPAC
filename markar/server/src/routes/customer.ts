@@ -1,3 +1,4 @@
+import { applyVehicleRules } from "../services/vehicles.js";
 import { Router } from "express";
 import { one, pool, q, tx } from "../db/pool.js";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
@@ -107,7 +108,7 @@ customerRouter.get("/home", async (req, res) => {
 
 // ---------------------------------------------------------------- vehicles
 const vehicleSchema = z.object({
-  vehicleTypeId: z.coerce.number().int(), make: z.string().trim().min(1).max(40), model: z.string().trim().min(1).max(40),
+  vehicleTypeId: z.coerce.number().int(), make: z.string().trim().max(40).optional(), model: z.string().trim().max(40).optional(),
   year: z.coerce.number().int().min(1960).max(new Date().getFullYear() + 1).nullable().optional(),
   color: z.string().trim().max(30).nullable().optional(), plate: z.string().trim().max(20).nullable().optional(),
   nickname: z.string().trim().max(40).nullable().optional(), isDefault: z.boolean().optional(),
@@ -122,7 +123,7 @@ customerRouter.get("/vehicles", async (req, res) => {
 });
 
 customerRouter.post("/vehicles", async (req, res) => {
-  const b = parse(vehicleSchema, req.body);
+  const b = await applyVehicleRules(parse(vehicleSchema, req.body));
   if (!(await one("SELECT 1 FROM vehicle_types WHERE id=$1 AND is_active", [b.vehicleTypeId]))) throw bad("vehicle_type", "نوع السيارة غير متاح");
   const count = await one("SELECT count(*)::int n FROM customer_vehicles WHERE user_id=$1 AND company_id IS NULL AND deleted_at IS NULL", [uid(req)]);
   if (count.n >= 10) throw bad("vehicle_limit", "يمكنك حفظ 10 سيارات كحد أقصى");
@@ -135,10 +136,12 @@ customerRouter.post("/vehicles", async (req, res) => {
 });
 
 customerRouter.patch("/vehicles/:id", async (req, res) => {
-  const b = parse(vehicleSchema.partial(), req.body);
+  const cur = await one("SELECT * FROM customer_vehicles WHERE id=$1 AND user_id=$2 AND company_id IS NULL AND deleted_at IS NULL", [String(req.params.id), uid(req)]);
+  if (!cur) throw notFound();
+  const b = await applyVehicleRules(parse(vehicleSchema.partial(), req.body), cur);
   if (b.isDefault) await q("UPDATE customer_vehicles SET is_default=false WHERE user_id=$1 AND company_id IS NULL", [uid(req)]);
   const v = await one(
-    `UPDATE customer_vehicles SET vehicle_type_id=COALESCE($3,vehicle_type_id), make=COALESCE($4,make), model=COALESCE($5,model),
+    `UPDATE customer_vehicles SET vehicle_type_id=COALESCE($3,vehicle_type_id), make=COALESCE(NULLIF($4,''),make), model=COALESCE($5,model),
             year=COALESCE($6,year), color=COALESCE($7,color), plate=COALESCE($8,plate), nickname=COALESCE($9,nickname), is_default=COALESCE($10,is_default)
       WHERE id=$1 AND user_id=$2 AND company_id IS NULL AND deleted_at IS NULL RETURNING *`,
     [String(req.params.id), uid(req), b.vehicleTypeId ?? null, b.make ?? null, b.model ?? null, b.year ?? null, b.color ?? null, b.plate ?? null, b.nickname ?? null, b.isDefault ?? null]);

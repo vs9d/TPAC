@@ -9,9 +9,8 @@ import { Avatar, Badge, Button, Empty, ErrorBox, Field, Skeleton, SkeletonCards,
 import { Sessions } from "../customer/Profile";
 import { api } from "./ctx";
 import { useCaptain } from "./state";
+import { useDocs } from "./docs";
 
-const DOCS: [string, string, string][] = [["national_id", "الهوية الوطنية", "National ID"], ["driving_license", "إجازة السوق", "Driving licence"],
-  ["vehicle_registration", "سنوية السيارة", "Vehicle registration"], ["photo", "صورة شخصية", "Personal photo"], ["other", "مستند آخر", "Other"]];
 const DAYS: [string, string][] = [["الأحد", "Sun"], ["الاثنين", "Mon"], ["الثلاثاء", "Tue"], ["الأربعاء", "Wed"], ["الخميس", "Thu"], ["الجمعة", "Fri"], ["السبت", "Sat"]];
 const ACC: Record<string, [string, string, string]> = { active: ["فعّال", "Active", "success"], pending_review: ["قيد المراجعة", "Under review", "warning"], suspended: ["موقوف", "Suspended", "danger"] };
 
@@ -23,7 +22,8 @@ export function CaptainProfile() {
   const nav = useNavigate();
   const photo = useRef<HTMLInputElement>(null);
   const docInput = useRef<HTMLInputElement>(null);
-  const [docKind, setDocKind] = useState("national_id");
+  const docs = useDocs();
+  const [docKind, setDocKind] = useState("");
   const [uploading, setUploading] = useState<string | null>(null);
   const [form, setForm] = useState<any>(null);
   const [sessions, setSessions] = useState(false);
@@ -85,15 +85,15 @@ export function CaptainProfile() {
         <div className="card">
           <div className="card-title"><h3>{L("المستندات", "Documents")}</h3></div>
           <div className="list">{me.documents.length === 0 ? <div className="small muted">{L("لم ترفع أي مستند بعد", "No documents uploaded")}</div> : me.documents.map((d: any) => {
-            const k = DOCS.find((x) => x[0] === d.kind);
+            const k = docs.label(d.kind);
             return <div key={d.id} className="list-row"><FileText size={18} className="faint" />
-              <div className="grow"><div className="small bold">{k ? L(k[1], k[2]) : d.kind}</div><div className="xs muted">{date(d.uploaded_at)}{d.note ? ` • ${d.note}` : ""}</div></div>
+              <div className="grow"><div className="small bold">{L(k.ar, k.en)}</div><div className="xs muted">{date(d.uploaded_at)}{d.note ? ` • ${d.note}` : ""}</div></div>
               <Badge tone={d.status === "approved" ? "success" : d.status === "rejected" ? "danger" : "warning"}>{d.status === "approved" ? L("مقبول", "Approved") : d.status === "rejected" ? L("مرفوض", "Rejected") : L("قيد المراجعة", "In review")}</Badge></div>;
           })}</div>
           <div className="row" style={{ marginTop: 10 }}>
-            <select className="input grow" value={docKind} onChange={(e) => setDocKind(e.target.value)}>{DOCS.map(([k, ar, en]) => <option key={k} value={k}>{L(ar, en)}</option>)}</select>
+            <select className="input grow" value={docKind || docs.list[0]?.key || ""} onChange={(e) => setDocKind(e.target.value)}>{docs.list.map(({ key: k, ar, en }) => <option key={k} value={k}>{L(ar, en)}</option>)}</select>
             <Button variant="secondary" icon={<Upload size={16} />} loading={!!uploading && uploading !== "photo"} onClick={() => docInput.current?.click()}>{L("رفع", "Upload")}</Button>
-            <input ref={docInput} type="file" accept="image/*,application/pdf" hidden onChange={(e) => { const x = e.target.files?.[0]; if (x) void upload(x, "/captain/documents", docKind); e.target.value = ""; }} />
+            <input ref={docInput} type="file" accept="image/*,application/pdf" hidden onChange={(e) => { const x = e.target.files?.[0]; if (x) void upload(x, "/captain/documents", docKind || docs.list[0]?.key || ""); e.target.value = ""; }} />
           </div>
           <div className="xs muted" style={{ marginTop: 6 }}>{L("المستندات خاصة ولا يطّلع عليها إلا موظفو مركار المخوّلون.", "Documents are private and visible only to authorised staff.")}</div>
         </div>

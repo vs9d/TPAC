@@ -9,7 +9,7 @@ import { bad, forbidden, notFound } from "../lib/errors.js";
 import { bbox } from "../lib/geo.js";
 import { page } from "../lib/http.js";
 import { normalizeIraqiPhone } from "../lib/phone.js";
-import { getSettings, invalidateSettings } from "../lib/settings.js";
+import { getSettings, invalidateSettings, VEHICLE_FIELDS } from "../lib/settings.js";
 import { parse, z, zHours, zId } from "../lib/validate.js";
 import { audit } from "../services/audit.js";
 import { countAudience, sendCampaign } from "../services/campaigns.js";
@@ -343,7 +343,11 @@ adminRouter.get("/captains/:id", requirePerm("captains.view"), async (req, res) 
     q("SELECT started_at, ended_at FROM captain_shifts WHERE captain_id=$1 ORDER BY started_at DESC LIMIT 60", [id]),
     (async () => statement(pool, await captainAcc(pool, id, "available"), 100))(),
   ]);
-  res.json({ captain: c, documents: docs, zone_ids: zones.map((z) => z.zone_id), orders, stats, balances, withdrawals, grants, shifts, entries });
+  const docDefs = (await getSettings()).captain_documents?.docs ?? [];
+  const doc_labels = Object.fromEntries(docDefs.map((d) => [d.key, [d.ar, d.en]]));
+  const need = docDefs.filter((d) => d.required);
+  const missing_docs = need.filter((d) => !docs.some((x: any) => x.kind === d.key && x.status !== "rejected")).map((d) => ({ key: d.key, ar: d.ar, en: d.en }));
+  res.json({ captain: c, documents: docs, missing_docs, doc_labels, zone_ids: zones.map((z) => z.zone_id), orders, stats, balances, withdrawals, grants, shifts, entries });
 });
 adminRouter.patch("/captains/:id", requirePerm("captains.manage"), async (req, res) => {
   const b = parse(captainSchema.partial(), req.body);
@@ -804,6 +808,26 @@ function checkSetting(key: string, v: any) {
   if (key === "wheel") num("expiry_days", 1, 90, "صلاحية جوائز العجلة (يوم)");
   if (key === "two_captains") num("helper_share_percent", 0, 100, "نصيب الكابتن الثاني (%)");
   if (key === "stamps") { num("washes_needed", 1, 20, "عدد الغسلات للحصول على غسلة مجانية"); num("expiry_days", 1, 365, "صلاحية الغسلة المجانية (يوم)"); }
+  if (key === "vehicle_fields") {
+    for (const k of Object.keys(v)) {
+      if (!(VEHICLE_FIELDS as readonly string[]).includes(k)) throw bad("setting_range", `حقل غير معروف: ${k}`);
+      const f = v[k];
+      if (typeof f?.show !== "boolean" || typeof f?.required !== "boolean") throw bad("setting_range", "قيمة غير صحيحة");
+      if (f.required && !f.show) f.required = false;   // a hidden field can't be required
+    }
+  }
+  if (key === "captain_documents") {
+    const docs = v.docs;
+    if (!Array.isArray(docs) || docs.length > 20) throw bad("setting_range", "قائمة المستمسكات غير صحيحة (20 كحد أقصى)");
+    const seen = new Set<string>();
+    for (const d of docs) {
+      if (typeof d?.key !== "string" || !/^[a-z0-9_]{2,40}$/.test(d.key)) throw bad("setting_range", "معرّف المستمسك: حروف إنكليزية صغيرة وأرقام و _ فقط");
+      if (seen.has(d.key)) throw bad("setting_range", `المستمسك مكرر: ${d.key}`);
+      seen.add(d.key);
+      if (typeof d.ar !== "string" || !d.ar.trim() || d.ar.length > 80 || (d.en != null && String(d.en).length > 80)) throw bad("setting_range", "اسم المستمسك مطلوب (80 حرف كحد أقصى)");
+      d.ar = d.ar.trim(); d.en = String(d.en ?? "").trim() || d.ar; d.required = !!d.required; d.selfie = !!d.selfie;
+    }
+  }
   if (key === "order_note" && (String(v.text_ar ?? "").length > 300 || String(v.text_en ?? "").length > 300)) throw bad("setting_range", "الملاحظة لازم تكون أقل من 300 حرف");
   if (key === "home_hero") {
     if (v.image_url && !/^\/uploads\/public\/images\/[\w-]+\.(jpe?g|png|webp)$/.test(v.image_url) && !/^https:\/\/\S+$/.test(v.image_url)) throw bad("setting_range", "رابط الصورة غير صحيح");

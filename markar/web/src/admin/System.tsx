@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Play, Plus, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Play, Plus, Trash2, Upload } from "lucide-react";
 import { previewUrl, TONES } from "../shared/sound";
 import { useLoad } from "../shared/hooks";
 import { dateTime, L, pick } from "../shared/i18n";
@@ -47,7 +47,7 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
 const SECTIONS: [string, string, string][] = [["dispatch", "توزيع الطلبات", "Dispatch"], ["booking", "الحجز المسبق وساعات العمل", "Booking & hours"],
   ["sounds", "نغمات الإشعارات", "Notification sounds"], ["photos", "تصوير السيارة", "Car photos"], ["commission", "العمولة", "Commission"], ["orders", "الطلبات والدفع", "Orders & payment"], ["coverage", "التغطية", "Coverage"],
   ["captain", "الكباتن", "Captains"], ["captain_wallet", "محافظ الكباتن", "Captain wallets"], ["wallet", "محافظ الزبائن", "Customer wallets"], ["loyalty", "الولاء والنقاط", "Loyalty"],
-  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["stamps", "بطاقة الأختام", "Stamp card"], ["store", "روابط المتاجر", "App stores"]];
+  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["stamps", "بطاقة الأختام", "Stamp card"], ["vehicle_fields", "معلومات سيارة الزبون", "Customer car details"], ["captain_documents", "مستمسكات الكابتن", "Captain documents"], ["store", "روابط المتاجر", "App stores"]];
 
 export function Settings() {
   const { data, error, reload } = useLoad<any>(api, "/admin/settings");
@@ -69,7 +69,9 @@ export function Settings() {
       <div className="card stack" style={{ maxWidth: 720 }}>
         {sec === "sounds" && <SoundsEditor draft={draft} setDraft={setDraft} />}
         {sec === "home_hero" && <HeroEditor draft={draft} setDraft={setDraft} />}
-        {Object.entries(draft).map(([k, v]) => {
+        {sec === "vehicle_fields" && <VehicleFieldsEditor draft={draft} setDraft={setDraft} />}
+        {sec === "captain_documents" && <DocsEditor draft={draft} setDraft={setDraft} />}
+        {sec !== "vehicle_fields" && sec !== "captain_documents" && Object.entries(draft).map(([k, v]) => {
           if (sec === "sounds" && k !== "enabled") return null;
           if (sec === "home_hero" && k === "image_url") return null;
           if (k === "zone_min") return null;
@@ -392,6 +394,85 @@ function HeroEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => voi
         {draft.image_url && <Button size="sm" variant="secondary" onClick={() => setDraft({ ...draft, image_url: "" })}>{L("رجّع الصورة الأصلية", "Back to the original")}</Button>}
       </div>
       <div className="xs muted">{L("الأفضل صورة عرضية (مثلاً 1200×600)، والكلام يطلع على يمين الصورة.", "A wide picture works best (e.g. 1200×600); the words sit on the right.")}</div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- what customers / captains are asked for
+const CAR_FIELDS: [string, string, string, string][] = [["make", "شركة السيارة", "Make", "تويوتا"], ["model", "الموديل", "Model", "كامري"], ["year", "سنة الصنع", "Year", "2022"],
+  ["color", "اللون", "Colour", "أبيض"], ["plate", "رقم اللوحة", "Plate", "بغداد 12345"], ["nickname", "اسم مختصر", "Nickname", "سيارة العائلة"]];
+
+function VehicleFieldsEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => void }) {
+  const set = (k: string, p: { show?: boolean; required?: boolean }) => {
+    const cur = { show: true, required: false, ...(draft[k] ?? {}), ...p };
+    if (!cur.show) cur.required = false;
+    if (p.required) cur.show = true;
+    setDraft({ ...draft, [k]: cur });
+  };
+  const shown = CAR_FIELDS.filter(([k]) => draft[k]?.show);
+  return (
+    <div className="stack">
+      <div className="xs muted">{L("حدد شنو يطلب التطبيق من الزبون لما يضيف سيارته. «فئة السيارة» (صالون، عالية…) دائماً مطلوبة لأنها تحدد السعر. إذا أخفيت الشركة والموديل، السيارة تنحفظ باسم فئتها.",
+        "Choose what customers fill in when they add a car. The category is always required (it sets the price).")}</div>
+      <div className="soft-list">
+        <div className="list-row"><b className="grow small">{L("فئة السيارة", "Category")}</b><Badge tone="info">{L("مطلوبة دائماً", "Always required")}</Badge></div>
+        {CAR_FIELDS.map(([k, ar, en]) => (
+          <div key={k} className="list-row" style={{ gap: 14 }}>
+            <b className="grow small">{L(ar, en)}</b>
+            <label className="row xs" style={{ gap: 6 }}>{L("يظهر", "Shown")}<Switch on={!!draft[k]?.show} onChange={(x) => set(k, { show: x })} /></label>
+            <label className="row xs" style={{ gap: 6, opacity: draft[k]?.show ? 1 : .4 }}>{L("إجباري", "Required")}<Switch on={!!draft[k]?.required} onChange={(x) => set(k, { required: x })} /></label>
+          </div>
+        ))}
+      </div>
+      <div className="card" style={{ background: "var(--surface-2, #F6F7F9)" }}>
+        <div className="xs muted" style={{ marginBottom: 8 }}>{L("هيج تطلع للزبون:", "What the customer sees:")}</div>
+        <div className="grid-2">{shown.length ? shown.map(([k, ar, en, ex]) => <Field key={k} label={L(ar, en) + (draft[k]?.required ? " *" : L(" (اختياري)", " (optional)"))}><input className="input" disabled placeholder={ex} /></Field>)
+          : <div className="xs muted">{L("بس فئة السيارة", "Category only")}</div>}</div>
+      </div>
+    </div>
+  );
+}
+
+function DocsEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => void }) {
+  const docs: any[] = draft.docs ?? [];
+  const put = (list: any[]) => setDraft({ ...draft, docs: list });
+  const upd = (i: number, p: any) => put(docs.map((d, j) => (j === i ? { ...d, ...p } : d)));
+  const move = (i: number, by: number) => { const l = [...docs]; const [x] = l.splice(i, 1); l.splice(i + by, 0, x); put(l); };
+  const add = (ar: string, en: string, key: string, selfie = false) => {
+    let k = key, n = 2; while (docs.some((d) => d.key === k)) k = `${key}_${n++}`;
+    put([...docs, { key: k, ar, en, required: true, selfie }]);
+  };
+  return (
+    <div className="stack">
+      <div className="xs muted">{L("هذني المستمسكات اللي يطلبها تطبيق الكابتن وقت التسجيل. الإجباري لازم يرفعه قبل ما يصير طلبه جاهز للمراجعة، وبصفحة الكابتن تشوف شنو ناقص. «صورة وجه» تفتح الكاميرا الأمامية مباشرة.",
+        "The documents the captain app asks for when signing up. Required ones must be uploaded before review.")}</div>
+      <div className="soft-list">
+        {docs.map((d, i) => (
+          <div key={d.key + i} className="list-row" style={{ flexWrap: "wrap", gap: 8 }}>
+            <div className="stack-sm grow" style={{ minWidth: 220 }}>
+              <input className="input" value={d.ar} maxLength={80} onChange={(e) => upd(i, { ar: e.target.value })} placeholder={L("الاسم بالعربي", "Arabic name")} />
+              <input className="input ltr" value={d.en ?? ""} maxLength={80} onChange={(e) => upd(i, { en: e.target.value })} placeholder="English name" />
+            </div>
+            <label className="row xs" style={{ gap: 6 }}>{L("إجباري", "Required")}<Switch on={!!d.required} onChange={(x) => upd(i, { required: x })} /></label>
+            <label className="row xs" style={{ gap: 6 }}>{L("صورة وجه", "Selfie")}<Switch on={!!d.selfie} onChange={(x) => upd(i, { selfie: x })} /></label>
+            <div className="row" style={{ gap: 4 }}>
+              <Button size="sm" variant="ghost" icon={<ArrowUp size={14} />} disabled={i === 0} onClick={() => move(i, -1)} />
+              <Button size="sm" variant="ghost" icon={<ArrowDown size={14} />} disabled={i === docs.length - 1} onClick={() => move(i, 1)} />
+              <Button size="sm" variant="ghost" icon={<Trash2 size={14} />} onClick={() => put(docs.filter((_, j) => j !== i))} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="row wrap" style={{ gap: 6 }}>
+        <span className="xs muted">{L("إضافة سريعة:", "Quick add:")}</span>
+        <button type="button" className="chip" onClick={() => { add("الهوية الوطنية الموحدة — الوجه", "National ID — front", "national_id_front"); }}>{L("الهوية (الوجه)", "ID front")}</button>
+        <button type="button" className="chip" onClick={() => add("الهوية الوطنية الموحدة — الظهر", "National ID — back", "national_id_back")}>{L("الهوية (الظهر)", "ID back")}</button>
+        <button type="button" className="chip" onClick={() => add("بطاقة السكن — الوجه", "Residence card — front", "residence_front")}>{L("السكن (الوجه)", "Residence front")}</button>
+        <button type="button" className="chip" onClick={() => add("بطاقة السكن — الظهر", "Residence card — back", "residence_back")}>{L("السكن (الظهر)", "Residence back")}</button>
+        <button type="button" className="chip" onClick={() => add("صورة شخصية قريبة على الوجه", "Close-up photo of your face", "selfie", true)}>{L("صورة شخصية", "Selfie")}</button>
+        <button type="button" className="chip" onClick={() => add("إجازة السوق", "Driving licence", "driving_license")}>{L("إجازة السوق", "Licence")}</button>
+        <button type="button" className="chip" onClick={() => add("مستمسك جديد", "New document", `doc_${docs.length + 1}`)}><Plus size={12} />{L("مستمسك آخر", "Other")}</button>
+      </div>
     </div>
   );
 }

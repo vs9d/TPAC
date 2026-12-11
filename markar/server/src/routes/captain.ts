@@ -107,7 +107,10 @@ captainRouter.post("/me/photo", uploader("public").single("file"), async (req, r
 });
 
 captainRouter.post("/documents", uploader("private").single("file"), async (req, res) => {
-  const kind = parse(z.enum(["national_id", "driving_license", "vehicle_registration", "photo", "other"]), req.body?.kind);
+  // The documents the operator asks for (Settings → «مستمسكات الكابتن»), plus the older kinds still on file.
+  const allowed = [...((await getSettings()).captain_documents?.docs ?? []).map((d) => d.key), "national_id", "driving_license", "vehicle_registration", "photo", "other"];
+  const kind = String(req.body?.kind ?? "");
+  if (!allowed.includes(kind)) throw bad("document_kind", "نوع المستمسك غير معروف");
   if (!req.file) throw bad("file_required", "اختر ملفاً");
   const d = await one(`INSERT INTO captain_documents(captain_id, kind, file_path, mime) VALUES ($1,$2,$3,$4) RETURNING id, kind, status, uploaded_at`,
     [cid(req), kind, req.file.filename, req.file.mimetype]);

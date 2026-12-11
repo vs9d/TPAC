@@ -127,7 +127,12 @@ function VehicleStep({ vehicles, vehicleId, setVehicleId, onNext, fleet, fleetId
 }
 
 export function VehicleForm({ open, onClose, onSaved, initial, base = "/customer/vehicles" }: { open: boolean; onClose: () => void; onSaved: (v: any) => void; initial?: any; base?: string }) {
-  const { catalog } = useData();
+  const { catalog, config } = useData();
+  // What the operator asks for (company cars always take the full details).
+  const company = base.includes("/company/");
+  const rule = (k: string): { show: boolean; required: boolean } => company ? { show: true, required: k === "make" || k === "model" }
+    : (config as any)?.vehicle_fields?.[k] ?? { show: true, required: k === "make" || k === "model" };
+  const opt = (k: string) => rule(k).required ? "" : L(" (اختياري)", " (optional)");
   const [f, setF] = useState<any>(initial ?? { vehicleTypeId: null, make: "", model: "", year: "", color: "", plate: "", nickname: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -153,15 +158,15 @@ export function VehicleForm({ open, onClose, onSaved, initial, base = "/customer
             </button>))}</div>
         </Field>
         <div className="grid-2">
-          <Field label={L("الشركة", "Make")}><input className="input" placeholder={L("تويوتا", "Toyota")} value={f.make} onChange={set("make")} /></Field>
-          <Field label={L("الموديل", "Model")}><input className="input" placeholder={L("كامري", "Camry")} value={f.model} onChange={set("model")} /></Field>
-          <Field label={L("السنة", "Year")}><input className="input ltr" inputMode="numeric" value={f.year ?? ""} onChange={set("year")} /></Field>
-          <Field label={L("اللون", "Colour")}><input className="input" value={f.color ?? ""} onChange={set("color")} /></Field>
+          {rule("make").show && <Field label={L("الشركة", "Make") + opt("make")}><input className="input" placeholder={L("تويوتا", "Toyota")} value={f.make} onChange={set("make")} /></Field>}
+          {rule("model").show && <Field label={L("الموديل", "Model") + opt("model")}><input className="input" placeholder={L("كامري", "Camry")} value={f.model} onChange={set("model")} /></Field>}
+          {rule("year").show && <Field label={L("السنة", "Year") + opt("year")}><input className="input ltr" inputMode="numeric" value={f.year ?? ""} onChange={set("year")} /></Field>}
+          {rule("color").show && <Field label={L("اللون", "Colour") + opt("color")}><input className="input" value={f.color ?? ""} onChange={set("color")} /></Field>}
         </div>
-        <Field label={L("رقم اللوحة (اختياري)", "Plate (optional)")}><input className="input" value={f.plate ?? ""} onChange={set("plate")} /></Field>
-        <Field label={L("اسم مختصر (اختياري)", "Nickname (optional)")}><input className="input" placeholder={L("سيارة العائلة", "Family car")} value={f.nickname ?? ""} onChange={set("nickname")} /></Field>
+        {rule("plate").show && <Field label={L("رقم اللوحة", "Plate") + opt("plate")}><input className="input" value={f.plate ?? ""} onChange={set("plate")} /></Field>}
+        {rule("nickname").show && <Field label={L("اسم مختصر", "Nickname") + opt("nickname")}><input className="input" placeholder={L("سيارة العائلة", "Family car")} value={f.nickname ?? ""} onChange={set("nickname")} /></Field>}
         {err && <ErrorBox message={err} />}
-        <Button variant="primary" size="lg" block loading={busy} disabled={!f.vehicleTypeId || !f.make || !f.model} onClick={save}>{L("حفظ السيارة", "Save car")}</Button>
+        <Button variant="primary" size="lg" block loading={busy} disabled={!f.vehicleTypeId || ["make", "model", "year", "color", "plate", "nickname"].some((k) => rule(k).show && rule(k).required && !String(f[k] ?? "").trim())} onClick={save}>{L("حفظ السيارة", "Save car")}</Button>
       </div>
     </Sheet>
   );

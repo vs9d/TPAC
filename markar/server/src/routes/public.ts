@@ -1,3 +1,4 @@
+import { vehicleFields } from "../services/vehicles.js";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { config } from "../config.js";
@@ -48,6 +49,8 @@ publicRouter.get("/config", async (_req, res) => {
     store: s.store ?? null,
     order_note: s.order_note?.enabled && (s.order_note.text_ar || s.order_note.text_en) ? { text_ar: s.order_note.text_ar, text_en: s.order_note.text_en } : null,
     home_hero: s.home_hero ?? null,
+    vehicle_fields: await vehicleFields(),
+    captain_documents: s.captain_documents?.docs ?? [],
     loyalty: { point_value_iqd: s.loyalty.point_value_iqd, max_redeem_percent: s.loyalty.max_redeem_percent, min_redeem_points: s.loyalty.min_redeem_points, enabled: s.loyalty.enabled },
     wallet: { min_topup: s.wallet.min_topup, max_topup: s.wallet.max_topup },
     gifts: s.gifts,

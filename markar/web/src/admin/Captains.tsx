@@ -207,9 +207,11 @@ export function CaptainDetail() {
           {data.grants.map((g: any) => <tr key={g.id}><td>{g.name_ar || g.note}</td><td className="num">{money(g.amount)}</td><td className="xs">{g.period_key}</td><td className="xs">{dateTime(g.created_at)}</td></tr>)}
         </Table>
       </div>}
+      {tab === "docs" && data.missing_docs?.length > 0 && <div className="card small" style={{ marginBottom: 10, background: "#FFF6DB", border: "1px solid #F5C542" }}>
+        {L("مستمسكات إجبارية ما رفعها بعد: ", "Required documents not uploaded yet: ")}<b>{data.missing_docs.map((d: any) => L(d.ar, d.en)).join("، ")}</b></div>}
       {tab === "docs" && <Table head={[L("المستند", "Document"), L("الحالة", "Status"), L("رُفع", "Uploaded"), L("ملاحظة", "Note"), ""]} empty={!data.documents.length}>
         {data.documents.map((d: any) => <tr key={d.id}>
-          <td>{L(DOCS[d.kind]?.[0] ?? d.kind, DOCS[d.kind]?.[1] ?? d.kind)}</td>
+          <td>{(() => { const lb = data.doc_labels?.[d.kind] ?? DOCS[d.kind]; return lb ? L(lb[0], lb[1]) : d.kind; })()}</td>
           <td><Badge tone={d.status === "approved" ? "success" : d.status === "rejected" ? "danger" : "warning"}>{d.status}</Badge></td>
           <td className="xs">{dateTime(d.uploaded_at)}</td><td className="small">{d.note}</td>
           <td style={{ whiteSpace: "nowrap" }}>

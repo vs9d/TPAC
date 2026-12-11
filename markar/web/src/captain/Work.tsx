@@ -14,6 +14,7 @@ import { useCaptain, type PoolItem } from "./state";
 import { Onboarding } from "./Onboarding";
 import { NextBooking } from "./Schedule";
 import { clock, slotLabel } from "../shared/when";
+import { useDocs } from "./docs";
 import { backgroundCapable, currentFix, openLocationSettings, useTracker } from "./tracker";
 
 export function Work() {
@@ -45,15 +46,16 @@ export function Work() {
 
 function AccountGate({ me }: { me: any }) {
   const pending = me.status === "pending_review";
+  const docs = useDocs();
   return (
     <div className="card pad-lg center stack">
       <div className={`icon-tile ${pending ? "gold" : "danger"}`} style={{ margin: "0 auto", width: 64, height: 64, borderRadius: 20 }}>{pending ? <Clock size={28} /> : <ShieldAlert size={28} />}</div>
       <h2>{pending ? L("حسابك قيد المراجعة", "Your account is under review") : L("حسابك موقوف", "Your account is suspended")}</h2>
       <p className="muted small">{pending
-        ? L("أكمل بياناتك وارفع مستنداتك (الهوية، إجازة السوق، سنوية السيارة) لتتم مراجعتها. سنرسل لك إشعاراً عند التفعيل.", "Complete your profile and upload your documents (ID, licence, vehicle registration). We'll notify you once approved.")
+        ? L(`أكمل بياناتك وارفع مستنداتك (${docs.required.map((d) => d.ar).join("، ") || "المطلوبة"}) لتتم مراجعتها. سنرسل لك إشعاراً عند التفعيل.`, "Complete your profile and upload your documents (ID, licence, vehicle registration). We'll notify you once approved.")
         : (me.status_reason || L("تواصل مع الدعم لمعرفة التفاصيل.", "Contact operations for details."))}</p>
       {pending && <div className="stack-sm" style={{ textAlign: "start" }}>
-        {[["national_id", L("الهوية الوطنية", "National ID")], ["driving_license", L("إجازة السوق", "Driving licence")], ["vehicle_registration", L("سنوية السيارة", "Vehicle registration")]].map(([k, label]) => {
+        {docs.list.map(({ key: k, ar, en }) => { const label = L(ar, en);
           const d = me.documents.find((x: any) => x.kind === k);
           return <div key={k} className="row"><span className="grow small">{label}</span>{d ? <Badge tone={d.status === "approved" ? "success" : d.status === "rejected" ? "danger" : "warning"}>{d.status === "approved" ? L("مقبول", "Approved") : d.status === "rejected" ? L("مرفوض", "Rejected") : L("قيد المراجعة", "In review")}</Badge> : <Badge>{L("غير مرفوع", "Missing")}</Badge>}</div>;
         })}

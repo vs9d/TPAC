@@ -1,5 +1,9 @@
 import { q, type Db } from "../db/pool.js";
 
+export const VEHICLE_FIELDS = ["make", "model", "year", "color", "plate", "nickname"] as const;
+export type VehicleField = (typeof VEHICLE_FIELDS)[number];
+export type CaptainDoc = { key: string; ar: string; en: string; required: boolean; selfie?: boolean };
+
 export type Settings = {
   dispatch: { mode: "nearest" | "zone_pool"; offer_timeout_sec: number; max_attempts: number; search_radius_km: number; location_fresh_sec: number; search_timeout_min: number; use_road_eta: boolean };
   commission: { type: "percent" | "fixed"; value: number };
@@ -22,6 +26,8 @@ export type Settings = {
   home_hero?: { image_url: string; title_ar: string; title_en: string; subtitle_ar: string; subtitle_en: string };
   two_captains?: { helper_share_percent: number };
   stamps?: { enabled: boolean; washes_needed: number; service_id: number | null; expiry_days: number };
+  vehicle_fields?: Record<VehicleField, { show: boolean; required: boolean }>;
+  captain_documents?: { docs: CaptainDoc[] };
   store?: { ios_customer: string; android_customer: string; ios_captain: string; android_captain: string };
 };
 
