@@ -29,16 +29,10 @@ export function PillNav({ items, onFab, fabLabel, fabIcon }: { items: { to: stri
     el.style.width = `${a.offsetWidth}px`;
     el.style.transform = `translate3d(${a.offsetLeft}px,0,0)`;
   };
-  const pulse = () => {
-    const el = glideRef.current; if (!el) return;
-    el.classList.add("moving");
-    clearTimeout(g.current.timer);
-    g.current.timer = setTimeout(() => el.classList.remove("moving"), 360);
-  };
   useLayoutEffect(() => {
     const el = glideRef.current;
     if (g.current.first && el) { el.style.transition = "none"; placeAt(active); void el.offsetWidth; el.style.transition = ""; g.current.first = false; }
-    else { placeAt(active); pulse(); }
+    else placeAt(active);
     const onResize = () => placeAt(active);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -68,13 +62,13 @@ export function PillNav({ items, onFab, fabLabel, fabIcon }: { items: { to: stri
   };
   const finish = (go: boolean) => {
     const el = glideRef.current;
-    if (!g.current.dragging || !el) return;
+    if (!g.current.dragging || !el) { if (!go) placeAt(active); return; }
     g.current.dragging = false;
     g.current.suppress = go; // the click that follows a drag must not open the tab where the finger started
     el.classList.remove("lens");
     setHover(-1);
     const i = g.current.over;
-    if (go && i >= 0 && i !== active) { placeAt(i); pulse(); navigate(items[i].to); } else { placeAt(active); pulse(); }
+    if (go && i >= 0 && i !== active) { placeAt(i); navigate(items[i].to); } else placeAt(active);
   };
 
   return (
@@ -84,7 +78,8 @@ export function PillNav({ items, onFab, fabLabel, fabIcon }: { items: { to: stri
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => finish(true)} onPointerCancel={() => finish(false)}
           onClickCapture={(e) => { if (g.current.suppress) { e.preventDefault(); e.stopPropagation(); g.current.suppress = false; } }}>
           {items.map((i, n) => <NavLink key={i.to} to={i.to} end={i.end} aria-label={i.label} title={i.label} draggable={false}
-            onClick={() => { if (n !== active) { placeAt(n); pulse(); tick(); } }}>
+            onPointerDown={() => { if (n !== active) placeAt(n); }}
+            onClick={() => { if (n !== active) { placeAt(n); tick(); } }}>
             <span className="ic">{i.icon}</span><span className="lbl">{i.label}</span>{i.dot && <span className="nb" />}</NavLink>)}
           <span ref={glideRef} className="pnav-glide" aria-hidden><i /></span>
         </nav>

@@ -1204,19 +1204,19 @@ html, body { overflow-x: clip; max-width: 100%; }
 .pnav .pill a { position: relative; z-index: 1; flex: 1 1 0; -webkit-touch-callout: none; transition: color .2s; }
 .pnav .pill a.active { flex-grow: 1; }
 .pnav .pill a.active .ic { background: none; }
-.pnav .pill a .ic svg { transition: transform .3s cubic-bezier(.3,1.5,.5,1); }
+.pnav .pill a .ic svg { transition: transform .2s ease-out; }
 .pnav .pill a.active .ic svg { transform: scale(1.08); stroke-width: 2.4; }
 .pnav .pill a.hover { color: var(--ink-950); }
 .pnav-glide { position: absolute; z-index: 0; top: 6px; bottom: 6px; left: 0; pointer-events: none; will-change: transform;
-  transition: transform .44s cubic-bezier(.3,1.25,.5,1); }
+  transition: transform .26s cubic-bezier(.25,1,.5,1); }
 .pnav-glide i { position: absolute; inset: 0; border-radius: 20px; transition: transform .32s cubic-bezier(.3,1.5,.5,1); will-change: transform; }
 .pnav-glide i::before, .pnav-glide i::after { content: ""; position: absolute; inset: 0; border-radius: inherit; transition: opacity .22s; }
 .pnav-glide i::before { background: var(--sun-500); box-shadow: 0 6px 16px -8px rgba(240,184,0,.9), inset 0 1px 0 rgba(255,255,255,.45); }
 .pnav-glide i::after { opacity: 0; background: linear-gradient(180deg, rgba(255,255,255,.72), rgba(255,255,255,.34)); border: 1px solid rgba(255,255,255,.95);
   box-shadow: 0 12px 26px -10px rgba(12,12,14,.42), inset 0 -7px 12px -7px rgba(254,202,2,.7), inset 0 7px 10px -7px rgba(18,181,203,.45); }
-.pnav-glide.moving i, .pnav-glide.lens i { transform: scale(1.14, 1.22); }
-.pnav-glide.moving i::before, .pnav-glide.lens i::before { opacity: 0; }
-.pnav-glide.moving i::after, .pnav-glide.lens i::after { opacity: 1; }
+.pnav-glide.lens i { transform: scale(1.14, 1.22); }
+.pnav-glide.lens i::before { opacity: 0; }
+.pnav-glide.lens i::after { opacity: 1; }
 .pnav-glide.lens { transition: none; }
 
 /* Swipe back: the page follows the finger with the previous screen underneath */
