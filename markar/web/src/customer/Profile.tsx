@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Bell, Briefcase, Building2, LayoutDashboard, CalendarCheck, Car, Crown, ChevronLeft, ChevronRight, FileText, Globe, Home as HomeIcon, LogOut, MapPin, MessageCircle, Monitor, Pencil, Phone, Plus, Shield, Trash2, HelpCircle, Wallet as WalletIcon } from "lucide-react";
+import { Bell, Briefcase, Building2, LayoutDashboard, CalendarCheck, Car, Crown, ChevronLeft, ChevronRight, FileText, Globe, Home as HomeIcon, LogOut, MapPin, MessageCircle, Monitor, Pencil, Phone, Plus, Shield, Trash2, HelpCircle, Wallet as WalletIcon, Smartphone, Lock, Check } from "lucide-react";
 import { Api } from "../shared/api";
 import { useLoad } from "../shared/hooks";
 import { ago, isRtl, L, money, num, pick, useI18n } from "../shared/i18n";
@@ -11,6 +11,7 @@ import { api, useData } from "./ctx";
 import { VehicleForm } from "./OrderFlow";
 import { Page } from "./Shell";
 import { AvatarPicker } from "./Avatar";
+import { APP_ICONS, appIconAvailable, currentAppIcon, setAppIcon } from "../shared/appIcon";
 
 export function Profile() {
   return api.loggedIn ? <MemberProfile /> : <GuestProfile />;
@@ -77,6 +78,7 @@ function MemberProfile() {
   const [sessions, setSessions] = useState(false);
   const [faq, setFaq] = useState(false);
   const [ctl, setCtl] = useState(false);
+  const [icons, setIcons] = useState(false);
   const Chevron = isRtl() ? ChevronLeft : ChevronRight;
   const support = config?.support ?? {};
 
@@ -172,6 +174,7 @@ function MemberProfile() {
                   : L("الإشعارات غير متاحة على هذا الجهاز حالياً", "Notifications aren't available on this device yet"));
               } catch (e: any) { toast.error(e.message); }
             }} />
+            {appIconAvailable() && <Row icon={<Smartphone size={18} />} label={L("أيقونة التطبيق", "App icon")} onClick={() => setIcons(true)} end={<Chevron size={16} className="faint" />} />}
             <Row icon={<Monitor size={18} />} label={L("الأجهزة والجلسات", "Devices & sessions")} onClick={() => setSessions(true)} end={<Chevron size={16} className="faint" />} />
             <Row icon={<HelpCircle size={18} />} label={L("الأسئلة الشائعة", "FAQ")} onClick={() => setFaq(true)} end={<Chevron size={16} className="faint" />} />
             <Link to="/page/terms" className="list-row tap"><div className="icon-tile"><FileText size={18} /></div><span className="grow small bold">{L("الشروط والأحكام", "Terms")}</span><Chevron size={16} className="faint" /></Link>
@@ -214,6 +217,7 @@ function MemberProfile() {
         initial={vehicle ? { id: vehicle.id, vehicleTypeId: vehicle.vehicle_type_id, make: vehicle.make, model: vehicle.model, year: vehicle.year ?? "", color: vehicle.color ?? "", plate: vehicle.plate ?? "", nickname: vehicle.nickname ?? "", isDefault: vehicle.is_default } : undefined} />
       <Sessions open={sessions} onClose={() => setSessions(false)} />
       {me.data?.ctl && <ControlUnlock open={ctl} onClose={() => setCtl(false)} />}
+      <AppIconSheet open={icons} onClose={() => setIcons(false)} />
       <Sheet open={faq} onClose={() => setFaq(false)} title={L("الأسئلة الشائعة", "FAQ")}>
         {!catalog?.faqs.length ? <Empty title={L("لا توجد أسئلة بعد", "No questions yet")} /> : (
           <div className="stack-sm">{catalog.faqs.map((f) => (
@@ -248,6 +252,42 @@ function ControlUnlock({ open, onClose }: { open: boolean; onClose: () => void }
         </Field>
         <Button type="submit" variant="primary" block loading={busy} disabled={!password}>{L("متابعة", "Continue")}</Button>
       </form>
+    </Sheet>
+  );
+}
+
+/** «أيقونة التطبيق»: pick one of the icons shipped in the iPhone app; the gold one is for subscribers. */
+function AppIconSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const nav = useNavigate();
+  const toast = useToast();
+  const home = useLoad<any>(api, open ? "/customer/home" : null);
+  const [current, setCurrent] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => { if (open) void currentAppIcon().then(setCurrent); }, [open]);
+  const subscriber = (home.data?.subscriptions ?? []).length > 0;
+  return (
+    <Sheet open={open} onClose={onClose} title={L("أيقونة التطبيق", "App icon")}>
+      <div className="small muted" style={{ marginBottom: 14 }}>{L("اختر شكل أيقونة مركار على شاشة موبايلك", "Choose how the mrcar icon looks on your home screen")}</div>
+      <div className="app-icons">
+        {APP_ICONS.map((ic) => {
+          const locked = ic.subscribers && !subscriber;
+          const on = (current ?? "default") === ic.native;
+          return (
+            <button key={ic.key} type="button" className={`app-icon ${on ? "on" : ""} ${locked ? "locked" : ""}`} disabled={!!busy} onClick={async () => {
+              if (locked) { toast.error(L("الأيقونة الذهبية للمشتركين — اشترك بباقة حتى تفتحها", "The gold icon is for subscribers — get a plan to unlock it")); onClose(); nav("/subscriptions"); return; }
+              if (on) return;
+              setBusy(ic.key);
+              try { await setAppIcon(ic.native); setCurrent(ic.native); }
+              catch { toast.error(L("ما گدرنا نغير الأيقونة، حاول مرة ثانية", "Couldn't change the icon, try again")); }
+              finally { setBusy(null); }
+            }}>
+              <span className="pic"><img src={`/img/app-icons/${ic.key}.png`} alt="" />{on && <span className="tick"><Check size={14} strokeWidth={3} /></span>}{locked && <span className="lock"><Lock size={16} /></span>}</span>
+              <span className="xs bold">{L(ic.ar, ic.en)}</span>
+              {ic.subscribers && <span className="xs muted">{L("للمشتركين", "Subscribers")}</span>}
+            </button>
+          );
+        })}
+      </div>
     </Sheet>
   );
 }

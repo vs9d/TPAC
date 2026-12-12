@@ -89,6 +89,18 @@ jobs:
           P=markar/mobile/ios/App/App/Info.plist
           plutil -replace NSSupportsLiveActivities -bool YES "$P"
           plutil -replace NSSupportsLiveActivitiesFrequentUpdates -bool YES "$P"
+      - name: Customer app alternate icons (the customer picks one in «حسابي»)
+        if: matrix.app == 'customer'
+        run: |
+          ruby -e '
+            require "xcodeproj"
+            names = Dir["markar/mobile/ios/App/App/Assets.xcassets/AppIcon-*.appiconset"].map { |d| File.basename(d, ".appiconset") }.sort
+            pr = Xcodeproj::Project.open(ENV["PROJECT"])
+            pr.targets.select { |t| t.respond_to?(:product_type) && t.product_type == "com.apple.product-type.application" }.each do |t|
+              t.build_configurations.each { |c| c.build_settings["ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES"] = names.join(" ") }
+              puts "#{t.name}: alternate icons #{names.join(", ")}"
+            end
+            pr.save'
       - name: Copy the web shell into the iOS project
         working-directory: markar/mobile
         run: npx cap sync ios
