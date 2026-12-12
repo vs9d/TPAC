@@ -1121,3 +1121,23 @@ html, body { overflow-x: clip; max-width: 100%; }
 .fam-faces span:first-child { margin-inline-start: 0; }
 .fam-progress { height: 8px; border-radius: 99px; background: rgba(5,164,181,.12); overflow: hidden; }
 .fam-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #05a4b5, #34c9d6); transition: width .5s ease; }
+
+/* Home v3: tidier layout */
+.status-scrim { position: fixed; top: 0; inset-inline: 0; height: var(--safe-t); z-index: 55; background: rgba(244,244,242,.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); pointer-events: none; }
+.tabbar::before, .pnav::before { content: ""; position: absolute; inset: -30px 0 0; background: linear-gradient(to bottom, rgba(244,244,242,0), var(--bg) 58%); z-index: -1; pointer-events: none; }
+.book-bar { margin-top: 14px; }
+.book-bar .btn { justify-content: center; }
+.book-price { margin-inline-start: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.08); font-size: 14px; font-weight: 700; }
+.quick-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 18px; padding: 12px 6px; background: var(--surface); border-radius: 24px; box-shadow: var(--sh-1); }
+.quick { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--ink-900); min-width: 0; }
+.quick .ic { position: relative; width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; background: var(--aqua-50, #e8f7f8); color: var(--aqua-600); transition: transform .15s; }
+.quick:active .ic { transform: scale(.92); }
+.quick .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.quick .badge { position: absolute; top: -5px; inset-inline-end: -6px; min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; }
+.car-status { margin-top: 14px; background: var(--surface); border-radius: 24px; box-shadow: var(--sh-1); padding: 14px; }
+.car-status-main { display: flex; align-items: center; gap: 14px; }
+.car-status-main .bold { margin: 2px 0; }
+.car-status-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.car-status-stats a { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-radius: 16px; background: var(--bg); font-size: 12.5px; color: var(--ink-700, #444); }
+.car-status-stats a svg { color: var(--aqua-600); flex: none; }
+.car-status-stats a b { color: var(--ink-950); font-size: 13.5px; }

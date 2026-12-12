@@ -8,7 +8,7 @@ import { NotificationsSheet } from "../shared/notifications";
 import { useSocketEvent } from "../shared/socket";
 import { CUSTOMER_STEPS, StatusBadge } from "../shared/status";
 import { PHOTOS, ServiceArt } from "../shared/art";
-import { Button, ErrorBox, Gauge, Ring, Skeleton } from "../shared/ui";
+import { Button, ErrorBox, Ring, Skeleton } from "../shared/ui";
 import { api, instantMessage, instantOff, priceOf, sock, useData } from "./ctx";
 import { clock, countdown, dayName, dayNum, monthName } from "./Schedule";
 import { StampCard } from "./Stamps";
@@ -58,6 +58,8 @@ export function Home() {
   const vt = size ?? myType ?? sedan;
   const sizeMains = mains.filter((s) => vt == null || priceOf(s, vt) != null);
   const chosen = pickId ?? sizeMains[0]?.id;
+  const chosenSvc = sizeMains.find((x) => x.id === chosen);
+  const chosenPrice = chosenSvc && vt != null ? priceOf(chosenSvc, vt) : null;
   const subs: any[] = data?.subscriptions ?? [];
   const sub = subs[0];
   const washesLeft = subs.reduce((a, x) => a + (x.remaining ?? 0), 0) + (data?.credits ?? 0);
@@ -69,6 +71,7 @@ export function Home() {
 
   return (
     <>
+      <div className="status-scrim" aria-hidden />
       <section className="soft-hero">
         <div className="row between">
           <div className="greet">
@@ -192,32 +195,34 @@ export function Home() {
             );
           })}
         </div>
-        <Button variant="primary" size="lg" block style={{ marginTop: 14 }} icon={<CalendarCheck size={20} />} disabled={!chosen} onClick={() => nav(`/order?service=${chosen}`)}>{L("احجز الآن", "Book now")}</Button>
-
-        <div className="feat-grid" style={{ marginTop: 22 }}>
-          <Feature to="/gifts" icon={<Gift size={24} />} label={L("إهداء غسلة أو اشتراك", "Gift a wash")} badge={data?.pendingGifts} />
-          <Feature to="/subscriptions" icon={<CalendarCheck size={24} />} label={L("اشتراكات شهرية", "Monthly plans")} badge={data?.credits} />
-          <Feature to="/loyalty" icon={<Crown size={24} />} label={L("برنامج الولاء", "Loyalty")} />
-          <Feature to="/wallet" icon={<CreditCard size={24} />} label={L("المحفظة والدفع", "Wallet & pay")} />
+        <div className="book-bar">
+          <Button variant="primary" size="lg" block icon={<CalendarCheck size={20} />} disabled={!chosen} onClick={() => nav(`/order?service=${chosen}`)}>
+            {L("احجز الآن", "Book now")}{chosenPrice != null && <span className="book-price num">{money(chosenPrice)}</span>}
+          </Button>
         </div>
 
-        {!guest && <div className="card rise" style={{ marginTop: 22, borderRadius: 30, padding: "18px 16px 16px", textAlign: "center" }}>
-          <div className="row between" style={{ marginBottom: 6 }}>
-            <span className="chip-s tone-sky"><Droplets size={14} />{L("لمعان سيارتك", "Your car's shine")}</span>
-            <span className="xs faint">{data?.washesDone ? L(`${num(data.washesDone)} غسلة مكتملة`, `${num(data.washesDone)} washes done`) : ""}</span>
+        <div className="quick-grid">
+          <Feature to="/gifts" icon={<Gift size={22} />} label={L("إهداء", "Gift")} badge={data?.pendingGifts} />
+          <Feature to="/subscriptions" icon={<CalendarCheck size={22} />} label={L("الاشتراكات", "Plans")} badge={data?.credits} />
+          <Feature to="/loyalty" icon={<Crown size={22} />} label={L("الولاء", "Loyalty")} />
+          <Feature to="/wallet" icon={<CreditCard size={22} />} label={L("المحفظة", "Wallet")} />
+        </div>
+
+        {!guest && <div className="car-status rise">
+          <div className="car-status-main">
+            <Ring value={shine} size={74} stroke={8} color={shine > 0.5 ? "var(--aqua-500)" : "var(--sun-500)"}>
+              {loading && !data ? <Skeleton h={18} w={34} /> : days == null ? <Droplets size={22} color="var(--aqua-600)" /> : <b className="num" style={{ fontSize: 17 }}>{Math.round(shine * 100)}%</b>}
+            </Ring>
+            <div className="grow">
+              <div className="xs muted">{L("لمعان سيارتك", "Your car's shine")}</div>
+              <div className="bold">{days == null ? L("ما غسلت ويانا بعد", "No wash with us yet")
+                : days < 1 ? L("غُسلت اليوم ✨", "Washed today ✨") : L(`آخر غسلة قبل ${Math.floor(days)} يوم`, `Last wash ${Math.floor(days)} days ago`)}</div>
+              <div className="xs faint">{data?.washesDone ? L(`${num(data.washesDone)} غسلة مكتملة`, `${num(data.washesDone)} washes done`) : L("كل غسلة ترجّع اللمعان 100%", "Every wash brings it back to 100%")}</div>
+            </div>
           </div>
-          <div style={{ display: "flex", justifyContent: "center" }}>
-            <Gauge value={shine} width={232} colors={["#05a4b5", "#2fc0cf", "#feca02", "#ffd83d"]}>
-              {loading && !data ? <Skeleton h={34} w={80} style={{ margin: "0 auto" }} /> : <>
-                <b className="num">{days == null ? "—" : `${Math.round(shine * 100)}%`}</b>
-                <span className="small muted">{days == null ? L("لم تغسل سيارتك معنا بعد", "No wash with us yet")
-                  : days < 1 ? L("غُسلت اليوم ✨", "Washed today ✨") : L(`آخر غسلة قبل ${Math.floor(days)} يوم`, `Last wash ${Math.floor(days)} days ago`)}</span>
-              </>}
-            </Gauge>
-          </div>
-          <div className="row" style={{ justifyContent: "center", gap: 18, marginTop: 10 }}>
-            <Link to="/wallet" className="small"><span className="muted">{L("المحفظة", "Wallet")} </span><b className="num">{me ? money(me.wallet_balance) : "—"}</b></Link>
-            <Link to="/subscriptions" className="small"><span className="muted">{L("غسلات متاحة", "Washes left")} </span><b className="num">{data ? num(washesLeft) : "—"}</b></Link>
+          <div className="car-status-stats">
+            <Link to="/wallet"><CreditCard size={16} /><span className="grow">{L("المحفظة", "Wallet")}</span><b className="num">{me ? money(me.wallet_balance) : "—"}</b></Link>
+            <Link to="/subscriptions"><CalendarCheck size={16} /><span className="grow">{L("غسلات متاحة", "Washes left")}</span><b className="num">{data ? num(washesLeft) : "—"}</b></Link>
           </div>
         </div>}
 
@@ -225,8 +230,8 @@ export function Home() {
           <div className="section-title"><h2>{L("خدمات إضافية", "Extras")}</h2><span className="xs faint">{L("تُضاف مع غسلتك", "Add to your wash")}</span></div>
           <div className="hscroll">
             {addons.map((s, i) => (
-              <button key={s.id} className="art-card" style={{ width: 168 }} onClick={() => nav(`/service/${s.id}`)}>
-                <div className="art" style={{ height: 110 }}>
+              <button key={s.id} className="art-card" style={{ width: 150 }} onClick={() => nav(`/service/${s.id}`)}>
+                <div className="art" style={{ height: 96 }}>
                   <ServiceArt k={s.key} src={s.image_url} index={i} />
                   <div className="top"><span className="chip-g"><Clock size={12} />{s.duration_min} {L("د", "min")}</span></div>
                 </div>
@@ -316,7 +321,7 @@ export function Home() {
 }
 
 function Feature({ to, icon, label, badge }: { to: string; icon: React.ReactNode; label: string; badge?: number }) {
-  return <Link to={to} className="feat"><span className="ic">{icon}</span>{label}{badge ? <span className="badge ink">{badge}</span> : null}</Link>;
+  return <Link to={to} className="quick"><span className="ic">{icon}{badge ? <span className="badge ink">{badge}</span> : null}</span><span className="lbl">{label}</span></Link>;
 }
 
 /** Side-view car silhouettes sized by vehicle class (small → large). */
