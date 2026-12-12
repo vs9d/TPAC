@@ -47,7 +47,7 @@ export function Page({ title, back = true, children, action, flush }: { title: s
   return (
     <div className="app">
       <div className="topbar">
-        {back && <button className="btn ghost icon" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))} aria-label={L("رجوع", "Back")}>
+        {back && <button className="btn ghost icon" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))} aria-label={L("رجوع", "Back")} data-back>
           {isRtl() ? <ChevronRight size={22} /> : <ChevronLeft size={22} />}</button>}
         <h1>{title}</h1>
         {action}

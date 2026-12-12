@@ -1,5 +1,5 @@
 import { FamilyPage } from "./Family";
-import { ScrollTop } from "../shared/nav";
+import { ScrollTop, SwipeBack } from "../shared/nav";
 import { ServiceDetail } from "./ServiceDetail";
 import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -42,6 +42,7 @@ function Main({ authed }: { authed: boolean }) {
   return (
     <DataProvider>
       <ScrollTop />
+      <SwipeBack roots={["/", "/orders", "/subscriptions", "/gifts", "/profile"]} />
       <Routes>
         <Route element={<Shell />}>
           <Route index element={<Home />} />

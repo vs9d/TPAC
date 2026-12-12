@@ -91,7 +91,7 @@ export function OtpLogin({ api, audience, title, subtitle, askName = true, refer
   if (onBack) return (
     <div className="app auth-page">
       <div className="auth-top">
-        <button className="btn round" onClick={onBack} aria-label={L("رجوع", "Back")}><Back size={20} /></button>
+        <button className="btn round" onClick={onBack} aria-label={L("رجوع", "Back")} data-back><Back size={20} /></button>
         <button className="btn ghost sm" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{locale === "ar" ? "English" : "العربية"}</button>
       </div>
       <main className="auth-body">

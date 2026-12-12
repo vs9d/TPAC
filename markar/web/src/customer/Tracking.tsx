@@ -98,7 +98,7 @@ export function Tracking() {
           lines={tracking && trail.length > 1 ? [{ id: "trail", points: trail, color: "#05a4b5" }] : []}
           fit fitKey={`${order.status}-${!!live}`} />
         <div className="map-top">
-          <button className="btn round glass" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))} aria-label={L("رجوع", "Back")}>{isRtl() ? <ChevronRight size={22} /> : <ChevronLeft size={22} />}</button>
+          <button className="btn round glass" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))} aria-label={L("رجوع", "Back")} data-back>{isRtl() ? <ChevronRight size={22} /> : <ChevronLeft size={22} />}</button>
           <div className="map-title glass">{L("طلب", "Order")} <span className="num">{order.order_no}</span></div>
           {tracking ? (!connected ? <span className="btn round glass" title={L("جاري إعادة الاتصال…", "Reconnecting…")}><WifiOff size={18} color="var(--warning)" /></span>
             : <span className="btn round glass" title={stale ? L("آخر موقع معروف", "Last known location") : L("مباشر", "Live")}><Radio size={18} color={stale ? "var(--warning)" : "var(--success)"} className={stale ? "" : "pulse"} /></span>)

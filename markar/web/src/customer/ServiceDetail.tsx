@@ -36,7 +36,7 @@ export function ServiceDetail() {
       <div className="detail-hero">
         <ServiceArt k={s.key} src={s.image_url} index={index} eager />
         <div className="float-ctl">
-          <button className="btn round glass" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))} aria-label={L("رجوع", "Back")}><Back size={22} /></button>
+          <button className="btn round glass" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))} aria-label={L("رجوع", "Back")} data-back><Back size={22} /></button>
           {s.badge_ar && <span className="chip-w" style={{ alignSelf: "center" }}><Sparkles size={13} />{pick(s, "badge")}</span>}
         </div>
       </div>
