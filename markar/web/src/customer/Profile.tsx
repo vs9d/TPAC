@@ -10,6 +10,7 @@ import { liveKeyForLogout } from "../shared/liveActivity";
 import { api, useData } from "./ctx";
 import { VehicleForm } from "./OrderFlow";
 import { Page } from "./Shell";
+import { AvatarPicker } from "./Avatar";
 
 export function Profile() {
   return api.loggedIn ? <MemberProfile /> : <GuestProfile />;
@@ -85,7 +86,7 @@ function MemberProfile() {
       <main className="app-main stack">
         {me.error ? <ErrorBox message={me.error} onRetry={me.reload} /> : (
           <div className="card row">
-            <div className="avatar lg">{(me.data?.name || "؟").slice(0, 1)}</div>
+            {me.data ? <AvatarPicker me={me.data} onChange={(m) => me.setData(m)} /> : <div className="avatar lg">؟</div>}
             <div className="grow">
               {me.data ? <>
                 <div className="bold">{me.data.name || L("بدون اسم", "No name")}</div>

@@ -1,5 +1,8 @@
 import { applyVehicleRules } from "../services/vehicles.js";
 import { Router } from "express";
+import { open, unlink } from "node:fs/promises";
+import { basename, join, resolve } from "node:path";
+import { uploader } from "../lib/http.js";
 import { newDeviceKey } from "../services/liveActivity.js";
 import { one, pool, q, tx } from "../db/pool.js";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
@@ -30,7 +33,7 @@ const uid = (req: any) => req.auth.id as string;
 
 async function profile(userId: string) {
   const u = await one(
-    `SELECT u.id, u.phone, u.name, u.email, u.locale, u.referral_code, u.points_balance, u.lifetime_points, u.created_at,
+    `SELECT u.id, u.phone, u.name, u.email, u.avatar_url, u.locale, u.referral_code, u.points_balance, u.lifetime_points, u.created_at,
             t.key AS tier_key, t.name_ar AS tier_name_ar, t.name_en AS tier_name_en, t.color AS tier_color, t.discount_percent AS tier_discount,
             (SELECT row_to_json(n) FROM (SELECT key, name_ar, name_en, min_points FROM loyalty_tiers WHERE min_points > u.lifetime_points ORDER BY min_points LIMIT 1) n) AS next_tier
        FROM users u LEFT JOIN loyalty_tiers t ON t.id = u.tier_id WHERE u.id=$1`, [userId]);
@@ -68,7 +71,7 @@ customerRouter.post("/me/delete", async (req, res) => {
     if (!u) throw notFound();
     const busy = await one("SELECT 1 FROM orders WHERE user_id=$1 AND status NOT IN ('closed','cancelled') LIMIT 1", [id], c);
     if (busy) throw bad("active_order", "لديك طلب جارٍ. يمكنك حذف الحساب بعد انتهائه أو إلغائه.");
-    await q(`UPDATE users SET status='deleted', deleted_at=now(), phone='deleted:' || id::text, name=NULL, email=NULL,
+    await q(`UPDATE users SET status='deleted', deleted_at=now(), phone='deleted:' || id::text, name=NULL, email=NULL, avatar_url=NULL,
                     referral_code='X' || replace(id::text, '-', '') WHERE id=$1`, [id], c);
     await q("UPDATE customer_vehicles SET deleted_at=now(), is_default=false, plate=NULL WHERE user_id=$1 AND deleted_at IS NULL", [id], c);
     await q("UPDATE addresses SET deleted_at=now() WHERE user_id=$1 AND deleted_at IS NULL", [id], c);
@@ -84,6 +87,34 @@ customerRouter.patch("/me", async (req, res) => {
     locale: z.enum(["ar", "en"]).optional() }), req.body);
   await q("UPDATE users SET name=COALESCE($2,name), email=CASE WHEN $3::text IS NULL THEN email ELSE NULLIF($3,'') END, locale=COALESCE($4,locale) WHERE id=$1",
     [uid(req), b.name ?? null, b.email ?? null, b.locale ?? null]);
+  res.json(await profile(uid(req)));
+});
+
+// ------------------------------------------------------------- profile photo
+/** Only real JPEG / PNG / WebP pictures, checked by their first bytes (not just the name or the browser's type). */
+async function isPhoto(path: string) {
+  const fh = await open(path, "r");
+  try {
+    const b = Buffer.alloc(12); await fh.read(b, 0, 12, 0);
+    return (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) || b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+      || (b.subarray(0, 4).toString("ascii") === "RIFF" && b.subarray(8, 12).toString("ascii") === "WEBP");
+  } finally { await fh.close(); }
+}
+const removeAvatarFile = (url?: string | null) => url?.startsWith("/uploads/public/")
+  ? unlink(resolve(join(config.uploadDir, "public", basename(url)))).catch(() => {}) : Promise.resolve();
+
+customerRouter.post("/me/avatar", uploader("public").single("file"), async (req, res) => {
+  if (!req.file) throw bad("file_required", "اختر صورة");
+  if (!(await isPhoto(req.file.path))) { await unlink(req.file.path).catch(() => {}); throw bad("file_type", "اختر صورة (JPG أو PNG)"); }
+  const old = await one("SELECT avatar_url FROM users WHERE id=$1", [uid(req)]);
+  await q("UPDATE users SET avatar_url=$2 WHERE id=$1", [uid(req), `/uploads/public/${req.file.filename}`]);
+  await removeAvatarFile(old?.avatar_url);
+  res.json(await profile(uid(req)));
+});
+customerRouter.delete("/me/avatar", async (req, res) => {
+  const old = await one("SELECT avatar_url FROM users WHERE id=$1", [uid(req)]);
+  await q("UPDATE users SET avatar_url=NULL WHERE id=$1", [uid(req)]);
+  await removeAvatarFile(old?.avatar_url);
   res.json(await profile(uid(req)));
 });
 

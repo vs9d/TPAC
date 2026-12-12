@@ -13,6 +13,7 @@ import { api, instantMessage, instantOff, priceOf, sock, useData } from "./ctx";
 import { clock, countdown, dayName, dayNum, monthName } from "./Schedule";
 import { StampCard } from "./Stamps";
 import { BranchSoon } from "./BranchSoon";
+import { CustomerAvatar } from "./Avatar";
 
 export type PickedPlace = { lat: number; lng: number; title: string; addressText?: string | null; notes?: string | null };
 export const PLACE_KEY = "markar.place";
@@ -75,7 +76,7 @@ export function Home() {
       <section className="soft-hero">
         <div className="row between">
           <div className="greet">
-            <div className="avatar">{(firstName || "م").slice(0, 1)}</div>
+            <Link to="/profile" className="avatar-link" aria-label={L("حسابي", "Account")}><CustomerAvatar me={me ?? { name: firstName }} /></Link>
             <div>
               <div className="small muted">{greeting()}</div>
               {guest ? <h1>{L("أهلاً بك في مركار", "Welcome to mrcar")}</h1> : me ? <h1>{firstName || L("أهلاً بك", "Welcome")}</h1> : <Skeleton h={26} w={130} />}
