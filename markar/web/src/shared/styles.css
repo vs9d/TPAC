@@ -1123,8 +1123,13 @@ html, body { overflow-x: clip; max-width: 100%; }
 .fam-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #05a4b5, #34c9d6); transition: width .5s ease; }
 
 /* Home v3: tidier layout */
-.status-scrim { position: fixed; top: 0; inset-inline: 0; height: var(--safe-t); z-index: 55; background: rgba(244,244,242,.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); pointer-events: none; opacity: 0; transition: opacity .2s; }
-.status-scrim.on { opacity: 1; }
+.home-mini { position: fixed; top: 0; inset-inline: 0; z-index: 55; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: calc(6px + var(--safe-t)) 16px 8px; background: linear-gradient(180deg, var(--sun-500), #ffd736); border-radius: 0 0 22px 22px;
+  box-shadow: 0 8px 20px -14px rgba(12,12,14,.45); transform: translateY(-110%); transition: transform .25s ease; }
+.home-mini.on { transform: none; }
+.home-mini .avatar { width: 36px; height: 36px; font-size: 15px; border: 2px solid rgba(255,255,255,.7); }
+.home-mini .btn.round { width: 36px; min-height: 36px; height: 36px; background: #fff; position: relative; }
+.home-mini-logo { border: 0; background: none; padding: 0; cursor: pointer; } .home-mini-logo img { height: 24px; display: block; }
 .tabbar::before, .pnav::before { content: ""; position: absolute; inset: -30px 0 0; background: linear-gradient(to bottom, rgba(244,244,242,0), var(--bg) 58%); z-index: -1; pointer-events: none; }
 .book-bar { margin-top: 14px; }
 .book-bar .btn { justify-content: center; }

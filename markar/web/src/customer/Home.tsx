@@ -50,7 +50,7 @@ export function Home() {
   // The status-bar backdrop only appears once the yellow header has scrolled away, so it never sits on top of it.
   const [pastHero, setPastHero] = useState(false);
   useEffect(() => {
-    const check = () => { const h = document.querySelector(".soft-hero"); setPastHero(!!h && h.getBoundingClientRect().bottom < 60); };
+    const check = () => { const h = document.querySelector(".soft-hero"); setPastHero(!!h && h.getBoundingClientRect().bottom < 90); };
     check(); addEventListener("scroll", check, { passive: true });
     return () => removeEventListener("scroll", check);
   }, []);
@@ -79,7 +79,12 @@ export function Home() {
 
   return (
     <>
-      <div className={`status-scrim ${pastHero ? "on" : ""}`} aria-hidden />
+      <div className={`home-mini ${pastHero ? "on" : ""}`} aria-hidden={!pastHero}>
+        <Link to="/profile" className="avatar-link" tabIndex={pastHero ? 0 : -1} aria-label={L("حسابي", "Account")}><CustomerAvatar me={me ?? { name: firstName }} /></Link>
+        <button className="home-mini-logo" tabIndex={pastHero ? 0 : -1} onClick={() => scrollTo({ top: 0, behavior: "smooth" })} aria-label={L("للأعلى", "Back to top")}><img src="/img/wordmark.png" alt="mrcar" /></button>
+        {guest ? <span style={{ width: 36 }} /> : <button className="btn round" tabIndex={pastHero ? 0 : -1} onClick={() => setNotif(true)} aria-label={L("الإشعارات", "Notifications")}>
+          <Bell size={18} />{data?.unread > 0 && <span className="dot-badge" />}</button>}
+      </div>
       <section className="soft-hero">
         <div className="row between">
           <div className="greet">
