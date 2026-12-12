@@ -47,6 +47,13 @@ export function Home() {
     if (place) return;
     locate().then((p) => { const pl = { lat: p.lat, lng: p.lng, title: L("موقعي الحالي", "Current location") }; setPlace(pl); setP(pl); }).catch(() => {});
   }, []);
+  // The status-bar backdrop only appears once the yellow header has scrolled away, so it never sits on top of it.
+  const [pastHero, setPastHero] = useState(false);
+  useEffect(() => {
+    const check = () => { const h = document.querySelector(".soft-hero"); setPastHero(!!h && h.getBoundingClientRect().bottom < 60); };
+    check(); addEventListener("scroll", check, { passive: true });
+    return () => removeEventListener("scroll", check);
+  }, []);
   useEffect(() => { if (place) api.post("/coverage", { lat: place.lat, lng: place.lng }).then((c) => { setCoverage(c); setArea(place.lat, place.lng, c); }).catch(() => {}); }, [place?.lat, place?.lng]);
 
   const me = data?.me;
@@ -72,7 +79,7 @@ export function Home() {
 
   return (
     <>
-      <div className="status-scrim" aria-hidden />
+      <div className={`status-scrim ${pastHero ? "on" : ""}`} aria-hidden />
       <section className="soft-hero">
         <div className="row between">
           <div className="greet">
