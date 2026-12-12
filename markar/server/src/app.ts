@@ -6,6 +6,8 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { config } from "./config.js";
 import { errorHandler } from "./lib/http.js";
+import { contentSecurityPolicy } from "./lib/csp.js";
+import { logSecurity } from "./services/security.js";
 import { adminRouter } from "./routes/admin.js";
 import { captainRouter } from "./routes/captain.js";
 import { customerRouter } from "./routes/customer.js";
@@ -19,10 +21,21 @@ export function createApp() {
   app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: "cross-origin" },
     // Send only our origin to other sites (never paths or query strings): MapTiler checks it against the key's allowed origins.
     referrerPolicy: { policy: "strict-origin-when-cross-origin" } }));
+  const web = resolve(process.env.WEB_DIST ?? "../web/dist");
+  app.use(contentSecurityPolicy(web));
   app.use(cors({ origin: config.corsOrigins, credentials: true }));
+  // Browsers post CSP violation reports here (logged to the security log, at most 30 per IP every 15 minutes).
+  app.post("/api/csp-report", express.json({ type: ["application/csp-report", "application/reports+json", "application/json"], limit: "20kb" }), (req, res) => {
+    const r = (Array.isArray(req.body) ? req.body[0]?.body : req.body?.["csp-report"]) ?? {};
+    void logSecurity("csp_violation", req, null, { directive: String(r["violated-directive"] ?? r.effectiveDirective ?? "").slice(0, 80),
+      blocked: String(r["blocked-uri"] ?? r.blockedURL ?? "").slice(0, 160), page: String(r["document-uri"] ?? r.documentURL ?? "").slice(0, 160) }, 30);
+    res.status(204).end();
+  });
   app.use(express.json({ limit: "200kb" }));
   app.use(express.urlencoded({ extended: false, limit: "50kb" }));
-  app.use("/api", rateLimit({ windowMs: 60_000, limit: config.isTest ? 100_000 : 600, standardHeaders: true, legacyHeaders: false }));
+  app.use("/api", rateLimit({ windowMs: 60_000, limit: config.isTest ? 100_000 : 600, standardHeaders: true, legacyHeaders: false,
+    handler: (req, res) => { void logSecurity("rate_limited", req, null, { limiter: "api" });
+      res.status(429).json({ error: { code: "rate_limited", message: "طلبات كثيرة، حاول بعد قليل" } }); } }));
 
   app.use("/uploads/public", express.static(resolve(join(config.uploadDir, "public")), { maxAge: "7d" }));
   app.use("/api", publicRouter);
@@ -32,11 +45,13 @@ export function createApp() {
   app.use("/api/payments", paymentsRouter);
 
   // In production the API can serve the built web apps (customer at /, captain at /captain, admin at /admin).
-  const web = resolve(process.env.WEB_DIST ?? "../web/dist");
   if (existsSync(web)) {
     app.use(express.static(web, { index: false, maxAge: "1h" }));
+    // Paths that look like files (/.env, /.git/config, /backup.sql, /app.js.map) get a plain 404, never the app page.
+    const looksLikeFile = /(^|\/)\.|\.[a-z0-9]{1,8}$/i;
     for (const [prefix, file] of [["/captain", "captain.html"], ["/admin", "admin.html"], ["/", "index.html"]] as const) {
-      app.get(new RegExp(`^${prefix === "/" ? "/(?!api/|uploads/)" : prefix}`), (_req, res) => res.sendFile(join(web, file)));
+      app.get(new RegExp(`^${prefix === "/" ? "/(?!api/|uploads/)" : prefix}`), (req, res) => (looksLikeFile.test(req.path)
+        ? res.status(404).type("text/plain").send("Not found") : res.sendFile(join(web, file))));
     }
   }
   app.use("/api", (_req, res) => res.status(404).json({ error: { code: "not_found", message: "المسار غير موجود" } }));

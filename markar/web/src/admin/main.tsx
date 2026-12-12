@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Award, Building2, GitBranch, Store, FerrisWheel, BarChart3, Bell, CalendarClock, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Settings as SettingsIcon, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
+import { Award, Building2, GitBranch, Store, FerrisWheel, BarChart3, Bell, CalendarClock, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
 import "../shared/styles.css";
 import { I18nProvider, isRtl, L, useI18n } from "../shared/i18n";
 import { chime } from "../shared/push";
@@ -24,7 +24,7 @@ import { Plans, SoldSubscriptions, Gifts, LoyaltyRewards, LoyaltyTiers, RewardRu
 import { Finance, Gateways, Payments, Transactions, Withdrawals } from "./Finance";
 import { Campaigns } from "./Campaigns";
 import { CaptainShare } from "./CaptainShare";
-import { Audit, ContentPages, Settings, Staff } from "./System";
+import { Audit, ContentPages, SecurityLog, Settings, Staff } from "./System";
 import { SectionTitle } from "./kit";
 
 type Item = { to: string; icon: any; ar: string; en: string; perm: string };
@@ -70,6 +70,7 @@ const NAV: { group: [string, string]; items: Item[] }[] = [
     { to: "/settings", icon: SettingsIcon, ar: "الإعدادات", en: "Settings", perm: "settings.manage" },
     { to: "/staff", icon: UserCog, ar: "الموظفون والصلاحيات", en: "Staff & roles", perm: "staff.manage" },
     { to: "/audit", icon: ShieldCheck, ar: "سجل التدقيق", en: "Audit log", perm: "audit.view" },
+    { to: "/security", icon: ShieldAlert, ar: "سجل الأمان", en: "Security log", perm: "audit.view" },
   ] },
 ];
 
@@ -78,7 +79,7 @@ const TAB_LABEL: Record<string, [string, string]> = { "/": ["الرئيسية", 
   "/customers": ["الزبائن", "Customers"], "/map": ["الخريطة", "Map"], "/availability": ["المواعيد", "Bookings"], "/finance": ["المالية", "Finance"] };
 
 const ALERT_KINDS: Record<string, "info" | "error"> = { order_new: "info", order_accepted: "info", offer_declined: "info", offer_expired: "error", order_arrived: "info",
-  order_completed: "info", order_cancelled: "error", order_issue: "error", no_captain: "error", captain_signup: "info", captain_document: "info", withdrawal: "info" };
+  order_completed: "info", order_cancelled: "error", order_issue: "error", no_captain: "error", captain_signup: "info", captain_document: "info", withdrawal: "info", security: "error" };
 
 /** Opened from inside the mrcar customer app (see customer Profile): offer a way back and return there on sign-out. */
 const fromApp = () => new URLSearchParams(location.search).get("from") === "app" || sessionStorage.getItem("markar.ctl.from") === "app";
@@ -261,6 +262,7 @@ function App() {
           <Route path="settings" element={g("settings.manage", <Settings />)} />
           <Route path="staff" element={g("staff.manage", <Staff />)} />
           <Route path="audit" element={g("audit.view", <Audit />)} />
+          <Route path="security" element={g("audit.view", <SecurityLog />)} />
           <Route path="*" element={<Home />} />
         </Route>
       </Routes>

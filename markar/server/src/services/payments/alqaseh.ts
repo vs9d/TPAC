@@ -50,6 +50,7 @@ export async function alqasehLookup(gatewayRef: string): Promise<Verified> {
   if (!res.ok || !t.order_id) throw new Error(`alqaseh lookup failed: ${res.status}`);
   const st = String(t.payment_status ?? "").toLowerCase();
   return {
+    gateway: "alqaseh",
     paymentId: fromOrderId(String(t.order_id)),
     gatewayRef: String(t.payment_id ?? gatewayRef),
     status: st === "succeeded" ? "succeeded" : FAILED.has(st) ? "failed" : "pending",

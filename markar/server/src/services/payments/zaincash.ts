@@ -42,6 +42,7 @@ export async function zaincashVerify(token: string): Promise<Verified> {
   const t: any = await res.json().catch(() => ({}));
   const status = t.amount == null ? "unknown" : String(t.status ?? payload.status); // no authoritative amount → stay pending
   return {
+    gateway: "zaincash",
     paymentId: String(payload.orderid ?? t.orderId),
     gatewayRef: String(payload.id),
     status: status === "completed" || status === "success" ? "succeeded" : status === "failed" || status === "cancel" ? "failed" : "pending",

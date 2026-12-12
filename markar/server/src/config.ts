@@ -77,3 +77,14 @@ if (config.reviewPhone && !/^\d{6}$/.test(config.reviewCode)) {
   throw new Error("REVIEW_CODE must be 6 digits when REVIEW_PHONE is set");
 }
 if (config.demoMode) console.warn("⚠ DEMO_MODE: login codes are returned on screen — do not use with real customers");
+if (config.isProd) {
+  // Settings that are harmless today but unsafe if something else changes: shown in the deploy log on every start.
+  const risky = [
+    config.jwtSecret.length < 32 && "JWT_SECRET shorter than 32 characters",
+    config.otpSecret.length < 32 && "OTP_SECRET shorter than 32 characters",
+    process.env.ALLOW_SANDBOX_GATEWAY === "true" && "ALLOW_SANDBOX_GATEWAY=true (test payments; delete it)",
+    config.otpDevEcho && "OTP_DEV_ECHO=true (set false)",
+    config.demoMode && "DEMO_MODE=true (set false)",
+  ].filter(Boolean);
+  if (risky.length) console.warn(`⚠ SECURITY: risky production settings: ${risky.join(", ")}`);
+}

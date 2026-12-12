@@ -8,7 +8,8 @@ import { can, requireAuth, requirePerm } from "../lib/auth.js";
 import { hashPassword } from "../lib/crypto.js";
 import { bad, forbidden, notFound } from "../lib/errors.js";
 import { bbox } from "../lib/geo.js";
-import { page } from "../lib/http.js";
+import { page, verifyUpload } from "../lib/http.js";
+import { SECURITY_KINDS } from "../services/security.js";
 import { normalizeIraqiPhone } from "../lib/phone.js";
 import { getSettings, invalidateSettings, VEHICLE_FIELDS } from "../lib/settings.js";
 import { parse, z, zHours, zId } from "../lib/validate.js";
@@ -208,12 +209,14 @@ const imageUpload = multer({
 });
 adminRouter.post("/images", requirePerm("settings.manage"), imageUpload.single("file"), async (req, res) => {
   if (!req.file) throw bad("file_required", "اختر صورة");
+  await verifyUpload(req.file, ["image"], "ارفع صورة (jpg أو png أو webp) حتى 5 ميغابايت");
   await audit(pool, req, "images.upload", "settings", "images", null, { file: req.file.filename });
   res.status(201).json({ url: `/uploads/public/images/${req.file.filename}` });
 });
 adminRouter.get("/sounds", async (_req, res) => res.json({ builtin: BUILTIN_SOUNDS }));
 adminRouter.post("/sounds", requirePerm("settings.manage"), soundUpload.single("file"), async (req, res) => {
   if (!req.file) throw bad("file_required", "اختر ملف صوت");
+  await verifyUpload(req.file, ["audio"], "ارفع ملف صوت (mp3 أو wav أو m4a) حتى 1 ميغابايت");
   await audit(pool, req, "sounds.upload", "settings", "sounds", null, { file: req.file.filename });
   res.status(201).json({ url: `/uploads/public/sounds/${req.file.filename}` });
 });
@@ -872,6 +875,17 @@ adminRouter.get("/audit", requirePerm("audit.view"), async (req, res) => {
                      ORDER BY l.id DESC LIMIT ${limit} OFFSET ${offset}`, [req.query.entity ? String(req.query.entity) : null, req.query.entity_id ? String(req.query.entity_id) : null]));
 });
 
+/** Suspicious activity (failed staff logins, wrong codes, refused permissions, rate limits, forged payments) and a 24-hour summary. */
+adminRouter.get("/security-events", requirePerm("audit.view"), async (req, res) => {
+  const { limit, offset } = page(req, 200);
+  const kind = req.query.kind ? String(req.query.kind) : null;
+  const [events, summary] = await Promise.all([
+    q(`SELECT id, kind, ip, subject, path, detail, created_at FROM security_events WHERE ($1::text IS NULL OR kind=$1)
+        ORDER BY id DESC LIMIT ${limit} OFFSET ${offset}`, [kind]),
+    q(`SELECT kind, count(*)::int n, count(DISTINCT ip)::int ips FROM security_events WHERE created_at > now() - interval '24 hours' GROUP BY kind ORDER BY n DESC`),
+  ]);
+  res.json({ events, summary, kinds: Object.fromEntries(Object.entries(SECURITY_KINDS).map(([k, v]) => [k, v.ar])) });
+});
 
 /** Range checks for settings whose wrong value would break operations. */
 function checkSetting(key: string, v: any) {

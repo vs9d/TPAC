@@ -30,7 +30,7 @@ export async function issueSession(db: Db, type: SubjectType, id: string, req?: 
 }
 
 function tokensFor(type: SubjectType, id: string, sid: string, secret: string) {
-  const accessToken = jwt.sign({ typ: type, sid }, config.jwtSecret, { subject: id, expiresIn: config.accessTtlSec });
+  const accessToken = jwt.sign({ typ: type, sid }, config.jwtSecret, { subject: id, expiresIn: config.accessTtlSec, algorithm: "HS256" });
   return { accessToken, refreshToken: `${sid}.${secret}`, expiresIn: config.accessTtlSec };
 }
 
@@ -42,7 +42,7 @@ export async function refreshSession(refreshToken: string) {
     `UPDATE sessions SET refresh_hash=$3, last_used_at=now()
       WHERE id=$1 AND refresh_hash=$2 AND revoked_at IS NULL AND expires_at > now()
       RETURNING subject_type, subject_id`, [sid, sha256(secret), sha256(newSecret)]);
-  if (!s) throw unauthorized("انتهت الجلسة، يرجى تسجيل الدخول مجدداً");
+  if (!s) throw new AppError(401, "refresh_invalid", "انتهت الجلسة، يرجى تسجيل الدخول مجدداً");
   await assertSubjectActive(s.subject_type, s.subject_id);
   return tokensFor(s.subject_type, s.subject_id, sid, newSecret);
 }
@@ -75,7 +75,11 @@ async function assertSubjectActive(type: SubjectType, id: string): Promise<{ per
 /** Verifies an access token and that its session is still live (revocation takes effect immediately). */
 export async function verifyAccess(token: string): Promise<AuthInfo> {
   let payload: any;
-  try { payload = jwt.verify(token, config.jwtSecret); } catch { throw unauthorized("انتهت صلاحية الجلسة"); }
+  // Pin the algorithm: a token signed any other way (or "none") is refused outright.
+  try { payload = jwt.verify(token, config.jwtSecret, { algorithms: ["HS256"] }); } catch (e: any) {
+    if (e?.name === "JsonWebTokenError") throw new AppError(401, "token_invalid", "انتهت صلاحية الجلسة");
+    throw unauthorized("انتهت صلاحية الجلسة");
+  }
   const s = await one("SELECT 1 FROM sessions WHERE id=$1 AND revoked_at IS NULL AND expires_at > now()", [payload.sid]);
   if (!s) throw unauthorized("انتهت الجلسة، يرجى تسجيل الدخول مجدداً");
   const extra = await assertSubjectActive(payload.typ, payload.sub);

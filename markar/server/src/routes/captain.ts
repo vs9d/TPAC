@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { config } from "../config.js";
 import { requireAuth } from "../lib/auth.js";
 import { bad, notFound } from "../lib/errors.js";
-import { uploader } from "../lib/http.js";
+import { uploader, verifyUpload } from "../lib/http.js";
 import { getSettings } from "../lib/settings.js";
 import { parse, z, zLat, zLng } from "../lib/validate.js";
 import { requestWithdrawal } from "../services/captainFinance.js";
@@ -105,6 +105,7 @@ captainRouter.post("/me/delete", async (req, res) => {
 
 captainRouter.post("/me/photo", uploader("public").single("file"), async (req, res) => {
   if (!req.file) throw bad("file_required", "اختر صورة");
+  await verifyUpload(req.file, ["image"], "اختر صورة (JPG أو PNG)");
   await q("UPDATE captains SET photo_url=$2 WHERE id=$1", [cid(req), `/uploads/public/${req.file.filename}`]);
   res.json(await profile(cid(req)));
 });
@@ -115,6 +116,7 @@ captainRouter.post("/documents", uploader("private").single("file"), async (req,
   const kind = String(req.body?.kind ?? "");
   if (!allowed.includes(kind)) throw bad("document_kind", "نوع المستمسك غير معروف");
   if (!req.file) throw bad("file_required", "اختر ملفاً");
+  await verifyUpload(req.file, ["image", "pdf"], "يُسمح بالصور و PDF فقط");
   const d = await one(`INSERT INTO captain_documents(captain_id, kind, file_path, mime) VALUES ($1,$2,$3,$4) RETURNING id, kind, status, uploaded_at`,
     [cid(req), kind, req.file.filename, req.file.mimetype]);
   await notifyAdmins("captain_document", "مستند جديد بانتظار المراجعة", kind, { captain_id: cid(req) });
@@ -207,7 +209,7 @@ captainRouter.get("/orders/:id", async (req, res) => {
 captainRouter.post("/orders/:id/photos", uploader("private").single("file"), async (req, res) => {
   const kind = parse(z.enum(["before", "after"]), req.body?.kind);
   if (!req.file) throw bad("file_required", "التقط صورة");
-  if (!/^image\//.test(req.file.mimetype)) throw bad("file_type", "يُسمح بالصور فقط");
+  await verifyUpload(req.file, ["image"], "يُسمح بالصور فقط");
   const s = await getSettings();
   if (!s.photos.enabled) throw forbidden("تصوير السيارة غير مفعّل");
   const o = await one("SELECT id, captain_id, status, completed_at FROM orders WHERE id=$1", [String(req.params.id)]);

@@ -1,8 +1,8 @@
 import { applyVehicleRules } from "../services/vehicles.js";
 import { Router } from "express";
-import { open, unlink } from "node:fs/promises";
+import { unlink } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
-import { uploader } from "../lib/http.js";
+import { uploader, verifyUpload } from "../lib/http.js";
 import { newDeviceKey } from "../services/liveActivity.js";
 import { one, pool, q, tx } from "../db/pool.js";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
@@ -91,21 +91,12 @@ customerRouter.patch("/me", async (req, res) => {
 });
 
 // ------------------------------------------------------------- profile photo
-/** Only real JPEG / PNG / WebP pictures, checked by their first bytes (not just the name or the browser's type). */
-async function isPhoto(path: string) {
-  const fh = await open(path, "r");
-  try {
-    const b = Buffer.alloc(12); await fh.read(b, 0, 12, 0);
-    return (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) || b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
-      || (b.subarray(0, 4).toString("ascii") === "RIFF" && b.subarray(8, 12).toString("ascii") === "WEBP");
-  } finally { await fh.close(); }
-}
 const removeAvatarFile = (url?: string | null) => url?.startsWith("/uploads/public/")
   ? unlink(resolve(join(config.uploadDir, "public", basename(url)))).catch(() => {}) : Promise.resolve();
 
 customerRouter.post("/me/avatar", uploader("public").single("file"), async (req, res) => {
   if (!req.file) throw bad("file_required", "اختر صورة");
-  if (!(await isPhoto(req.file.path))) { await unlink(req.file.path).catch(() => {}); throw bad("file_type", "اختر صورة (JPG أو PNG)"); }
+  await verifyUpload(req.file, ["image"], "اختر صورة (JPG أو PNG)");
   const old = await one("SELECT avatar_url FROM users WHERE id=$1", [uid(req)]);
   await q("UPDATE users SET avatar_url=$2 WHERE id=$1", [uid(req), `/uploads/public/${req.file.filename}`]);
   await removeAvatarFile(old?.avatar_url);

@@ -5,8 +5,9 @@ import rateLimit from "express-rate-limit";
 import { config } from "../config.js";
 import { one, pool, q, tx } from "../db/pool.js";
 import { issueSession, refreshSession, requireAuth, revokeSession } from "../lib/auth.js";
-import { humanCode, verifyPassword } from "../lib/crypto.js";
-import { bad, notFound, unauthorized } from "../lib/errors.js";
+import { hashPassword, humanCode, verifyPassword } from "../lib/crypto.js";
+import { adminLoginFailures, logSecurity } from "../services/security.js";
+import { AppError, bad, notFound, unauthorized } from "../lib/errors.js";
 import { normalizeIraqiPhone } from "../lib/phone.js";
 import { getSettings } from "../lib/settings.js";
 import { parse, z, zLat, zLng } from "../lib/validate.js";
@@ -23,7 +24,8 @@ import { join, resolve } from "node:path";
 export const publicRouter = Router();
 
 const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: config.isTest ? 10_000 : 30, standardHeaders: true, legacyHeaders: false,
-  message: { error: { code: "rate_limited", message: "محاولات كثيرة، حاول بعد قليل" } } });
+  handler: (req, res) => { void logSecurity("rate_limited", req, null, { limiter: "auth" });
+    res.status(429).json({ error: { code: "rate_limited", message: "محاولات كثيرة، حاول بعد قليل" } }); } });
 
 publicRouter.get("/health", async (_req, res) => {
   await q("SELECT 1");
@@ -194,10 +196,24 @@ publicRouter.post("/auth/refresh", authLimiter, async (req, res) => {
   res.json(await refreshSession(b.refreshToken));
 });
 
+// Run for unknown emails too, so a wrong email takes as long as a wrong password and reveals nothing.
+const DUMMY_HASH = hashPassword("not-a-real-password");
+
 publicRouter.post("/admin/auth/login", authLimiter, async (req, res) => {
-  const b = parse(z.object({ email: z.string().email(), password: z.string().min(1) }), req.body);
-  const a = await one("SELECT * FROM admins WHERE lower(email)=lower($1)", [b.email]);
-  if (!a || !a.is_active || !(await verifyPassword(b.password, a.password_hash))) throw unauthorized("البريد الإلكتروني أو كلمة المرور غير صحيحة");
+  const b = parse(z.object({ email: z.string().trim().email().max(120), password: z.string().min(1).max(200) }), req.body);
+  const email = b.email.toLowerCase();
+  // 5 wrong passwords for one email, or 10 from one IP, within 15 minutes lock staff login for 15 minutes.
+  const f = await adminLoginFailures(email, req.ip);
+  if (f.byEmail >= 5 || f.byIp >= 10) {
+    await logSecurity("admin_login_locked", req, email, { by_email: f.byEmail, by_ip: f.byIp });
+    throw new AppError(429, "login_locked", "محاولات دخول خاطئة كثيرة. انتظر 15 دقيقة وحاول مجدداً");
+  }
+  const a = await one("SELECT * FROM admins WHERE lower(email)=$1", [email]);
+  const ok = await verifyPassword(b.password, a?.password_hash ?? (await DUMMY_HASH));
+  if (!a || !a.is_active || !ok) {
+    await logSecurity("admin_login_failed", req, email, { reason: !a ? "unknown_email" : !a.is_active ? "inactive" : "wrong_password" });
+    throw unauthorized("البريد الإلكتروني أو كلمة المرور غير صحيحة");
+  }
   const tokens = await issueSession(pool, "admin", a.id, req);
   await q("UPDATE admins SET last_login_at=now() WHERE id=$1", [a.id]);
   res.json(tokens);

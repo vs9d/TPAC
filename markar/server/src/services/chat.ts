@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { one, q } from "../db/pool.js";
 import { bad, conflict, notFound } from "../lib/errors.js";
-import { uploader } from "../lib/http.js";
+import { uploader, verifyUpload } from "../lib/http.js";
 import { parse, z, zLat, zLng } from "../lib/validate.js";
 import { emit, rooms } from "../realtime/bus.js";
 import { messagePhotoUrl } from "./media.js";
@@ -105,7 +105,7 @@ export function chatRouter(side: Side) {
   r.post("/photo", uploader("private").single("file"), async (req: any, res) => {
     const o = await load(side, String(req.params.id), me(req));
     if (!req.file) throw bad("file_required", "اختر صورة");
-    if (!/^image\//.test(req.file.mimetype)) throw bad("file_type", "يُسمح بالصور فقط");
+    await verifyUpload(req.file, ["image"], "يُسمح بالصور فقط");
     res.status(201).json(await insert(o, side, me(req), { kind: "photo", file: req.file.filename, mime: req.file.mimetype }));
   });
   r.post("/:messageId/report", async (req: any, res) => {

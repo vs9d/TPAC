@@ -286,6 +286,42 @@ export function Audit() {
   );
 }
 
+/** Suspicious activity: failed staff logins, wrong login codes, refused permissions, rate limits, forged payments. */
+export function SecurityLog() {
+  const [kind, setKind] = useState("");
+  const [offset, setOffset] = useState(0);
+  const qs = new URLSearchParams({ limit: "100", offset: String(offset), ...(kind ? { kind } : {}) }).toString();
+  const { data, error, reload } = useLoad<{ events: any[]; summary: { kind: string; n: number; ips: number }[]; kinds: Record<string, string> }>(api, `/admin/security-events?${qs}`, [qs]);
+  const name = (k: string) => data?.kinds[k] ?? k;
+  return (
+    <>
+      <PageHead title={L("سجل الأمان", "Security log")} sub={L("كل نشاط مشبوه: دخول إدارة فاشل، رموز غلط، محاولات بدون صلاحية، تجاوز حد الطلبات، ومحاولات تزوير الدفع. إذا تكرر شي يوصلك تنبيه.", "Suspicious activity: failed staff logins, wrong codes, refused permissions, rate limits and forged payments. Repeats raise an alert.")}
+        actions={<Button size="sm" variant="secondary" onClick={reload}>{L("تحديث", "Refresh")}</Button>} />
+      {error ? <ErrorBox message={error} onRetry={reload} /> : !data ? <SkeletonCards n={6} h={40} /> : <>
+        <div className="card stack-sm" style={{ marginBottom: 12 }}>
+          <div className="small bold">{L("آخر 24 ساعة", "Last 24 hours")}</div>
+          {data.summary.length ? <div className="row wrap" style={{ gap: 8 }}>
+            {data.summary.map((s) => <button key={s.kind} type="button" className={`chip ${kind === s.kind ? "on" : ""}`} onClick={() => { setOffset(0); setKind(kind === s.kind ? "" : s.kind); }}>
+              {name(s.kind)} <b>{s.n}</b> <span className="xs muted">({s.ips} IP)</span></button>)}
+          </div> : <div className="small muted">{L("ماكو أي نشاط مشبوه ✅", "No suspicious activity ✅")}</div>}
+        </div>
+        <div className="toolbar"><select className="input" value={kind} onChange={(e) => { setOffset(0); setKind(e.target.value); }}>
+          <option value="">{L("كل الأنواع", "All kinds")}</option>{Object.entries(data.kinds).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select></div>
+        <Table head={[L("الوقت", "Time"), L("النوع", "Kind"), "IP", L("الحساب", "Account"), L("المسار", "Path"), L("التفاصيل", "Details")]} empty={!data.events.length}>
+          {data.events.map((e) => <tr key={e.id}><td className="xs">{dateTime(e.created_at)}</td><td><Badge tone={/payment|token|locked/.test(e.kind) ? "danger" : "warning"}>{name(e.kind)}</Badge></td>
+            <td className="xs ltr">{e.ip ?? "—"}</td><td className="xs ltr">{e.subject ?? "—"}</td><td className="xs ltr">{e.path ?? "—"}</td>
+            <td className="xs ltr">{e.detail ? Object.entries(e.detail).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(" • ").slice(0, 140) : ""}</td></tr>)}
+        </Table>
+        <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
+          <Button size="sm" variant="secondary" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 100))}>{L("الأحدث", "Newer")}</Button>
+          <Button size="sm" variant="secondary" disabled={data.events.length < 100} onClick={() => setOffset(offset + 100)}>{L("الأقدم", "Older")}</Button>
+        </div>
+      </>}
+    </>
+  );
+}
+
 const DAYS: [string, string][] = [["الأحد", "Sun"], ["الاثنين", "Mon"], ["الثلاثاء", "Tue"], ["الأربعاء", "Wed"], ["الخميس", "Thu"], ["الجمعة", "Fri"], ["السبت", "Sat"]];
 
 /** Which days customers can book and the hours on each (one range per day; a day switched off takes no bookings). */

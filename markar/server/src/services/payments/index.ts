@@ -17,7 +17,8 @@ import { sandboxGateway } from "./sandbox.js";
 import { zaincashGateway } from "./zaincash.js";
 
 export type Checkout = { redirectUrl: string; gatewayRef: string | null };
-export type Verified = { paymentId: string; gatewayRef: string | null; status: "succeeded" | "failed" | "pending"; amount: number | null; raw: unknown };
+/** `gateway` is the gateway that vouched for this result: it must be the payment's own gateway. */
+export type Verified = { gateway: string; paymentId: string; gatewayRef: string | null; status: "succeeded" | "failed" | "pending"; amount: number | null; raw: unknown };
 
 export interface Gateway {
   key: string;
@@ -65,6 +66,8 @@ export async function confirmPayment(v: Verified) {
   const result = await tx(async (c) => {
     const p = await one("SELECT * FROM payments WHERE id=$1 FOR UPDATE", [v.paymentId], c);
     if (!p) throw notFound("عملية الدفع غير موجودة");
+    // A gateway may only settle its own payments: a test-gateway signature must never settle a card or ZainCash payment.
+    if (v.gateway !== p.gateway) throw new AppError(409, "gateway_mismatch", "بوابة الدفع لا تطابق العملية");
     if (p.status === "succeeded" || p.status === "failed" || p.status === "cancelled") return p; // already final
     if (v.status === "pending") return p;
     if (v.status === "failed") {
