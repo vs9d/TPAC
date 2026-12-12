@@ -115,7 +115,14 @@ export async function subscriptionHousekeeping() {
 
 // -------------------------------------------------------------------- gifts
 export type GiftInput = { kind: "wash" | "subscription" | "balance" | "package"; recipientPhone: string; message?: string | null;
-  serviceId?: number; vehicleTypeId?: number; planId?: number; amount?: number; quantity?: number };
+  serviceId?: number; vehicleTypeId?: number; planId?: number; amount?: number; quantity?: number; design?: string | null };
+
+/** The designed gift cards the sender can pick (drawn by the apps); the title goes into the notification. */
+export const GIFT_DESIGNS: Record<string, string> = {
+  classic: "هدية من القلب", thanks: "شكراً لك", birthday: "عيد ميلاد سعيد", love: "مع حبي", congrats: "ألف مبروك",
+  eid: "عيد مبارك", ramadan: "رمضان كريم", graduation: "مبروك التخرج",
+};
+export const giftDesign = (d?: string | null) => (d && d in GIFT_DESIGNS ? d : "classic");
 
 export async function priceGift(db: Db, g: GiftInput) {
   const s = await getSettings(db);
@@ -149,10 +156,10 @@ export async function sendGift(senderId: string, g: GiftInput) {
     const price = await priceGift(c, g);
     const recipient = await one("SELECT id FROM users WHERE phone=$1", [phone], c);
     const gift = await one(
-      `INSERT INTO gifts(code, sender_id, recipient_phone, recipient_id, kind, service_id, vehicle_type_id, plan_id, quantity, amount, unit_value, message, status, expires_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending', now() + make_interval(days => $13)) RETURNING *`,
+      `INSERT INTO gifts(code, sender_id, recipient_phone, recipient_id, kind, service_id, vehicle_type_id, plan_id, quantity, amount, unit_value, message, status, expires_at, design)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending', now() + make_interval(days => $13), $14) RETURNING *`,
       [humanCode(8), senderId, phone, recipient?.id ?? null, g.kind, g.serviceId ?? null, g.vehicleTypeId ?? null, g.planId ?? null,
-        price.quantity, price.amount, price.unit, g.message?.slice(0, 300) ?? null, s.gifts.expiry_days], c);
+        price.quantity, price.amount, price.unit, g.message?.slice(0, 300) ?? null, s.gifts.expiry_days, giftDesign(g.design)], c);
     await post(c, { kind: "gift_purchase", key: `gift:${gift.id}:pay`, description: `هدية إلى ${maskPhone(phone)}`, actorType: "customer", actorId: senderId,
       entries: [{ account: await walletOf(c, senderId), amount: -price.amount }, { account: await sys(c, "gift_liability"), amount: price.amount }] });
     fx.add(() => announceGift(gift.id, sender.name));
@@ -166,8 +173,9 @@ async function announceGift(giftId: string, senderName: string | null) {
   const g = await one("SELECT * FROM gifts WHERE id=$1", [giftId]);
   const from = senderName || "صديقك";
   const what = await giftLabel(g);
+  const occasion = g.design && g.design !== "classic" ? ` — ${GIFT_DESIGNS[g.design]}` : "";
   if (g.recipient_id) {
-    await notify({ to: { type: "customer", id: g.recipient_id }, kind: "gift", title: `🎁 ${from} أرسل لك هدية`,
+    await notify({ to: { type: "customer", id: g.recipient_id }, kind: "gift", title: `🎁 ${from} أرسل لك هدية${occasion}`,
       body: `${what}${g.message ? ` — «${g.message}»` : ""}. افتح الهدايا لاستلامها`, data: { gift_id: g.id } });
   } else {
     await sendSms(g.recipient_phone, `🎁 ${from} أرسل لك ${what} من مركار. حمّل التطبيق وسجّل بهذا الرقم لاستلامها: ${config.publicUrl}/gifts`).catch(() => {});

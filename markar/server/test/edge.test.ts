@@ -275,13 +275,14 @@ describe("subscriptions, gifts, loyalty", () => {
   it("delivers gifts only to the verified recipient phone, once", async () => {
     const sender = await customerWithMoney(100000);
     const phone = newPhone();
-    const g = await sender.api.ok("POST", "/customer/gifts", { kind: "balance", amount: 15000, recipientPhone: phone, message: "كل عام وأنت بخير" });
+    const g = await sender.api.ok("POST", "/customer/gifts", { kind: "balance", amount: 15000, recipientPhone: phone, message: "كل عام وأنت بخير", design: "birthday" });
+    expect(g.design).toBe("birthday");
     expect((await sender.api.ok("GET", "/customer/wallet")).balance).toBe(85000);
     const stranger = await loginCustomer(ctx.base);
     expect((await stranger.api.post(`/customer/gifts/${g.id}/claim`)).status).toBe(404);
     const recipient = await loginCustomer(ctx.base, "مستلم", phone);
     const inbox = await recipient.api.ok("GET", "/customer/gifts");
-    expect(inbox.received[0]).toMatchObject({ id: g.id, status: "pending", message: "كل عام وأنت بخير" });
+    expect(inbox.received[0]).toMatchObject({ id: g.id, status: "pending", message: "كل عام وأنت بخير", design: "birthday" });
     expect(inbox.received[0].code).toBeUndefined();
     const claims = await Promise.all([recipient.api.post(`/customer/gifts/${g.id}/claim`), recipient.api.post(`/customer/gifts/${g.id}/claim`)]);
     expect(claims.map((r) => r.status).sort()).toEqual([200, 409]);
@@ -289,7 +290,8 @@ describe("subscriptions, gifts, loyalty", () => {
 
     // A gifted wash becomes a free-wash credit usable for an order.
     const vt = await one("SELECT id FROM vehicle_types WHERE key='sedan'");
-    const g2 = await sender.api.ok("POST", "/customer/gifts", { kind: "wash", serviceId: await serviceId("exterior"), vehicleTypeId: vt.id, recipientPhone: phone });
+    const g2 = await sender.api.ok("POST", "/customer/gifts", { kind: "wash", serviceId: await serviceId("exterior"), vehicleTypeId: vt.id, recipientPhone: phone, design: "<script>" });
+    expect(g2.design).toBe("classic");
     await recipient.api.ok("POST", `/customer/gifts/${g2.id}/claim`);
     const credits = await recipient.api.ok("GET", "/customer/credits");
     expect(credits.length).toBe(1);

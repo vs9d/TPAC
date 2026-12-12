@@ -377,7 +377,8 @@ customerRouter.get("/gifts", async (req, res) => {
 });
 const giftSchema = z.object({ kind: z.enum(["wash", "subscription", "balance", "package"]), recipientPhone: z.string().min(6).max(20),
   message: z.string().max(300).nullable().optional(), serviceId: z.coerce.number().int().optional(), vehicleTypeId: z.coerce.number().int().optional(),
-  planId: z.coerce.number().int().optional(), amount: z.coerce.number().int().optional(), quantity: z.coerce.number().int().optional() });
+  planId: z.coerce.number().int().optional(), amount: z.coerce.number().int().optional(), quantity: z.coerce.number().int().optional(),
+  design: z.string().max(24).nullable().optional() });
 customerRouter.post("/gifts/price", async (req, res) => {
   const b = parse(giftSchema.omit({ recipientPhone: true }), req.body);
   const p = await priceGift(pool, { ...b, recipientPhone: "" });
