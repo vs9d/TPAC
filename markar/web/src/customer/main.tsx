@@ -3,7 +3,7 @@ import { ScrollTop, SwipeBack } from "../shared/nav";
 import { ServiceDetail } from "./ServiceDetail";
 import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes, type Location } from "react-router-dom";
 import "../shared/styles.css";
 import { I18nProvider, L } from "../shared/i18n";
 import { CalendarCheck, Gift, ReceiptText } from "lucide-react";
@@ -39,32 +39,36 @@ function App() {
 function Main({ authed }: { authed: boolean }) {
   const tab = (el: React.ReactNode, title: string, text: string, icon: React.ReactNode) => (authed ? el : <GuestTab title={title} text={text} icon={icon} />);
   const need = (el: React.ReactNode, note?: string) => <NeedAccount note={note}>{el}</NeedAccount>;
+  // The screens, at the current address or (for the swipe-back preview) at a given one.
+  const routesAt = (location?: Location) => (
+    <Routes location={location}>
+      <Route element={<Shell />}>
+        <Route index element={<Home />} />
+        <Route path="orders" element={tab(<Orders />, L("طلباتي", "My orders"), L("سجّل دخولك لمتابعة طلباتك وتقييم غسلاتك.", "Sign in to follow your orders and rate your washes."), <ReceiptText size={28} />)} />
+        <Route path="wallet" element={need(<Wallet />, L("سجّل دخولك لعرض محفظتك وشحنها.", "Sign in to see and top up your wallet."))} />
+        <Route path="profile" element={<Profile />} />
+        <Route path="subscriptions" element={tab(<Subscriptions />, L("الاشتراكات", "Plans"), L("سجّل دخولك لشراء اشتراك شهري ومتابعة غسلاتك المتبقية.", "Sign in to buy a monthly plan and track your washes."), <CalendarCheck size={28} />)} />
+        <Route path="gifts" element={tab(<Gifts />, L("الهدايا", "Gifts"), L("سجّل دخولك لإهداء غسلة أو رصيد أو اشتراك لمن تحب.", "Sign in to gift a wash, credit or a plan."), <Gift size={28} />)} />
+      </Route>
+      <Route path="signin" element={<SignInPage />} />
+      <Route path="order" element={need(<OrderFlow />)} />
+      <Route path="service/:id" element={<ServiceDetail />} />
+      <Route path="orders/:id" element={need(<Tracking />, L("سجّل دخولك لمتابعة الطلب.", "Sign in to follow the order."))} />
+      <Route path="family/:id" element={need(<FamilyPage />, L("سجّل دخولك لمتابعة الطلب.", "Sign in to follow the order."))} />
+      <Route path="wheel" element={need(<Wheel />, L("سجّل دخولك حتى تدوّر عجلة الحظ.", "Sign in to spin the wheel."))} />
+      <Route path="company" element={need(<CompanyPage />, L("سجّل دخولك لحساب شركتك.", "Sign in to your company account."))} />
+      <Route path="company/invoices/:id" element={need(<CompanyInvoice />)} />
+      <Route path="loyalty" element={need(<Loyalty />, L("سجّل دخولك لعرض نقاطك ومكافآتك.", "Sign in to see your points and rewards."))} />
+      <Route path="page/:key" element={<ContentPage />} />
+      <Route path="pay/return" element={need(<PayReturn />)} />
+      <Route path="*" element={<Home />} />
+    </Routes>
+  );
   return (
     <DataProvider>
       <ScrollTop />
-      <SwipeBack roots={["/", "/orders", "/subscriptions", "/gifts", "/profile"]} />
-      <Routes>
-        <Route element={<Shell />}>
-          <Route index element={<Home />} />
-          <Route path="orders" element={tab(<Orders />, L("طلباتي", "My orders"), L("سجّل دخولك لمتابعة طلباتك وتقييم غسلاتك.", "Sign in to follow your orders and rate your washes."), <ReceiptText size={28} />)} />
-          <Route path="wallet" element={need(<Wallet />, L("سجّل دخولك لعرض محفظتك وشحنها.", "Sign in to see and top up your wallet."))} />
-          <Route path="profile" element={<Profile />} />
-          <Route path="subscriptions" element={tab(<Subscriptions />, L("الاشتراكات", "Plans"), L("سجّل دخولك لشراء اشتراك شهري ومتابعة غسلاتك المتبقية.", "Sign in to buy a monthly plan and track your washes."), <CalendarCheck size={28} />)} />
-          <Route path="gifts" element={tab(<Gifts />, L("الهدايا", "Gifts"), L("سجّل دخولك لإهداء غسلة أو رصيد أو اشتراك لمن تحب.", "Sign in to gift a wash, credit or a plan."), <Gift size={28} />)} />
-        </Route>
-        <Route path="signin" element={<SignInPage />} />
-        <Route path="order" element={need(<OrderFlow />)} />
-        <Route path="service/:id" element={<ServiceDetail />} />
-        <Route path="orders/:id" element={need(<Tracking />, L("سجّل دخولك لمتابعة الطلب.", "Sign in to follow the order."))} />
-        <Route path="family/:id" element={need(<FamilyPage />, L("سجّل دخولك لمتابعة الطلب.", "Sign in to follow the order."))} />
-        <Route path="wheel" element={need(<Wheel />, L("سجّل دخولك حتى تدوّر عجلة الحظ.", "Sign in to spin the wheel."))} />
-        <Route path="company" element={need(<CompanyPage />, L("سجّل دخولك لحساب شركتك.", "Sign in to your company account."))} />
-        <Route path="company/invoices/:id" element={need(<CompanyInvoice />)} />
-        <Route path="loyalty" element={need(<Loyalty />, L("سجّل دخولك لعرض نقاطك ومكافآتك.", "Sign in to see your points and rewards."))} />
-        <Route path="page/:key" element={<ContentPage />} />
-        <Route path="pay/return" element={need(<PayReturn />)} />
-        <Route path="*" element={<Home />} />
-      </Routes>
+      <SwipeBack roots={["/", "/orders", "/subscriptions", "/gifts", "/profile"]} under={routesAt} />
+      {routesAt()}
     </DataProvider>
   );
 }
