@@ -5,7 +5,7 @@
  *   https://<worker>/storage/v1/object/public/<bucket>/<path>  →  same path on the Supabase project
  * Only public storage files, only GET/HEAD: it is not an open proxy.
  */
-const ORIGIN = "https://uyhaxjyncxjpxjbovtmh.supabase.co";
+const ORIGIN = "https://pgamfyaeczkufchwbcnv.supabase.co";
 const PREFIX = "/storage/v1/object/public/";
 const EDGE_TTL = 60 * 60 * 24 * 7; // a week in Cloudflare's cache
 const BROWSER_TTL = 60 * 60 * 24; // a day in the visitor's browser
