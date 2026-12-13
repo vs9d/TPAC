@@ -1,5 +1,7 @@
-# Deployed by .github/workflows/cdn.yml (secrets CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID)
+# Deployed by .github/workflows/cdn.yml (repository secret CLOUDFLARE_API_TOKEN).
+# The account id is not a secret: it only names the account, the token is what grants access.
 name = "tpac-img"
 main = "worker.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+account_id = "009653fdf44ddc63760bed1168f06db1"
