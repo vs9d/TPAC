@@ -41,6 +41,13 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
   stamps: { enabled: ["تفعيل بطاقة الأختام", "Stamp card on", "ختم لكل غسلة مدفوعة، وبعد العدد المحدد الغسلة الجاية مجانية"],
     washes_needed: ["عدد الغسلات للحصول على غسلة مجانية", "Paid washes for a free one", "مثال: 4 = الغسلة الخامسة مجانية"],
     service_id: ["الغسلة المجانية تكون", "Free wash is"], expiry_days: ["صلاحية الغسلة المجانية (يوم)", "Free wash valid for (days)"] },
+  reminders: { enabled: ["تفعيل التذكير الذكي", "Smart reminder on", "التطبيق يتعلم كل شكد يغسل الزبون، ومن يحين الوقت يدزله إشعار وبيه زر يعيد نفس الطلب"],
+    default_days: ["المدة الافتراضية بين الغسلات (يوم)", "Default days between washes", "للزبون اللي غسل مرة وحدة بس، لأن ماكو بعد شي نتعلم منه"],
+    min_days: ["أقل مدة (يوم)", "Shortest gap (days)", "حتى لو الزبون يغسل كل يومين، ما نذكره قبل هالمدة"],
+    max_days: ["أكثر مدة (يوم)", "Longest gap (days)", "إذا الزبون يغسل نادراً، نذكره بعد هالمدة بالأكثر"],
+    hour_from: ["يبدأ الإرسال الساعة (بتوقيت بغداد)", "Send from (Baghdad hour)", "مثال: 10 = من 10 الصبح"], hour_to: ["ينتهي الإرسال الساعة", "Send until (hour)", "مثال: 20 = لحد 8 بالليل"],
+    title_ar: ["عنوان الإشعار (عربي)", "Title (Arabic)"], body_ar: ["نص الإشعار (عربي)", "Text (Arabic)", "{days} = عدد الأيام من آخر غسلة، {car} = اسم السيارة"],
+    title_en: ["عنوان الإشعار (إنجليزي)", "Title (English)"], body_en: ["نص الإشعار (إنجليزي)", "Text (English)"] },
   two_captains: { helper_share_percent: ["نصيب الكابتن الثاني من حصة الكباتن (%)", "Second captain's part of the captains' share (%)", "مثال: 50 = تنقسم حصة الكباتن بالنص بين الاثنين"] },
   order_note: { enabled: ["إظهار الملاحظة للزبون", "Show the note to customers", "تطلع بملخص الطلب قبل ما يأكد"], text_ar: ["نص الملاحظة (عربي)", "Note (Arabic)"], text_en: ["نص الملاحظة (إنجليزي)", "Note (English)"] },
   store: { ios_customer: ["رابط مركار على App Store", "mrcar on the App Store", "يطلع بصفحة الموقع الرئيسية. اتركه فارغ حتى يطلع «قريباً»"], android_customer: ["رابط مركار على Google Play", "mrcar on Google Play"],
@@ -49,7 +56,7 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
 const SECTIONS: [string, string, string][] = [["dispatch", "توزيع الطلبات", "Dispatch"], ["booking", "الحجز المسبق وساعات العمل", "Booking & hours"],
   ["sounds", "نغمات الإشعارات", "Notification sounds"], ["photos", "تصوير السيارة", "Car photos"], ["commission", "العمولة", "Commission"], ["orders", "الطلبات والدفع", "Orders & payment"], ["coverage", "التغطية", "Coverage"],
   ["captain", "الكباتن", "Captains"], ["captain_wallet", "محافظ الكباتن", "Captain wallets"], ["wallet", "محافظ الزبائن", "Customer wallets"], ["loyalty", "الولاء والنقاط", "Loyalty"],
-  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["family", "طلب العائلة", "Family order"], ["stamps", "بطاقة الأختام", "Stamp card"], ["vehicle_fields", "معلومات سيارة الزبون", "Customer car details"], ["captain_documents", "مستمسكات الكابتن", "Captain documents"], ["store", "روابط المتاجر", "App stores"]];
+  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["family", "طلب العائلة", "Family order"], ["reminders", "التذكير الذكي", "Smart reminder"], ["stamps", "بطاقة الأختام", "Stamp card"], ["vehicle_fields", "معلومات سيارة الزبون", "Customer car details"], ["captain_documents", "مستمسكات الكابتن", "Captain documents"], ["store", "روابط المتاجر", "App stores"]];
 
 export function Settings() {
   const { data, error, reload } = useLoad<any>(api, "/admin/settings");
@@ -74,7 +81,9 @@ export function Settings() {
         {sec === "vehicle_fields" && <VehicleFieldsEditor draft={draft} setDraft={setDraft} />}
         {sec === "captain_documents" && <DocsEditor draft={draft} setDraft={setDraft} />}
         {sec === "family" && <FamilyEditor draft={draft} setDraft={setDraft} />}
-        {sec !== "vehicle_fields" && sec !== "captain_documents" && sec !== "family" && Object.entries(draft).map(([k, v]) => {
+        {sec === "reminders" && <ReminderStats draft={draft} />}
+        {sec !== "vehicle_fields" && sec !== "captain_documents" && sec !== "family" && Object.entries(draft)
+          .sort(([a], [b]) => sec !== "reminders" ? 0 : (Object.keys(labels).indexOf(a) + 1 || 99) - (Object.keys(labels).indexOf(b) + 1 || 99)).map(([k, v]) => {
           if (sec === "sounds" && k !== "enabled") return null;
           if (sec === "home_hero" && k === "image_url") return null;
           if (k === "zone_min") return null;
@@ -99,7 +108,7 @@ export function Settings() {
                     : k === "service_id" && sec === "stamps" ? <select className="input" value={String(v ?? "")} onChange={(e) => setDraft({ ...draft, [k]: Number(e.target.value) })}>
                       {(mainServices ?? []).map((x: any) => <option key={x.id} value={x.id}>{pick(x, "name")}</option>)}</select>
                     : k === "type" && sec === "commission" ? <select className="input" value={String(v)} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}><option value="percent">{L("نسبة مئوية", "Percent")}</option><option value="fixed">{L("مبلغ ثابت", "Fixed")}</option></select>
-                    : <input className={`input ${typeof v === "number" ? "ltr num" : ""}`} type={typeof v === "number" ? "number" : "text"} step="any" value={String(v ?? "")}
+                    : <input className={`input ${typeof v === "number" ? "ltr num" : ""}`} dir={k.endsWith("_en") ? "ltr" : undefined} type={typeof v === "number" ? "number" : "text"} step="any" value={String(v ?? "")}
                         onChange={(e) => setDraft({ ...draft, [k]: typeof v === "number" ? (e.target.value === "" ? 0 : Number(e.target.value)) : e.target.value })} />}
                 </Field>}
           </div>;
@@ -449,6 +458,29 @@ const CAR_FIELDS: [string, string, string, string][] = [["make", "شركة ال�
   ["color", "اللون", "Colour", "أبيض"], ["plate", "رقم اللوحة", "Plate", "بغداد 12345"], ["nickname", "اسم مختصر", "Nickname", "سيارة العائلة"]];
 
 /** «طلب للعائلة»: on/off, the limits, and the price of each captain (the 1st, the 2nd, ...). */
+/** The smart reminder's numbers for the last 30 days, and a preview of the notification. */
+function ReminderStats({ draft }: { draft: any }) {
+  const { data } = useLoad<any>(api, "/admin/reminders/stats?days=30");
+  const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
+  const days = Math.max(draft.min_days ?? 5, draft.default_days ?? 10);
+  return (
+    <div className="stack">
+      <div className="card flat row" style={{ gap: 12, background: "var(--sky-50, #f2f8fc)" }}>
+        <div className="icon-tile sun" style={{ flex: "none" }}>🚗</div>
+        <div className="grow"><b className="small">{String(draft.title_ar ?? "").replace(/\{days\}/g, String(days)).replace(/\{car\}/g, "كامري")}</b>
+          <div className="small muted">{String(draft.body_ar ?? "").replace(/\{days\}/g, String(days)).replace(/\{car\}/g, "كامري")}</div></div>
+        <span className="xs faint">{L("معاينة", "Preview")}</span>
+      </div>
+      <div className="grid-4" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 10 }}>
+        {[[L("انرسلت", "Sent"), data?.sent ?? "—"], [L("انفتحت", "Opened"), data ? `${data.opened} (${pct(data.opened, data.sent)})` : "—"],
+          [L("حجزوا خلال أسبوع", "Booked within a week"), data ? `${data.booked} (${pct(data.booked, data.sent)})` : "—"], [L("معدل المدة", "Average rhythm"), data?.avg_interval ? L(`${data.avg_interval} يوم`, `${data.avg_interval} days`) : "—"]]
+          .map(([k, v]) => <div key={String(k)} className="card flat center"><div className="xs muted">{k}</div><b className="num">{v}</b></div>)}
+      </div>
+      <div className="xs muted">{L("آخر 30 يوم. كل زبون ياخذ تذكير واحد بس بعد كل غسلة، وما يوصله إذا عنده طلب أو حجز، أو مطفي التذكير من «حسابي».", "Last 30 days. One reminder per wash at most; none while an order or booking is open, or if the customer turned it off in their account.")}</div>
+    </div>
+  );
+}
+
 function FamilyEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => void }) {
   const maxCaptains = Math.max(1, Math.min(10, Math.trunc(draft.max_captains || 1)));
   const fees: number[] = Array.from({ length: maxCaptains }, (_, i) => Number(draft.captain_fees?.[i] ?? draft.captain_fees?.at?.(-1) ?? 0));

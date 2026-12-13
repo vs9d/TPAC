@@ -22,10 +22,10 @@ const PERIODS: { key: string; ar: string; en: string; icon: React.ReactNode; tes
  * Day strip + free start times. Only times with a free captain are listed (the server hides full ones),
  * so whatever the customer taps can be booked — the final check still happens on confirm.
  */
-export function SlotPicker({ lat, lng, serviceId, addonIds, value, onChange, excludeOrder, captains = 1 }: {
-  lat: number; lng: number; serviceId: number; addonIds: number[]; value: string | null; onChange: (iso: string | null) => void; excludeOrder?: string; captains?: number;
+export function SlotPicker({ lat, lng, serviceId, addonIds, value, onChange, excludeOrder, captains = 1, initialDay }: {
+  lat: number; lng: number; serviceId: number; addonIds: number[]; value: string | null; onChange: (iso: string | null) => void; excludeOrder?: string; captains?: number; initialDay?: string | null;
 }) {
-  const [day, setDay] = useState<string | null>(value ? localDay(new Date(value)) : null);
+  const [day, setDay] = useState<string | null>(value ? localDay(new Date(value)) : initialDay ?? null);
   const [data, setData] = useState<SlotsResp | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
@@ -70,7 +70,7 @@ export function SlotPicker({ lat, lng, serviceId, addonIds, value, onChange, exc
 }
 
 /** Step in the order flow: now, or a time later. */
-export function WhenStep({ spot, serviceId, addonIds, when, setWhen, onNext, preferLater, captains = 1 }: any) {
+export function WhenStep({ spot, serviceId, addonIds, when, setWhen, onNext, preferLater, preferDay, captains = 1 }: any) {
   const { config } = useData();
   const off = instantOff(config);
   const [mode, setMode] = useState<"now" | "later">(when || preferLater || off ? "later" : "now");
@@ -86,7 +86,7 @@ export function WhenStep({ spot, serviceId, addonIds, when, setWhen, onNext, pre
           <b>{L("موعد لاحق", "Book a time")}</b><span className="xs muted">{L("اختر اليوم والساعة المناسبة لك", "Pick the day and hour that suit you")}</span>
         </button>
       </div>
-      {mode === "later" && <SlotPicker lat={spot.lat} lng={spot.lng} serviceId={serviceId} addonIds={addonIds} value={when} onChange={setWhen} captains={captains} />}
+      {mode === "later" && <SlotPicker lat={spot.lat} lng={spot.lng} serviceId={serviceId} addonIds={addonIds} value={when} onChange={setWhen} captains={captains} initialDay={preferDay} />}
       {mode === "later" && when && <div className="card flat row rise" style={{ background: "var(--sun-50)", borderColor: "transparent" }}>
         <CalendarClock size={18} /><span className="small grow">{L("موعدك", "Your time")}: <b>{slotLabel(when)}</b></span></div>}
       <Button variant="primary" size="lg" block disabled={mode === "later" && !when} onClick={onNext}>{L("التالي", "Next")}</Button>

@@ -175,6 +175,17 @@ export function Home() {
           );
         })}
 
+        {data?.reminder && !data?.activeOrders?.length && (
+          <Link to={`/rebook/${data.reminder.orderId}`} className="card tap rebook-card rise">
+            <div className="rebook-days sm"><b className="num">{data.reminder.days}</b><span>{L("يوم", "days")}</span></div>
+            <div className="grow">
+              <div className="bold">{L(`صارلها ${data.reminder.days} يوم من آخر غسلة`, `${data.reminder.days} days since the last wash`)}</div>
+              <div className="small muted">{L("نغسلها باچر؟ نفس الطلب بضغطة وحدة", "Wash it tomorrow? Same order in one tap")}</div>
+            </div>
+            <span className="btn round rebook-go" aria-hidden><Chevron size={18} /></span>
+          </Link>
+        )}
+
         <StampCard s={data?.stamps} />
 
         <div className="section-title" style={{ marginTop: 6 }}><h2>{L("حجم سيارتك", "Your car size")}</h2><span className="xs faint">{L("الأسعار حسب الحجم", "Prices by size")}</span></div>

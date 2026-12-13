@@ -71,7 +71,7 @@ export function OrderFlow() {
       {step === "captains" && family && serviceId && <CaptainsStep cars={familyCars} serviceId={serviceId} captains={captains} setCaptains={setCaptains} onNext={() => setStep("location")} />}
       {step === "location" && <LocationStep spot={spot} setSpot={setSpot} addressText={addressText} setAddressText={setAddressText} notes={notes} setNotes={setNotes}
         onNext={() => { setPlace({ lat: spot.lat, lng: spot.lng, title: addressText || L("الموقع المحدد", "Pinned location"), addressText, notes }); setStep(booking ? "when" : "payment"); }} />}
-      {step === "when" && serviceId && <WhenStep spot={spot} serviceId={serviceId} addonIds={addons} captains={family ? captains : two && !multi ? 2 : 1} when={when} setWhen={setWhen} preferLater={params.get("when") === "later"} onNext={() => setStep("payment")} />}
+      {step === "when" && serviceId && <WhenStep spot={spot} serviceId={serviceId} addonIds={addons} captains={family ? captains : two && !multi ? 2 : 1} when={when} setWhen={setWhen} preferLater={params.get("when") === "later"} preferDay={params.get("day")} onNext={() => setStep("payment")} />}
       {step === "payment" && fleet && vehicle && serviceId && <FleetPayment cars={(vehicles.data ?? []).filter((v) => fleetIds.includes(v.id))} serviceId={serviceId} addons={addons}
         spot={spot} addressText={addressText} notes={notes} clientKey={clientKey} when={when} booking={booking} catalog={catalog} onEdit={(s: Step) => setStep(s)}
         onDone={() => nav("/company", { replace: true })} />}

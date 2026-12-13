@@ -1,4 +1,5 @@
 import { familySummary } from "../services/family.js";
+import { reminderStats } from "../services/reminders.js";
 import { Router, type Request } from "express";
 import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -786,6 +787,9 @@ adminRouter.post("/campaigns/:id/cancel", requirePerm("notifications.send"), asy
 
 // ----------------------------------------------------------------- settings
 adminRouter.get("/settings", async (_req, res) => res.json(await getSettings(pool)));
+adminRouter.get("/reminders/stats", requirePerm("settings.manage"), async (req, res) => {
+  res.json(await reminderStats(Math.min(Math.max(Number(req.query.days) || 30, 1), 365)));
+});
 adminRouter.put("/settings/:key", requirePerm("settings.manage"), async (req, res) => {
   const current = await one("SELECT value FROM settings WHERE key=$1", [String(req.params.key)]);
   if (!current) throw notFound();
@@ -905,6 +909,13 @@ function checkSetting(key: string, v: any) {
     if (!Array.isArray(fees) || fees.length > 10 || fees.some((x: unknown) => typeof x !== "number" || !Number.isFinite(x) || x < 0 || x > 1_000_000))
       throw bad("setting_range", "سعر كل كابتن: رقم من 0 إلى 1,000,000");
     v.captain_fees = fees.map((x: number) => Math.round(x));
+  }
+  if (key === "reminders") {
+    num("min_days", 1, 60, "أقل مدة بين الغسلات (يوم)"); num("max_days", 2, 120, "أكثر مدة بين الغسلات (يوم)");
+    num("default_days", 1, 120, "المدة الافتراضية (يوم)"); num("hour_from", 0, 23, "يبدأ الإرسال الساعة"); num("hour_to", 1, 24, "ينتهي الإرسال الساعة");
+    if (v.min_days > v.max_days) throw bad("setting_range", "أقل مدة لازم تكون أصغر من أكثر مدة");
+    if (v.hour_from >= v.hour_to) throw bad("setting_range", "ساعة البداية لازم تكون قبل ساعة النهاية");
+    for (const k of ["title_ar", "body_ar", "title_en", "body_en"]) if (typeof v[k] !== "string" || !v[k].trim() || v[k].length > 200) throw bad("setting_range", "نص الإشعار: من 1 إلى 200 حرف");
   }
   if (key === "stamps") { num("washes_needed", 1, 20, "عدد الغسلات للحصول على غسلة مجانية"); num("expiry_days", 1, 365, "صلاحية الغسلة المجانية (يوم)"); }
   if (key === "vehicle_fields") {

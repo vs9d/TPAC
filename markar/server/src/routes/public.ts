@@ -65,6 +65,7 @@ publicRouter.get("/config", async (_req, res) => {
     dispatch_mode: s.dispatch.mode ?? "nearest",
     photos: s.photos,
     wheel: { enabled: !!s.wheel?.enabled },
+    reminders: { enabled: !!s.reminders?.enabled },
     sounds: s.sounds,
     push: { apns: apnsReady(), fcm: fcmReady() },
     map: mapTiles(),

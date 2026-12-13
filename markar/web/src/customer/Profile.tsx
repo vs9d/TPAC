@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Bell, Briefcase, Building2, LayoutDashboard, CalendarCheck, Car, Crown, ChevronLeft, ChevronRight, FileText, Globe, Home as HomeIcon, LogOut, MapPin, MessageCircle, Monitor, Pencil, Phone, Plus, Shield, Trash2, HelpCircle, Wallet as WalletIcon, Smartphone, Lock, Check } from "lucide-react";
+import { Bell, Briefcase, Building2, LayoutDashboard, CalendarCheck, Car, Crown, ChevronLeft, ChevronRight, FileText, Globe, Home as HomeIcon, LogOut, MapPin, MessageCircle, Monitor, Pencil, Phone, Plus, Shield, Trash2, HelpCircle, Wallet as WalletIcon, Smartphone, Lock, Check, AlarmClock } from "lucide-react";
 import { Api } from "../shared/api";
 import { useLoad } from "../shared/hooks";
 import { ago, isRtl, L, money, num, pick, useI18n } from "../shared/i18n";
-import { Badge, Button, Empty, ErrorBox, Field, Sheet, Skeleton, useConfirm, useToast } from "../shared/ui";
+import { Badge, Button, Empty, ErrorBox, Field, Sheet, Skeleton, Switch, useConfirm, useToast } from "../shared/ui";
 import { enableNotifications, isNativeApp, nativeToken } from "../shared/nativePush";
 import { liveKeyForLogout } from "../shared/liveActivity";
 import { api, useData } from "./ctx";
@@ -175,6 +175,10 @@ function MemberProfile() {
               } catch (e: any) { toast.error(e.message); }
             }} />
             {appIconAvailable() && <Row icon={<Smartphone size={18} />} label={L("أيقونة التطبيق", "App icon")} onClick={() => setIcons(true)} end={<Chevron size={16} className="faint" />} />}
+            {config?.reminders?.enabled && me.data && <Row icon={<AlarmClock size={18} />} label={L("تذكير الغسيل", "Wash reminders")} onClick={async () => {
+              try { const m = await api.patch("/customer/me", { washReminders: !me.data.wash_reminders }); me.setData(m); }
+              catch (e: any) { toast.error(e.message); }
+            }} end={<Switch on={!!me.data.wash_reminders} onChange={() => {}} />} />}
             <Row icon={<Monitor size={18} />} label={L("الأجهزة والجلسات", "Devices & sessions")} onClick={() => setSessions(true)} end={<Chevron size={16} className="faint" />} />
             <Row icon={<HelpCircle size={18} />} label={L("الأسئلة الشائعة", "FAQ")} onClick={() => setFaq(true)} end={<Chevron size={16} className="faint" />} />
             <Link to="/page/terms" className="list-row tap"><div className="icon-tile"><FileText size={18} /></div><span className="grow small bold">{L("الشروط والأحكام", "Terms")}</span><Chevron size={16} className="faint" /></Link>

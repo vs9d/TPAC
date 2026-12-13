@@ -11,6 +11,7 @@ import { issueSession, requireAuth } from "../lib/auth.js";
 import { verifyPassword } from "../lib/crypto.js";
 import { bad, notFound } from "../lib/errors.js";
 import { getSettings } from "../lib/settings.js";
+import { homeReminder } from "../services/reminders.js";
 import { parse, z, zId, zLat, zLng } from "../lib/validate.js";
 import { activeSubscriptions, buySubscriptionWithWallet, claimGift, giftLabel, priceGift, redeemReward, sendGift, setAutoRenew } from "../services/commerce.js";
 import { statement, walletBalance, walletOf } from "../services/ledger.js";
@@ -33,7 +34,7 @@ const uid = (req: any) => req.auth.id as string;
 
 async function profile(userId: string) {
   const u = await one(
-    `SELECT u.id, u.phone, u.name, u.email, u.avatar_url, u.locale, u.referral_code, u.points_balance, u.lifetime_points, u.created_at,
+    `SELECT u.id, u.phone, u.name, u.email, u.avatar_url, u.locale, u.wash_reminders, u.referral_code, u.points_balance, u.lifetime_points, u.created_at,
             t.key AS tier_key, t.name_ar AS tier_name_ar, t.name_en AS tier_name_en, t.color AS tier_color, t.discount_percent AS tier_discount,
             (SELECT row_to_json(n) FROM (SELECT key, name_ar, name_en, min_points FROM loyalty_tiers WHERE min_points > u.lifetime_points ORDER BY min_points LIMIT 1) n) AS next_tier
        FROM users u LEFT JOIN loyalty_tiers t ON t.id = u.tier_id WHERE u.id=$1`, [userId]);
@@ -84,9 +85,10 @@ customerRouter.post("/me/delete", async (req, res) => {
 
 customerRouter.patch("/me", async (req, res) => {
   const b = parse(z.object({ name: z.string().trim().min(2).max(80).optional(), email: z.string().email().or(z.literal("")).optional(),
-    locale: z.enum(["ar", "en"]).optional() }), req.body);
-  await q("UPDATE users SET name=COALESCE($2,name), email=CASE WHEN $3::text IS NULL THEN email ELSE NULLIF($3,'') END, locale=COALESCE($4,locale) WHERE id=$1",
-    [uid(req), b.name ?? null, b.email ?? null, b.locale ?? null]);
+    locale: z.enum(["ar", "en"]).optional(), washReminders: z.boolean().optional() }), req.body);
+  await q(`UPDATE users SET name=COALESCE($2,name), email=CASE WHEN $3::text IS NULL THEN email ELSE NULLIF($3,'') END, locale=COALESCE($4,locale),
+             wash_reminders=COALESCE($5,wash_reminders) WHERE id=$1`,
+    [uid(req), b.name ?? null, b.email ?? null, b.locale ?? null, b.washReminders ?? null]);
   res.json(await profile(uid(req)));
 });
 
@@ -130,8 +132,9 @@ customerRouter.get("/home", async (req, res) => {
       FROM users u LEFT JOIN services s ON s.id=$2 WHERE u.id=$1`, [id, st.service_id]) : null;
   const stamps = st?.enabled && stampRow ? { needed: Math.max(1, Math.trunc(st.washes_needed || 4)), have: stampRow.stamps, ready: stampRow.ready,
     service_name_ar: stampRow.name_ar, service_name_en: stampRow.name_en } : null;
+  const reminder = activeOrders.length ? null : await homeReminder(id).catch(() => null);
   res.json({ me, activeOrders, stamps, recent, subscriptions: subs, credits: credits[0].n, pendingGifts: gifts[0].n, unread: unread[0].n,
-    lastWashAt: last[0].at, washesDone: last[0].n });
+    lastWashAt: last[0].at, washesDone: last[0].n, reminder });
 });
 
 // ---------------------------------------------------------------- vehicles
@@ -278,6 +281,21 @@ async function ownOrder(req: any) {
 
 customerRouter.use("/orders/:id/messages", chatRouter("customer"));
 customerRouter.use("/company", customerCompanyRouter());
+
+// One-tap rebook (from the wash reminder or «اطلب نفس الطلب»): what the last wash was, so the order screen can start filled in.
+customerRouter.get("/rebook/:id", async (req, res) => {
+  const o = await ownOrder(req);
+  const [car, svc] = await Promise.all([
+    o.vehicle_id ? one("SELECT id, make, model, year, color, plate FROM customer_vehicles WHERE id=$1 AND user_id=$2 AND company_id IS NULL AND deleted_at IS NULL", [o.vehicle_id, uid(req)]) : null,
+    one("SELECT id, key, name_ar, name_en FROM services WHERE id=$1 AND is_active", [o.service_id]),
+  ]);
+  const addons = (o.addon_ids ?? []).length
+    ? (await q<{ id: number }>("SELECT id FROM services WHERE id = ANY($1::int[]) AND is_active", [o.addon_ids])).map((a) => a.id) : [];
+  await q("UPDATE wash_reminders SET opened_at=now() WHERE user_id=$1 AND last_order_id=$2 AND opened_at IS NULL", [uid(req), o.id]);
+  const doneAt = o.completed_at ?? o.created_at;
+  res.json({ orderId: o.id, status: o.status, daysSince: Math.max(0, Math.floor((Date.now() - new Date(doneAt).getTime()) / 86_400_000)),
+    vehicle: car, service: svc, addonIds: addons, place: { lat: Number(o.lat), lng: Number(o.lng), addressText: o.address_text ?? "", notes: o.notes ?? "" } });
+});
 
 customerRouter.get("/orders/:id", async (req, res) => {
   const o = await ownOrder(req);

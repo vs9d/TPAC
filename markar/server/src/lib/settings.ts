@@ -29,6 +29,8 @@ export type Settings = {
   stamps?: { enabled: boolean; washes_needed: number; service_id: number | null; expiry_days: number };
   vehicle_fields?: Record<VehicleField, { show: boolean; required: boolean }>;
   captain_documents?: { docs: CaptainDoc[] };
+  reminders?: { enabled: boolean; default_days: number; min_days: number; max_days: number; hour_from: number; hour_to: number;
+    title_ar: string; body_ar: string; title_en: string; body_en: string };
   store?: { ios_customer: string; android_customer: string; ios_captain: string; android_captain: string };
 };
 
