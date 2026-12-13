@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { APP_API, reviveArgs } from "@/lib/app-api/registry";
 import { runAsApp } from "@/lib/app-api/context";
+import { cdnText } from "@/lib/cdn";
 
 /**
  * The TPAC phone app's API: POST { fn, args } with the person's Supabase token (Authorization: Bearer …).
@@ -36,6 +37,10 @@ export async function POST(req: NextRequest) {
   const token = /^Bearer\s+([A-Za-z0-9._-]{20,4096})$/.exec(auth)?.[1] ?? null;
   try {
     const data = await runAsApp({ token, platform: req.headers.get("x-tpac-app") }, () => fn(...args));
+    // what shoppers see loads photos through the image CDN; staff and creator tools keep the stored URLs
+    if (!/^(admin\.|app\.admin|app\.studio|uploads\.|creators\.studio)/.test(name)) {
+      return new NextResponse(cdnText(JSON.stringify({ ok: true, data: data ?? null })), { status: 200, headers: { ...CORS, "cache-control": "no-store", "content-type": "application/json" } });
+    }
     return json({ ok: true, data: data ?? null });
   } catch (e) {
     const err = e as { message?: string; digest?: string };

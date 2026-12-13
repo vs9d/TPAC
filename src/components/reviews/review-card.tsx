@@ -5,6 +5,7 @@ import type { Dict } from "@/lib/i18n/dictionaries/ar";
 import type { PublicReview } from "@/lib/data/reviews";
 import { cn } from "@/lib/format";
 import { Stars } from "./stars";
+import { cdn } from "@/lib/cdn";
 
 export function QuoteMark({ className }: { className?: string }) {
   return (
@@ -22,7 +23,7 @@ export function ReviewCard({ review: r, locale, dict }: { review: PublicReview; 
       <header className="flex items-center gap-3">
         {r.avatar_url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={r.avatar_url} alt="" loading="lazy" className="size-11 shrink-0 rounded-full object-cover sm:size-14" />
+          <img src={cdn(r.avatar_url)} alt="" loading="lazy" className="size-11 shrink-0 rounded-full object-cover sm:size-14" />
         ) : (
           <span className="grid size-11 shrink-0 place-items-end justify-center overflow-hidden rounded-full bg-stone sm:size-14" aria-hidden>
             <UserRound className="size-9 translate-y-1 fill-paper text-paper sm:size-11" strokeWidth={1} />

@@ -19,6 +19,7 @@ import { getCreatorById } from "@/lib/creators";
 import { creatorPartners } from "@/lib/data/creators";
 import { CreatorViewTracker } from "@/components/creators/view-tracker";
 import { Amiri } from "next/font/google";
+import { cdn } from "@/lib/cdn";
 
 // the calligraphic face the gift box lid is previewed in (same as in the studio)
 const amiri = Amiri({ subsets: ["arabic", "latin"], weight: ["700"], display: "swap", preload: false });
@@ -136,7 +137,7 @@ export default async function ProductPage({ params }: Props) {
           <span className="grid size-9 place-items-center overflow-hidden rounded-full bg-bone">
             {creator.avatar_url ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={creator.avatar_url} alt="" className="size-full object-cover" />
+              <img src={cdn(creator.avatar_url)} alt="" className="size-full object-cover" />
             ) : <span className="text-xs font-bold">{creator.display_name.slice(0, 1)}</span>}
           </span>
           <span><span className="block text-[11px] text-mute">{locale === "ar" ? "تصميم" : "Designed by"}</span><span className="font-bold">{[creator.display_name, ...partners.map((p) => p.display_name)].join(" × ")}</span></span>

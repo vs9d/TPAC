@@ -28,6 +28,7 @@ import { joinGroupOrder } from "@/lib/actions/group";
 import { NAME_PRESET, type GroupStudio } from "@/lib/group-template";
 import type { CommunityForStudio } from "@/lib/data/community";
 import { isNativeApp, shareFileInApp } from "@/lib/native-app";
+import { cdn } from "@/lib/cdn";
 
 const MAX_HISTORY = 60;
 const NUDGE = 1;
@@ -214,7 +215,7 @@ export function Designer({ garments, locations, colors, fonts, options, tiers, s
     let bg: Awaited<ReturnType<typeof F.FabricImage.fromURL>> | null = null;
     if (photo) {
       try {
-        bg = await F.FabricImage.fromURL(photo, { crossOrigin: "anonymous" });
+        bg = await F.FabricImage.fromURL(cdn(photo), { crossOrigin: "anonymous" });
         const box = fitInArtboard(bg.width || 600, bg.height || 700);
         bg.set({ originX: "left", originY: "top", left: box.x, top: box.y, scaleX: box.width / (bg.width || 600), scaleY: box.height / (bg.height || 700) });
       } catch {

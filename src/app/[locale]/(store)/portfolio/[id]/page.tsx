@@ -6,6 +6,7 @@ import { isLocale } from "@/lib/i18n/config";
 import { CATEGORY_LABEL, getProject } from "@/lib/data/portfolio";
 import { Gallery } from "@/components/portfolio/gallery";
 import { formatDate } from "@/lib/format";
+import { cdn } from "@/lib/cdn";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; id: string }> }): Promise<Metadata> {
   const { locale, id } = await params;
@@ -34,7 +35,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ locale
       <div className="mt-6 flex flex-wrap items-center gap-4">
         {p.client?.logo_url && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={p.client.logo_url} alt={client ?? ""} className="h-14 w-24 object-contain dark:invert" />
+          <img src={cdn(p.client.logo_url)} alt={client ?? ""} className="h-14 w-24 object-contain dark:invert" />
         )}
         <div>
           <p className="text-sm text-mute">{[client, ar ? CATEGORY_LABEL[p.category].ar : CATEGORY_LABEL[p.category].en, p.completed_on ? formatDate(p.completed_on, locale) : null].filter(Boolean).join(" · ")}</p>

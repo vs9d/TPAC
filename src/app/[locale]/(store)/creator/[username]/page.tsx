@@ -12,6 +12,7 @@ import { formatIQD } from "@/lib/format";
 import { ShareButtons } from "@/components/creators/share-buttons";
 import { FollowButton } from "@/components/creators/follow-button";
 import { CreatorViewTracker } from "@/components/creators/view-tracker";
+import { cdn } from "@/lib/cdn";
 
 export const revalidate = 120;
 
@@ -49,7 +50,7 @@ export default async function CreatorPage({ params }: { params: Promise<{ locale
         <div className="relative h-44 bg-gradient-to-br from-pine via-ink to-ink md:h-64">
           {c.cover_url && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={c.cover_url} alt="" className="absolute inset-0 size-full object-cover" />
+            <img src={cdn(c.cover_url)} alt="" className="absolute inset-0 size-full object-cover" />
           )}
         </div>
         <div className="container-x">
@@ -57,7 +58,7 @@ export default async function CreatorPage({ params }: { params: Promise<{ locale
             <div className="grid size-28 shrink-0 place-items-center overflow-hidden rounded-full border-4 border-paper bg-bone md:size-32">
               {c.avatar_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={c.avatar_url} alt={c.display_name} className="size-full object-cover" />
+                <img src={cdn(c.avatar_url)} alt={c.display_name} className="size-full object-cover" />
               ) : <UserRound className="size-10 text-mute" aria-hidden="true" />}
             </div>
             <div className="min-w-0 flex-1 pb-2">
@@ -98,7 +99,7 @@ export default async function CreatorPage({ params }: { params: Promise<{ locale
                   <div className="relative aspect-[4/5] bg-bone">
                     {p.image && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={p.image} alt={p.title} className="absolute inset-0 size-full object-cover transition group-hover:scale-[1.03]" loading="lazy" />
+                      <img src={cdn(p.image)} alt={p.title} className="absolute inset-0 size-full object-cover transition group-hover:scale-[1.03]" loading="lazy" />
                     )}
                   </div>
                   <div className="space-y-0.5 p-3">

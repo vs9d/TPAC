@@ -2,6 +2,7 @@ import Link from "next/link";
 import { UserRound } from "lucide-react";
 import { formatIQD } from "@/lib/format";
 import type { ShowcaseCreator, ShowcaseItem } from "@/lib/data/creators";
+import { cdn } from "@/lib/cdn";
 
 /** A creator's design in a list: the product photo, name, price — and the creator's photo and name. */
 export function CreatorProductCard({ item, locale }: { item: ShowcaseItem; locale: "ar" | "en" }) {
@@ -11,7 +12,7 @@ export function CreatorProductCard({ item, locale }: { item: ShowcaseItem; local
         <div className="relative aspect-[4/5] bg-bone">
           {item.image && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={item.image} alt={item.title} className="absolute inset-0 size-full object-cover transition group-hover:scale-[1.03]" loading="lazy" />
+            <img src={cdn(item.image)} alt={item.title} className="absolute inset-0 size-full object-cover transition group-hover:scale-[1.03]" loading="lazy" />
           )}
         </div>
         <div className="space-y-0.5 px-3 pb-2 pt-3">
@@ -32,7 +33,7 @@ export function CreatorAvatar({ c, className }: { c: ShowcaseCreator; className?
     <span className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-bone ${className ?? "size-8"}`}>
       {c.avatar_url ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={c.avatar_url} alt="" className="size-full object-cover" loading="lazy" />
+        <img src={cdn(c.avatar_url)} alt="" className="size-full object-cover" loading="lazy" />
       ) : <UserRound className="size-1/2 text-mute" aria-hidden="true" />}
     </span>
   );

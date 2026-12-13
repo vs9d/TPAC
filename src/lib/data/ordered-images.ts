@@ -1,4 +1,5 @@
 import "server-only";
+import { cdn } from "@/lib/cdn";
 
 type SB = { from: (t: string) => any; storage: { from: (b: string) => { getPublicUrl: (p: string) => { data: { publicUrl: string } } } } }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -10,6 +11,8 @@ type SB = { from: (t: string) => any; storage: { from: (b: string) => { getPubli
 export async function withoutOrderedImages(supabase: SB, paths: string[], bucket = "product-images"): Promise<string[]> {
   if (!paths.length) return paths;
   const byUrl = new Map(paths.map((p) => [supabase.storage.from(bucket).getPublicUrl(p).data.publicUrl, p]));
+  // an order line may hold the CDN form of the same photo
+  for (const [u, p] of [...byUrl]) if (cdn(u) !== u) byUrl.set(cdn(u), p);
   const [{ data }, { data: art, error: artErr }] = await Promise.all([
     supabase.from("order_items").select("image_url").in("image_url", [...byUrl.keys()]),
     // the original print files an order was made from (see order_items.design_paths)

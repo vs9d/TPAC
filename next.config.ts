@@ -14,9 +14,10 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   images: {
-    // Served as-is (no Vercel image transformations: the free plan's 5,000 ran out). Admin uploads are
-    // resized and saved as WebP in the browser (shrinkForWeb), so photos stay light.
-    unoptimized: true,
+    // No Vercel image transformations (they cost per image): photos are served as they are, storage ones through
+    // the image CDN (src/lib/image-loader.ts → cdn/worker.js). Admin uploads are resized to WebP in the browser.
+    loader: "custom",
+    loaderFile: "./src/lib/image-loader.ts",
     formats: ["image/avif", "image/webp"],
     qualities: [70, 80, 90],
     remotePatterns: supabase

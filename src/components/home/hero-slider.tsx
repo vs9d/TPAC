@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Banknote, ChevronLeft, ChevronRight, Paintbrush, Star, Truck } from "lucide-react";
 import { useI18n } from "@/components/i18n-provider";
 import { cn } from "@/lib/format";
+import { cdn } from "@/lib/cdn";
 
 export interface HeroSlide {
   id: string;
@@ -210,8 +211,8 @@ function SlideVideo({ src, poster, active }: { src: string; poster: string | nul
     // eslint-disable-next-line jsx-a11y/media-has-caption
     <video
       ref={ref}
-      src={src}
-      poster={poster ?? undefined}
+      src={cdn(src)}
+      poster={cdn(poster ?? undefined)}
       muted
       loop
       autoPlay

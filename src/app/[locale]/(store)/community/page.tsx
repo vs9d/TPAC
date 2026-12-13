@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { isLocale } from "@/lib/i18n/config";
 import { listCommunityDesigns } from "@/lib/data/community";
+import { cdn } from "@/lib/cdn";
 
 export const revalidate = 300;
 
@@ -53,11 +54,11 @@ export default async function CommunityPage({ params }: { params: Promise<{ loca
                   <div className="relative aspect-[6/7] bg-bone">
                     {d.image_front && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={d.image_front} alt={d.title} className="absolute inset-0 size-full object-contain transition group-hover:opacity-0" loading="lazy" />
+                      <img src={cdn(d.image_front)} alt={d.title} className="absolute inset-0 size-full object-contain transition group-hover:opacity-0" loading="lazy" />
                     )}
                     {d.image_back && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={d.image_back} alt="" className="absolute inset-0 size-full object-contain opacity-0 transition group-hover:opacity-100" loading="lazy" />
+                      <img src={cdn(d.image_back)} alt="" className="absolute inset-0 size-full object-contain opacity-0 transition group-hover:opacity-100" loading="lazy" />
                     )}
                   </div>
                   <div className="space-y-1 p-3">

@@ -6,6 +6,7 @@ import { isLocale } from "@/lib/i18n/config";
 import { CATEGORY_LABEL, PORTFOLIO_CATEGORIES, getPortfolio, type PortfolioCategory } from "@/lib/data/portfolio";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/format";
+import { cdn } from "@/lib/cdn";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
@@ -42,7 +43,7 @@ export default async function PortfolioPage({ params, searchParams }: { params: 
                 <li key={c.id} className="relative grid aspect-[4/3] place-items-center rounded-2xl bg-paper/[.06] p-4" title={ar ? c.name_ar : c.name_en ?? c.name_ar}>
                   {c.logo_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={c.logo_url} alt={ar ? c.name_ar : c.name_en ?? c.name_ar} className="absolute inset-4 h-[calc(100%-2rem)] w-[calc(100%-2rem)] object-contain invert" loading="lazy" />
+                    <img src={cdn(c.logo_url)} alt={ar ? c.name_ar : c.name_en ?? c.name_ar} className="absolute inset-4 h-[calc(100%-2rem)] w-[calc(100%-2rem)] object-contain invert" loading="lazy" />
                   ) : <span className="text-center text-sm font-bold">{ar ? c.name_ar : c.name_en ?? c.name_ar}</span>}
                 </li>
               ))}
@@ -71,7 +72,7 @@ export default async function PortfolioPage({ params, searchParams }: { params: 
                       <div className="relative aspect-[4/3] bg-bone">
                         {p.photos[0] ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={p.photos[0].url} alt={title} loading="lazy" className="size-full object-cover transition duration-500 group-hover:scale-105" />
+                          <img src={cdn(p.photos[0].url)} alt={title} loading="lazy" className="size-full object-cover transition duration-500 group-hover:scale-105" />
                         ) : p.instagram_url ? (
                           <span className="absolute inset-0 grid place-items-center bg-gradient-to-br from-[#833ab4] via-[#e1306c] to-[#f77737] text-white">
                             <span className="flex flex-col items-center gap-2 text-sm font-bold"><Camera className="size-9" aria-hidden /> {ar ? "شوف الصور على إنستغرام" : "See the photos on Instagram"}</span>
@@ -83,7 +84,7 @@ export default async function PortfolioPage({ params, searchParams }: { params: 
                       <div className="flex items-center gap-3 p-4">
                         {p.client?.logo_url && (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={p.client.logo_url} alt="" className="h-10 w-14 shrink-0 object-contain dark:invert" />
+                          <img src={cdn(p.client.logo_url)} alt="" className="h-10 w-14 shrink-0 object-contain dark:invert" />
                         )}
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-bold">{title}</p>
