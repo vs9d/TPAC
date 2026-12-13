@@ -1,0 +1,5 @@
+# Deployed by .github/workflows/cdn.yml (secrets CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID)
+name = "tpac-img"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
