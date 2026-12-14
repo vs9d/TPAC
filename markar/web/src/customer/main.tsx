@@ -26,6 +26,7 @@ import { PayReturn } from "./PayReturn";
 import { registerNativePush } from "../shared/nativePush";
 import { setupLiveActivity } from "../shared/liveActivity";
 import { GuestTab, NeedAccount, SignInPage, Splash } from "./Welcome";
+import { useNativeShortcuts } from "../shared/shortcuts";
 
 /** Opens straight on the home page — signed in or not. An account is asked for only when ordering or opening personal screens. */
 function App() {
@@ -33,6 +34,7 @@ function App() {
   useEffect(() => api.onAuthChange(() => setAuthed(api.loggedIn)), []);
   // Inside the store app: ask for notification permission once signed in (booking reminders, captain on the way…).
   useEffect(() => { if (authed) { void registerNativePush(api, "/customer", "customer"); void setupLiveActivity(api); } }, [authed]);
+  useNativeShortcuts();
   return <><Splash /><Main authed={authed} /></>;
 }
 

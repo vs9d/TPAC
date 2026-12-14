@@ -16,6 +16,7 @@ class MrcarBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ExternalLinksPlugin())
         bridge?.registerPluginInstance(LiveActivityPlugin())
         bridge?.registerPluginInstance(AppIconPlugin())
+        bridge?.registerPluginInstance(ShortcutsPlugin())
     }
 }
 
@@ -81,3 +82,157 @@ public class AppIconPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 }
+
+// MARK: - Shortcuts (Spotlight, Siri, the Shortcuts app, home-screen long-press)
+
+/// The page a shortcut asked for, kept until the web app takes it (it may not have loaded yet on a cold start).
+final class MrcarShortcutCenter {
+    static let shared = MrcarShortcutCenter()
+    static let didRequest = Notification.Name("MrcarShortcutRequested")
+    /// Home-screen quick action type → page. Only these pages can be opened this way.
+    static let quickActions: [String: String] = [
+        "iq.mrcar.order": "/order",
+        "iq.mrcar.book": "/order?when=later",
+        "iq.mrcar.gift": "/gifts",
+        "iq.mrcar.orders": "/orders",
+    ]
+    private let lock = NSLock()
+    private var pending: String?
+
+    func open(_ path: String) {
+        lock.lock(); pending = path; lock.unlock()
+        NotificationCenter.default.post(name: Self.didRequest, object: nil)
+    }
+
+    @discardableResult
+    func open(_ item: UIApplicationShortcutItem) -> Bool {
+        guard let path = Self.quickActions[item.type] else { return false }
+        open(path)
+        return true
+    }
+
+    func take() -> String? {
+        lock.lock(); defer { pending = nil; lock.unlock() }
+        return pending
+    }
+}
+
+/// Hands the requested page to the web app: `consume()` on start and resume, plus an "open" event while it runs.
+@objc(ShortcutsPlugin)
+public class ShortcutsPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "ShortcutsPlugin"
+    public let jsName = "Shortcuts"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "consume", returnType: CAPPluginReturnPromise),
+    ]
+
+    override public func load() {
+        NotificationCenter.default.addObserver(self, selector: #selector(requested), name: MrcarShortcutCenter.didRequest, object: nil)
+    }
+
+    @objc private func requested() {
+        DispatchQueue.main.async { self.notifyListeners("open", data: [:]) }
+    }
+
+    @objc func consume(_ call: CAPPluginCall) {
+        if let path = MrcarShortcutCenter.shared.take() { call.resolve(["path": path]) } else { call.resolve([:]) }
+    }
+}
+
+#if MRCAR_CUSTOMER
+import AppIntents
+
+// The customer app's shortcuts: shown as tiles under «مركار» in Spotlight, and in Siri and the Shortcuts app.
+// Each one opens the app on its page. (The captain build is compiled without MRCAR_CUSTOMER, so it has none.)
+
+@available(iOS 16.0, *)
+struct OrderWashIntent: AppIntent {
+    static let title: LocalizedStringResource = "اطلب غسلة"
+    static let description: IntentDescription? = IntentDescription("يفتح مركار على طلب غسلة الآن.")
+    static let openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult { MrcarShortcutCenter.shared.open("/order"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct BookWashIntent: AppIntent {
+    static let title: LocalizedStringResource = "احجز موعد غسيل"
+    static let description: IntentDescription? = IntentDescription("يفتح مركار على حجز غسلة بيوم وساعة تختارها.")
+    static let openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult { MrcarShortcutCenter.shared.open("/order?when=later"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct SendGiftIntent: AppIntent {
+    static let title: LocalizedStringResource = "أرسل هدية"
+    static let description: IntentDescription? = IntentDescription("يفتح مركار على إهداء غسلة أو رصيد أو اشتراك.")
+    static let openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult { MrcarShortcutCenter.shared.open("/gifts"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct TrackOrderIntent: AppIntent {
+    static let title: LocalizedStringResource = "تابع طلبي"
+    static let description: IntentDescription? = IntentDescription("يفتح طلباتك حتى تتابع الكابتن.")
+    static let openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult { MrcarShortcutCenter.shared.open("/orders"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct WalletIntent: AppIntent {
+    static let title: LocalizedStringResource = "محفظتي"
+    static let description: IntentDescription? = IntentDescription("يفتح محفظة مركار ورصيدك.")
+    static let openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult { MrcarShortcutCenter.shared.open("/wallet"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct PlansIntent: AppIntent {
+    static let title: LocalizedStringResource = "الاشتراكات"
+    static let description: IntentDescription? = IntentDescription("يفتح اشتراكات الغسيل الشهرية.")
+    static let openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult { MrcarShortcutCenter.shared.open("/subscriptions"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct LoyaltyIntent: AppIntent {
+    static let title: LocalizedStringResource = "نقاطي ومكافآتي"
+    static let description: IntentDescription? = IntentDescription("يفتح بطاقة الأختام ونقاطك.")
+    static let openAppWhenRun = true
+    @MainActor func perform() async throws -> some IntentResult { MrcarShortcutCenter.shared.open("/loyalty"); return .result() }
+}
+
+@available(iOS 16.0, *)
+struct MrcarAppShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: OrderWashIntent(), phrases: [
+            "اطلب غسلة من \(.applicationName)",
+            "اغسل سيارتي ويا \(.applicationName)",
+            "Order a car wash in \(.applicationName)",
+        ], shortTitle: "اطلب غسلة", systemImageName: "car.fill")
+        AppShortcut(intent: BookWashIntent(), phrases: [
+            "احجز غسلة من \(.applicationName)",
+            "Book a car wash in \(.applicationName)",
+        ], shortTitle: "احجز موعد", systemImageName: "calendar.badge.clock")
+        AppShortcut(intent: SendGiftIntent(), phrases: [
+            "أرسل هدية من \(.applicationName)",
+            "Send a gift with \(.applicationName)",
+        ], shortTitle: "أرسل هدية", systemImageName: "gift.fill")
+        AppShortcut(intent: TrackOrderIntent(), phrases: [
+            "تابع طلبي ب\(.applicationName)",
+            "Track my \(.applicationName) order",
+        ], shortTitle: "تابع طلبي", systemImageName: "mappin.and.ellipse")
+        AppShortcut(intent: WalletIntent(), phrases: [
+            "محفظتي ب\(.applicationName)",
+            "Open my \(.applicationName) wallet",
+        ], shortTitle: "محفظتي", systemImageName: "creditcard.fill")
+        AppShortcut(intent: PlansIntent(), phrases: [
+            "اشتراكات \(.applicationName)",
+            "\(.applicationName) plans",
+        ], shortTitle: "الاشتراكات", systemImageName: "star.circle.fill")
+        AppShortcut(intent: LoyaltyIntent(), phrases: [
+            "نقاطي ب\(.applicationName)",
+            "My \(.applicationName) rewards",
+        ], shortTitle: "نقاطي", systemImageName: "seal.fill")
+    }
+}
+#endif

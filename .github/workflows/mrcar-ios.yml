@@ -101,6 +101,29 @@ jobs:
               puts "#{t.name}: alternate icons #{names.join(", ")}"
             end
             pr.save'
+      - name: Customer app shortcuts (Spotlight, Siri, home-screen long-press)
+        if: matrix.app == 'customer'
+        run: |
+          # MRCAR_CUSTOMER compiles in the App Shortcuts (the captain build has none).
+          ruby -e '
+            require "xcodeproj"
+            pr = Xcodeproj::Project.open(ENV["PROJECT"])
+            pr.targets.select { |t| t.respond_to?(:product_type) && t.product_type == "com.apple.product-type.application" }.each do |t|
+              t.build_configurations.each do |c|
+                cur = c.build_settings["SWIFT_ACTIVE_COMPILATION_CONDITIONS"]
+                cur = cur.join(" ") if cur.is_a?(Array)
+                c.build_settings["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] = (["$(inherited)"] + cur.to_s.split + ["MRCAR_CUSTOMER"]).uniq.join(" ")
+                puts "#{t.name} #{c.name}: #{c.build_settings["SWIFT_ACTIVE_COMPILATION_CONDITIONS"]}"
+              end
+            end
+            pr.save'
+          P=markar/mobile/ios/App/App/Info.plist
+          plutil -replace UIApplicationShortcutItems -json '[
+            {"UIApplicationShortcutItemType":"iq.mrcar.order","UIApplicationShortcutItemTitle":"اطلب غسلة","UIApplicationShortcutItemIconSymbolName":"car.fill"},
+            {"UIApplicationShortcutItemType":"iq.mrcar.book","UIApplicationShortcutItemTitle":"احجز موعد","UIApplicationShortcutItemIconSymbolName":"calendar.badge.clock"},
+            {"UIApplicationShortcutItemType":"iq.mrcar.gift","UIApplicationShortcutItemTitle":"أرسل هدية","UIApplicationShortcutItemIconSymbolName":"gift.fill"},
+            {"UIApplicationShortcutItemType":"iq.mrcar.orders","UIApplicationShortcutItemTitle":"تابع طلبي","UIApplicationShortcutItemIconSymbolName":"mappin.and.ellipse"}
+          ]' "$P"
       - name: Copy the web shell into the iOS project
         working-directory: markar/mobile
         run: npx cap sync ios
