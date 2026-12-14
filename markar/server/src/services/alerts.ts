@@ -56,7 +56,17 @@ let senders: Senders = {
     const r = await fetch(`https://api.telegram.org/bot${telegramToken()}/sendMessage`, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ chat_id: chat, text: html, parse_mode: "HTML", disable_web_page_preview: true }), signal: AbortSignal.timeout(10_000) });
-    if (!r.ok) throw new Error(`Telegram ${r.status}: ${(await r.json().catch(() => ({})) as any)?.description ?? ""}`.trim());
+    if (!r.ok) {
+      const d = String((await r.json().catch(() => ({})) as any)?.description ?? "");
+      // Say what to do, in Arabic, for the usual setup mistakes.
+      const hint = /chat not found/i.test(d) ? `المحادثة ${chat} غير موجودة عند البوت: افتح البوت بالتيليكرام ودوس Start (أو ضيفه للمجموعة)، وبعدها «دوّر على المحادثات» واختارها بدل ما تكتب الرقم بإيدك`
+        : /bot was blocked/i.test(d) ? `المحادثة ${chat} حاظرة البوت: افتح البوت بالتيليكرام وفك الحظر`
+        : /kicked|not a member/i.test(d) ? `البوت مطلوع من المجموعة ${chat}: رجّع ضيفه للمجموعة`
+        : /unauthorized/i.test(d) ? "توكن البوت غلط: انسخه من جديد من BotFather وحطه بـ Render"
+        : /group chat was upgraded/i.test(d) ? `المجموعة ${chat} تحولت لمجموعة خارقة وتغير رقمها: دوس «دوّر على المحادثات» واختارها من جديد`
+        : "";
+      throw new Error(hint || `Telegram ${r.status}: ${d}`.trim());
+    }
   },
   async email(to, subject, html, text) {
     await mailer().sendMail({ from: `mrcar <${process.env.GMAIL_USER || process.env.SMTP_FROM || "alerts@mrcariq.app"}>`, to, subject, html, text });
