@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
  * iPhone shortcuts (store app 1.0.3+): the Spotlight tiles under «مركار», Siri, the Shortcuts app and the
  * home-screen long-press menu. The native side keeps the page the person picked; this opens it.
  */
-type Plugin = { consume(): Promise<{ path?: string }>; addListener(e: "open", cb: () => void): Promise<{ remove(): void }> };
+type Plugin = { consume(): Promise<{ path?: string }>; addListener(e: "open", cb: () => void): Promise<{ remove(): void }> | { remove(): void } | undefined };
 const plugin = () => (window as any).Capacitor?.Plugins?.Shortcuts as Plugin | undefined;
 
 const ALLOWED = /^\/(order|gifts|orders|wallet|subscriptions|wheel|loyalty)(\?[\w=&-]*)?$/;
@@ -20,7 +20,8 @@ export function useNativeShortcuts() {
   }, [navigate]);
   useEffect(() => {
     const P = plugin();
-    if (!P) return;
+    const C = (window as any).Capacitor;
+    if (!P || C?.isPluginAvailable?.("Shortcuts") === false) return;
     const take = async () => {
       try {
         const { path } = await P.consume();
@@ -28,10 +29,13 @@ export function useNativeShortcuts() {
       } catch { /* older app without the plugin */ }
     };
     void take();
+    // addListener gives a handle or a promise of one depending on the Capacitor version; never let it break the app.
     let sub: { remove(): void } | undefined;
-    void P.addListener("open", () => void take()).then((s) => (sub = s));
+    try {
+      void Promise.resolve(P.addListener("open", () => void take())).then((h) => { sub = h ?? undefined; }, () => {});
+    } catch { /* no events: the app still checks on start and on resume */ }
     const onVisible = () => document.visibilityState === "visible" && void take();
     document.addEventListener("visibilitychange", onVisible);
-    return () => { sub?.remove(); document.removeEventListener("visibilitychange", onVisible); };
+    return () => { try { sub?.remove(); } catch { /* ignore */ } document.removeEventListener("visibilitychange", onVisible); };
   }, [navigate]);
 }
