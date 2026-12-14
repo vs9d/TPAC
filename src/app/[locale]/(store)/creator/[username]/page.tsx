@@ -55,20 +55,20 @@ export default async function CreatorPage({ params }: { params: Promise<{ locale
           )}
         </div>
         <div className="container-x">
-          <div className="-mt-14 flex flex-wrap items-end gap-5 md:-mt-16">
+          <div className="-mt-14 flex flex-wrap items-end gap-x-5 gap-y-3 md:-mt-16">
             <div className="grid size-28 shrink-0 place-items-center overflow-hidden rounded-full border-4 border-paper bg-bone md:size-32">
               {c.avatar_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={cdn(c.avatar_url)} alt={c.display_name} className="size-full object-cover" />
               ) : <UserRound className="size-10 text-mute" aria-hidden="true" />}
             </div>
-            <div className="min-w-[12rem] flex-1 pb-2">
+            <div className="order-3 w-full min-w-0 sm:order-2 sm:w-auto sm:flex-1 sm:pb-2">
               <p className="eyebrow text-pine">TPAC Creator</p>
-              <h1 className="display text-3xl md:text-4xl">{c.display_name}{c.is_verified && <VerifiedBadge locale={ar ? "ar" : "en"} className="ms-2 size-7 align-[-0.1em] md:size-8" />}</h1>
+              <h1 className="display break-words text-[1.7rem] leading-tight sm:text-3xl md:text-4xl">{c.display_name}{c.is_verified && <VerifiedBadge locale={ar ? "ar" : "en"} className="ms-2 size-7 align-[-0.1em] md:size-8" />}</h1>
               <p className="text-sm text-mute" dir="ltr">@{c.username}</p>
               {c.is_verified && <p className="mt-1.5 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#1d9bf0]/10 px-3 py-1 text-xs font-bold text-[#1d9bf0]"><VerifiedBadge locale={ar ? "ar" : "en"} className="size-4" />{ar ? "مبدع موثّق من TPAC" : "Verified by TPAC"}</p>}
             </div>
-            <div className="pb-2"><FollowButton creatorId={c.user_id} initial={following} followers={followers} username={c.username} /></div>
+            <div className="order-2 ms-auto pb-2 sm:order-3 sm:ms-0"><FollowButton creatorId={c.user_id} initial={following} followers={followers} username={c.username} /></div>
           </div>
           {c.public_notice ? (
             <p role="alert" className="mt-5 flex max-w-2xl items-start gap-2.5 rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm font-semibold leading-relaxed text-danger">
