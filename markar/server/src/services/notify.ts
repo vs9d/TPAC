@@ -3,6 +3,7 @@ import { config } from "../config.js";
 import { one, q } from "../db/pool.js";
 import { emit, rooms } from "../realtime/bus.js";
 import { sendNative } from "./nativePush.js";
+import { forwardAlert } from "./alerts.js";
 
 export type Recipient = { type: "customer" | "captain" | "admin"; id: string | null };
 export type NotifyInput = { to: Recipient; kind: string; title: string; body: string; data?: Record<string, unknown>; campaignId?: string; push?: boolean };
@@ -54,6 +55,7 @@ export async function notify(n: NotifyInput) {
      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
     [n.to.type, n.to.id, n.kind, n.title, n.body, JSON.stringify(n.data ?? {}), n.campaignId ?? null]);
   emit(roomFor(n.to, (n.data as any)?.branch_id), "notification", row);
+  if (n.to.type === "admin") void forwardAlert(n.kind, n.title, n.body, n.data);
   if (n.push !== false && pushReady && n.to.id) void sendPush(n.to, { title: n.title, body: n.body, data: { ...(n.data ?? {}), kind: n.kind } });
   if (n.push !== false && n.to.id) void sendNative(n.to, { title: n.title, body: n.body, kind: n.kind, data: n.data }).catch(() => {});
   return row;

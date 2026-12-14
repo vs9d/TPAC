@@ -239,6 +239,10 @@ export async function advanceOrder(captainId: string, orderId: string, to: "en_r
       await broadcastOrder(pool, orderId);
       await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: step.title, body: step.body, data: { order_id: orderId, status: to } });
       if (to === "arrived") await notifyAdmins("order_arrived", `وصل الكابتن — ${o.order_no}`, "", { order_id: orderId });
+      if (to === "en_route") {
+        const who = await one("SELECT c.name, u.name AS customer FROM captains c, users u WHERE c.id=$1 AND u.id=$2", [captainId, o.user_id]).catch(() => null);
+        await notifyAdmins("order_en_route", `الكابتن ${who?.name ?? ""} توجه للزبون — ${o.order_no}`, who?.customer ? `الزبون: ${who.customer}` : "", { order_id: orderId });
+      }
     });
   });
   await fx.flush();

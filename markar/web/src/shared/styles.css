@@ -1251,3 +1251,10 @@ html.swipe-enter #root .app { animation: swipeIn .3s cubic-bezier(.2,.8,.2,1); }
 .rebook-hero { display: flex; gap: 16px; align-items: center; border-radius: 28px; background: linear-gradient(135deg, #e7f8fa, #fff7d6); border-color: transparent; }
 .rebook-art { position: relative; width: 64px; height: 64px; border-radius: 18px; overflow: hidden; flex: none; background: var(--sun-50); }
 .rebook-art img, .rebook-art svg { width: 100%; height: 100%; object-fit: cover; }
+
+/* Staff alerts: event × channel switches */
+.alert-ev { border: 1px solid var(--line, #eee); border-radius: 16px; overflow: hidden; }
+.alert-ev-row { display: grid; grid-template-columns: 1fr 64px 64px; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--line, #eee); }
+.alert-ev-row:first-child { border-top: 0; }
+.alert-ev-row.head { background: var(--surface-2, #f6f6f4); font-size: 12px; font-weight: 700; }
+.alert-ev-row > :not(:first-child) { justify-self: center; }

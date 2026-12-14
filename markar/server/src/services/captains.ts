@@ -1,3 +1,4 @@
+import { forwardAlert } from "./alerts.js";
 import { one, pool, q, tx } from "../db/pool.js";
 import { AppError, bad, conflict } from "../lib/errors.js";
 import { haversineM, validLatLng } from "../lib/geo.js";
@@ -25,7 +26,7 @@ export async function mapCaptain(id: string) {
       WHERE c.id=$1`, [id]);
 }
 
-export async function setOnline(captainId: string, online: boolean, loc?: LocationInput) {
+export async function setOnline(captainId: string, online: boolean, loc?: LocationInput, why?: "auto") {
   const s = await getSettings();
   const cap = await one("SELECT * FROM captains WHERE id=$1", [captainId]);
   if (!cap) throw bad("not_found", "الحساب غير موجود");
@@ -48,6 +49,10 @@ export async function setOnline(captainId: string, online: boolean, loc?: Locati
     }
   });
   if (online && loc) await updateLocation(captainId, loc);
+  if (cap.is_online !== online) void forwardAlert(online ? "captain_online" : "captain_offline",
+    online ? `الكابتن ${cap.name ?? ""} صار متاح 🟢` : why === "auto" ? `انقطع موقع الكابتن ${cap.name ?? ""} 🔴` : `الكابتن ${cap.name ?? ""} طفّى وصار غير متاح 🔴`,
+    online ? "شغّل الموقع وصار يستقبل طلبات" : why === "auto" ? "ما وصلنا موقعه من فترة، فتحول غير متاح تلقائياً" : "",
+    { captain_id: captainId, ...(cap.branch_id ? { branch_id: cap.branch_id } : {}) });
   const mc = await mapCaptain(captainId);
   emitStaff(mc?.branch_id, "map:captain", mc);
   return { online };
@@ -118,7 +123,7 @@ export async function autoOfflineSilentCaptains() {
         AND NOT EXISTS (SELECT 1 FROM orders o WHERE (o.captain_id=c.id OR o.helper_id=c.id) AND o.status IN ('accepted','en_route','arrived','washing'))`,
     [s.captain.auto_offline_after_min]);
   for (const r of rows) {
-    await setOnline(r.id, false).catch(() => {});
+    await setOnline(r.id, false, undefined, "auto").catch(() => {});
     await notify({ to: { type: "captain", id: r.id }, kind: "auto_offline", title: "تم تحويلك إلى غير متاح",
       body: "لم يصلنا موقعك منذ مدة. افتح التطبيق وفعّل «متاح للعمل» لاستقبال الطلبات مجدداً", data: {} });
   }

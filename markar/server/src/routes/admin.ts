@@ -1,5 +1,6 @@
 import { familySummary } from "../services/family.js";
 import { reminderStats } from "../services/reminders.js";
+import { ALERT_EVENTS, alertChannels, alertStatus, forwardAlert, telegramToken } from "../services/alerts.js";
 import { Router, type Request } from "express";
 import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -787,6 +788,31 @@ adminRouter.post("/campaigns/:id/cancel", requirePerm("notifications.send"), asy
 
 // ----------------------------------------------------------------- settings
 adminRouter.get("/settings", async (_req, res) => res.json(await getSettings(pool)));
+// Staff alerts on Telegram / email: what's set up, a test message, and finding the Telegram chats that wrote to the bot.
+adminRouter.get("/alerts/status", requirePerm("settings.manage"), (_req, res) => {
+  res.json({ ...alertStatus(), events: ALERT_EVENTS });
+});
+adminRouter.post("/alerts/test", requirePerm("settings.manage"), async (req, res) => {
+  const b = parse(z.object({ channel: z.enum(["telegram", "email"]) }), req.body);
+  const ready = alertChannels();
+  if (!ready[b.channel]) throw bad("not_configured", b.channel === "telegram" ? "ضيف TELEGRAM_BOT_TOKEN بـ Render أولاً" : "ضيف GMAIL_USER و GMAIL_APP_PASSWORD بـ Render أولاً");
+  await forwardAlert("order_new", "رسالة تجربة من مركار ✅", "إذا وصلتك هاي الرسالة، فالإشعارات شغالة", {}, [b.channel]);
+  const last = alertStatus().last[b.channel];
+  if (!last?.ok) throw bad("send_failed", last?.error ? `ما وصلت: ${last.error}` : "ما وصلت — تأكد إن القناة مفعّلة وبيها محادثة أو إيميل");
+  res.json({ ok: true });
+});
+adminRouter.get("/alerts/telegram/chats", requirePerm("settings.manage"), async (_req, res) => {
+  if (!telegramToken()) throw bad("not_configured", "ضيف TELEGRAM_BOT_TOKEN بـ Render أولاً");
+  const r = await fetch(`https://api.telegram.org/bot${telegramToken()}/getUpdates?limit=100&allowed_updates=%5B%22message%22%2C%22my_chat_member%22%2C%22channel_post%22%5D`,
+    { signal: AbortSignal.timeout(10_000) }).then((x) => x.json()).catch(() => null) as any;
+  if (!r?.ok) throw bad("telegram_error", r?.description ? `تيليكرام: ${r.description}` : "ما گدرنا نوصل لتيليكرام");
+  const chats = new Map<string, { id: string; title: string; type: string }>();
+  for (const u of r.result ?? []) {
+    const c = u.message?.chat ?? u.my_chat_member?.chat ?? u.channel_post?.chat;
+    if (c?.id) chats.set(String(c.id), { id: String(c.id), title: c.title ?? [c.first_name, c.last_name].filter(Boolean).join(" ") ?? c.username ?? "", type: c.type });
+  }
+  res.json([...chats.values()]);
+});
 adminRouter.get("/reminders/stats", requirePerm("settings.manage"), async (req, res) => {
   res.json(await reminderStats(Math.min(Math.max(Number(req.query.days) || 30, 1), 365)));
 });
@@ -909,6 +935,20 @@ function checkSetting(key: string, v: any) {
     if (!Array.isArray(fees) || fees.length > 10 || fees.some((x: unknown) => typeof x !== "number" || !Number.isFinite(x) || x < 0 || x > 1_000_000))
       throw bad("setting_range", "سعر كل كابتن: رقم من 0 إلى 1,000,000");
     v.captain_fees = fees.map((x: number) => Math.round(x));
+  }
+  if (key === "alerts") {
+    num("rejects_count", 2, 50, "عدد الرفض اللي يطلع تنبيه"); num("rejects_window_min", 5, 1440, "خلال كم دقيقة");
+    if (String(v.telegram_chats).length > 500 || String(v.email_to).length > 500) throw bad("setting_range", "القائمة طويلة");
+    const mails = String(v.email_to).split(/[\s,;،]+/).filter(Boolean);
+    if (mails.some((m) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) || mails.length > 10) throw bad("setting_range", "اكتب إيميلات صحيحة (لحد 10) وافصل بينهن بفارزة");
+    const chats = String(v.telegram_chats).split(/[\s,;،]+/).filter(Boolean);
+    if (chats.some((c) => !/^(-?\d{3,20}|@[A-Za-z0-9_]{4,64})$/.test(c)) || chats.length > 10) throw bad("setting_range", "رقم محادثة تيليكرام غير صحيح");
+    const ev: Record<string, { telegram: boolean; email: boolean }> = {};
+    for (const [k, x] of Object.entries(v.events ?? {})) {
+      if (!ALERT_EVENTS.some((e) => e.key === k)) continue;
+      ev[k] = { telegram: !!(x as any)?.telegram, email: !!(x as any)?.email };
+    }
+    v.events = ev;
   }
   if (key === "reminders") {
     num("min_days", 1, 60, "أقل مدة بين الغسلات (يوم)"); num("max_days", 2, 120, "أكثر مدة بين الغسلات (يوم)");

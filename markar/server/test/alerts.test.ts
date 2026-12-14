@@ -1,0 +1,84 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { checkCaptainRejects, setAlertSenders } from "../src/services/alerts.js";
+import { Api, BAGHDAD, addVehicle, adminLogin, loginCustomer, near, one, onlineCaptain, q, resetCaptains, serviceId, setSetting, startServer, waitFor, type Ctx } from "./helpers.js";
+
+let ctx: Ctx;
+let admin: Api;
+const tg: { chat: string; html: string }[] = [];
+const mail: { to: string[]; subject: string; text: string }[] = [];
+
+beforeAll(async () => {
+  process.env.TELEGRAM_BOT_TOKEN = "123:test"; process.env.GMAIL_USER = "mrcar.alerts@gmail.com"; process.env.GMAIL_APP_PASSWORD = "abcd efgh ijkl mnop";
+  setAlertSenders({ telegram: async (chat, html) => { tg.push({ chat, html }); }, email: async (to, subject, _h, text) => { mail.push({ to, subject, text }); } });
+  ctx = await startServer(); admin = (await adminLogin(ctx.base)).api;
+  await setSetting("alerts", { telegram_enabled: true, telegram_chats: "111222333, -100444555", email_enabled: true, email_to: "boss@mrcar.iq", events: {} });
+});
+afterAll(async () => {
+  await setSetting("alerts", { telegram_enabled: false, telegram_chats: "", email_enabled: false, email_to: "", events: {} });
+  setAlertSenders(null);
+  delete process.env.TELEGRAM_BOT_TOKEN; delete process.env.GMAIL_USER; delete process.env.GMAIL_APP_PASSWORD;
+  await ctx.close();
+});
+const sentTg = (text: string) => tg.filter((m) => m.html.includes(text));
+
+describe("staff alerts on Telegram and email", () => {
+  it("sends order and captain events as they happen, to every chat", async () => {
+    await resetCaptains();
+    const cap = await onlineCaptain(ctx.base, admin, "كابتن التنبيه", near(150, 0).lat, near(150, 0).lng);
+    await waitFor(() => sentTg("كابتن التنبيه صار متاح").length === 2 || null, 3000, "online alert to both chats");
+    const c = await loginCustomer(ctx.base, "زبون التنبيه");
+    const car = await addVehicle(c.api);
+    const o = (await c.api.ok("POST", "/customer/orders", { vehicleId: car.id, serviceId: await serviceId("exterior"), paymentMethod: "cash", ...BAGHDAD })).order;
+    const m = await waitFor(() => sentTg(`طلب جديد ${o.order_no}`)[0], 3000, "new order alert");
+    expect(m.html).toContain(`/admin/orders/${o.id}`);
+    // A new order is Telegram-only by default: no email.
+    expect(mail.some((x) => x.subject.includes(o.order_no))).toBe(false);
+    const cur = await waitFor(async () => (await cap.api.ok("GET", "/captain/current")).offer, 3000, "offer");
+    await cap.api.ok("POST", `/captain/offers/${cur.offer.id}/accept`);
+    await cap.api.ok("POST", `/captain/orders/${o.id}/en-route`);
+    await waitFor(() => sentTg(`توجه للزبون — ${o.order_no}`).length || null, 3000, "en route alert");
+    await c.api.post(`/customer/orders/${o.id}/cancel`, { reason: "تجربة" });
+    await admin.post(`/admin/orders/${o.id}/cancel`, { reason: "تجربة التنبيهات" });
+  });
+
+  it("follows the per-event switches and emails what's switched on", async () => {
+    await setSetting("alerts", { events: { order_new: { telegram: false, email: true } } });
+    const c = await loginCustomer(ctx.base);
+    const car = await addVehicle(c.api);
+    const o = (await c.api.ok("POST", "/customer/orders", { vehicleId: car.id, serviceId: await serviceId("exterior"), paymentMethod: "cash", ...BAGHDAD })).order;
+    const e = await waitFor(() => mail.find((x) => x.subject.includes(o.order_no)), 3000, "email");
+    expect(e.to).toEqual(["boss@mrcar.iq"]);
+    expect(sentTg(o.order_no).length).toBe(0);
+    await c.api.post(`/customer/orders/${o.id}/cancel`, { reason: "تجربة" });
+    await setSetting("alerts", { events: {} });
+  });
+
+  it("warns once when a captain keeps declining", async () => {
+    await resetCaptains();
+    const cap = await onlineCaptain(ctx.base, admin, "كابتن الرفض", near(150, 0).lat, near(150, 0).lng);
+    const id = (await one("SELECT id FROM captains WHERE name='كابتن الرفض' ORDER BY created_at DESC LIMIT 1")).id;
+    const orders = await q("SELECT id FROM orders ORDER BY created_at DESC LIMIT 3");
+    for (let i = 0; i < 3; i++) await q("INSERT INTO dispatch_offers(order_id, captain_id, attempt, round, distance_m, status, expires_at, responded_at, decline_reason) VALUES ($1,$2,99,$3,100,'declined',now(),now(),'busy')", [orders[0].id, id, 90 + i]);
+    await checkCaptainRejects(id);
+    await checkCaptainRejects(id);
+    await waitFor(() => sentTg("كابتن الرفض رفض 3 طلبات").length === 2 || null, 3000, "rejects alert");
+    expect((await one("SELECT count(*)::int c FROM notifications WHERE kind='captain_rejects' AND data->>'captain_id'=$1", [id])).c).toBe(1);
+    await cap.api.post("/captain/availability", { online: false });
+    await waitFor(() => sentTg("كابتن الرفض طفّى").length === 2 || null, 3000, "offline alert");
+  });
+
+  it("lets staff check the setup, send a test, and refuses bad addresses", async () => {
+    const st = await admin.ok("GET", "/admin/alerts/status");
+    expect(st.configured).toEqual({ telegram: true, email: true });
+    expect(st.events.some((e: any) => e.key === "captain_offline")).toBe(true);
+    const before = tg.length;
+    await admin.ok("POST", "/admin/alerts/test", { channel: "telegram" });
+    expect(tg.length).toBe(before + 2);
+    expect((await admin.put("/admin/settings/alerts", { email_to: "not-an-email" })).status).toBe(400);
+    expect((await admin.put("/admin/settings/alerts", { telegram_chats: "abc" })).status).toBe(400);
+    // Without the bot token nothing is sent and the test says why.
+    delete process.env.TELEGRAM_BOT_TOKEN;
+    expect((await admin.post("/admin/alerts/test", { channel: "telegram" })).status).toBe(400);
+    process.env.TELEGRAM_BOT_TOKEN = "123:test";
+  });
+});

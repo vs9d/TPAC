@@ -56,7 +56,7 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
 const SECTIONS: [string, string, string][] = [["dispatch", "توزيع الطلبات", "Dispatch"], ["booking", "الحجز المسبق وساعات العمل", "Booking & hours"],
   ["sounds", "نغمات الإشعارات", "Notification sounds"], ["photos", "تصوير السيارة", "Car photos"], ["commission", "العمولة", "Commission"], ["orders", "الطلبات والدفع", "Orders & payment"], ["coverage", "التغطية", "Coverage"],
   ["captain", "الكباتن", "Captains"], ["captain_wallet", "محافظ الكباتن", "Captain wallets"], ["wallet", "محافظ الزبائن", "Customer wallets"], ["loyalty", "الولاء والنقاط", "Loyalty"],
-  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["family", "طلب العائلة", "Family order"], ["reminders", "التذكير الذكي", "Smart reminder"], ["stamps", "بطاقة الأختام", "Stamp card"], ["vehicle_fields", "معلومات سيارة الزبون", "Customer car details"], ["captain_documents", "مستمسكات الكابتن", "Captain documents"], ["store", "روابط المتاجر", "App stores"]];
+  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["family", "طلب العائلة", "Family order"], ["reminders", "التذكير الذكي", "Smart reminder"], ["alerts", "إشعارات الإدارة (تيليكرام والإيميل)", "Staff alerts (Telegram & email)"], ["stamps", "بطاقة الأختام", "Stamp card"], ["vehicle_fields", "معلومات سيارة الزبون", "Customer car details"], ["captain_documents", "مستمسكات الكابتن", "Captain documents"], ["store", "روابط المتاجر", "App stores"]];
 
 export function Settings() {
   const { data, error, reload } = useLoad<any>(api, "/admin/settings");
@@ -82,7 +82,8 @@ export function Settings() {
         {sec === "captain_documents" && <DocsEditor draft={draft} setDraft={setDraft} />}
         {sec === "family" && <FamilyEditor draft={draft} setDraft={setDraft} />}
         {sec === "reminders" && <ReminderStats draft={draft} />}
-        {sec !== "vehicle_fields" && sec !== "captain_documents" && sec !== "family" && Object.entries(draft)
+        {sec === "alerts" && <AlertsEditor draft={draft} setDraft={setDraft} saved={data.alerts} />}
+        {sec !== "vehicle_fields" && sec !== "captain_documents" && sec !== "family" && sec !== "alerts" && Object.entries(draft)
           .sort(([a], [b]) => sec !== "reminders" ? 0 : (Object.keys(labels).indexOf(a) + 1 || 99) - (Object.keys(labels).indexOf(b) + 1 || 99)).map(([k, v]) => {
           if (sec === "sounds" && k !== "enabled") return null;
           if (sec === "home_hero" && k === "image_url") return null;
@@ -458,6 +459,91 @@ const CAR_FIELDS: [string, string, string, string][] = [["make", "شركة ال�
   ["color", "اللون", "Colour", "أبيض"], ["plate", "رقم اللوحة", "Plate", "بغداد 12345"], ["nickname", "اسم مختصر", "Nickname", "سيارة العائلة"]];
 
 /** «طلب للعائلة»: on/off, the limits, and the price of each captain (the 1st, the 2nd, ...). */
+/** Staff alerts outside the control panel: Telegram and email, each event on or off per channel. */
+function AlertsEditor({ draft, setDraft, saved }: { draft: any; setDraft: (d: any) => void; saved: any }) {
+  const toast = useToast();
+  const st = useLoad<any>(api, "/admin/alerts/status");
+  const [chats, setChats] = useState<any[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const ev = (k: string, ch: "telegram" | "email", def: boolean) => draft.events?.[k]?.[ch] ?? def;
+  const setEv = (k: string, ch: "telegram" | "email", v: boolean, defs: any) =>
+    setDraft({ ...draft, events: { ...(draft.events ?? {}), [k]: { telegram: ev(k, "telegram", defs.telegram), email: ev(k, "email", defs.email), [ch]: v } } });
+  const test = async (channel: "telegram" | "email") => {
+    if (dirty) { toast.error(L("احفظ التغييرات أول، وبعدها جرّب", "Save your changes first, then test")); return; }
+    setBusy(channel);
+    try { await api.post("/admin/alerts/test", { channel }); toast.success(L("انرسلت رسالة التجربة ✅", "Test message sent ✅")); }
+    catch (e: any) { toast.error(e.message); } finally { setBusy(null); void st.reload(); }
+  };
+  const ok = st.data?.configured ?? {};
+  const last = st.data?.last ?? {};
+  const Status = ({ ch }: { ch: "telegram" | "email" }) => (
+    <div className="xs" style={{ marginTop: 4 }}>
+      {ok[ch] ? <span style={{ color: "var(--success, #16a34a)" }}>● {L("المفتاح موجود بالسيرفر", "Key set on the server")}</span>
+        : <span style={{ color: "var(--danger)" }}>● {ch === "telegram" ? L("ناقص TELEGRAM_BOT_TOKEN بـ Render", "TELEGRAM_BOT_TOKEN missing in Render") : L("ناقص GMAIL_USER و GMAIL_APP_PASSWORD بـ Render", "GMAIL_USER / GMAIL_APP_PASSWORD missing in Render")}</span>}
+      {last[ch] && <span className="muted"> · {last[ch].ok ? L("آخر إرسال نجح", "Last send OK") : L(`آخر إرسال فشل: ${last[ch].error ?? ""}`, `Last send failed: ${last[ch].error ?? ""}`)}</span>}
+    </div>);
+  const addChat = (id: string) => {
+    const cur = String(draft.telegram_chats ?? "").split(/[\s,;،]+/).filter(Boolean);
+    if (!cur.includes(id)) setDraft({ ...draft, telegram_chats: [...cur, id].join(", ") });
+  };
+  return (
+    <div className="stack">
+      <div className="card flat stack-sm">
+        <div className="row between">
+          <div><div className="small bold">✈️ {L("تيليكرام", "Telegram")}</div><div className="xs muted">{L("الإشعارات توصل لمحادثتك أو لمجموعة الإدارة بالتيليكرام فوراً", "Alerts arrive instantly in your chat or your staff group")}</div><Status ch="telegram" /></div>
+          <Switch on={!!draft.telegram_enabled} onChange={(x) => setDraft({ ...draft, telegram_enabled: x })} />
+        </div>
+        <Field label={L("أرقام المحادثات", "Chat IDs")} hint={L("دوس «دوّر على المحادثات» بعد ما تدز رسالة للبوت أو تضيفه للمجموعة. تكدر تضيف أكثر من وحدة بينهن فارزة", "Press «Find chats» after messaging the bot or adding it to a group. Separate several with commas")}>
+          <input className="input ltr" dir="ltr" value={draft.telegram_chats ?? ""} onChange={(e) => setDraft({ ...draft, telegram_chats: e.target.value })} placeholder="123456789, -1001234567890" />
+        </Field>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <Button size="sm" variant="secondary" loading={busy === "find"} disabled={!ok.telegram} onClick={async () => {
+            setBusy("find");
+            try { const r = await api.get("/admin/alerts/telegram/chats"); setChats(r); if (!r.length) toast.error(L("ماكو محادثات بعد — دز أي رسالة للبوت أو ضيفه للمجموعة، وبعدها دوّر مرة ثانية", "No chats yet — message the bot or add it to a group, then try again")); }
+            catch (e: any) { toast.error(e.message); } finally { setBusy(null); }
+          }}>{L("دوّر على المحادثات", "Find chats")}</Button>
+          <Button size="sm" variant="secondary" loading={busy === "telegram"} disabled={!ok.telegram} onClick={() => test("telegram")}>{L("إرسال تجربة", "Send a test")}</Button>
+        </div>
+        {chats?.length ? <div className="list">{chats.map((c) => (
+          <div key={c.id} className="list-row"><div className="grow"><div className="small bold">{c.title || c.id}</div><div className="xs muted ltr">{c.type === "private" ? L("محادثة خاصة", "Private chat") : L("مجموعة", "Group")} · {c.id}</div></div>
+            <Button size="sm" variant="primary" disabled={String(draft.telegram_chats ?? "").includes(c.id)} onClick={() => addChat(c.id)}>{L("إضافة", "Add")}</Button></div>))}</div> : null}
+      </div>
+
+      <div className="card flat stack-sm">
+        <div className="row between">
+          <div><div className="small bold">✉️ {L("الإيميل (جيميل)", "Email (Gmail)")}</div><div className="xs muted">{L("للأشياء المهمة، حتى يبقى عندك سجل بالإيميل", "For the important ones, so you keep a record by email")}</div><Status ch="email" /></div>
+          <Switch on={!!draft.email_enabled} onChange={(x) => setDraft({ ...draft, email_enabled: x })} />
+        </div>
+        <Field label={L("يوصل لـ", "Send to")} hint={L("إيميل واحد أو أكثر بينهن فارزة", "One or more, separated by commas")}>
+          <input className="input ltr" dir="ltr" type="email" multiple value={draft.email_to ?? ""} onChange={(e) => setDraft({ ...draft, email_to: e.target.value })} placeholder="you@gmail.com" />
+        </Field>
+        <div><Button size="sm" variant="secondary" loading={busy === "email"} disabled={!ok.email} onClick={() => test("email")}>{L("إرسال تجربة", "Send a test")}</Button></div>
+      </div>
+
+      <div>
+        <div className="small bold" style={{ marginBottom: 6 }}>{L("شنو يوصلك وين", "What goes where")}</div>
+        <div className="alert-ev">
+          <div className="alert-ev-row head"><span>{L("الحدث", "Event")}</span><span>✈️</span><span>✉️</span></div>
+          {(st.data?.events ?? []).map((e: any) => (
+            <div key={e.key} className="alert-ev-row">
+              <span className="small">{L(e.ar, e.en)}</span>
+              <Switch on={!!ev(e.key, "telegram", e.telegram)} onChange={(x) => setEv(e.key, "telegram", x, e)} />
+              <Switch on={!!ev(e.key, "email", e.email)} onChange={(x) => setEv(e.key, "email", x, e)} />
+            </div>))}
+        </div>
+      </div>
+
+      <div className="row wrap" style={{ gap: 12 }}>
+        <Field label={L("«كابتن يرفض هواي» إذا رفض أو ما رد على", "«Declines a lot» after")} hint={L("عدد الطلبات", "orders")}>
+          <input className="input ltr num" type="number" min={2} max={50} value={String(draft.rejects_count ?? 3)} onChange={(e) => setDraft({ ...draft, rejects_count: Number(e.target.value) || 0 })} /></Field>
+        <Field label={L("خلال (دقيقة)", "Within (minutes)")}>
+          <input className="input ltr num" type="number" min={5} max={1440} value={String(draft.rejects_window_min ?? 60)} onChange={(e) => setDraft({ ...draft, rejects_window_min: Number(e.target.value) || 0 })} /></Field>
+      </div>
+    </div>
+  );
+}
+
 /** The smart reminder's numbers for the last 30 days, and a preview of the notification. */
 function ReminderStats({ draft }: { draft: any }) {
   const { data } = useLoad<any>(api, "/admin/reminders/stats?days=30");

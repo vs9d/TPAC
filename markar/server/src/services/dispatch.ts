@@ -1,3 +1,4 @@
+import { checkCaptainRejects } from "./alerts.js";
 import { one, pool, q, tx, type Db } from "../db/pool.js";
 import { conflict } from "../lib/errors.js";
 import { radiusBox } from "../lib/geo.js";
@@ -142,7 +143,7 @@ async function markNoCaptain(orderId: string) {
       await broadcastOrder(pool, orderId);
       await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "لا يوجد كابتن متاح حالياً",
         body: "جميع الكباتن مشغولون الآن. يمكنك إعادة المحاولة أو إلغاء الطلب واسترداد المبلغ فوراً.", data: { order_id: orderId } });
-      await notifyAdmins("order_issue", `لم يُعثر على كابتن للطلب ${o.order_no}`, "يحتاج الطلب إلى تعيين يدوي أو متابعة مع الزبون", { order_id: orderId });
+      await notifyAdmins("order_unassigned", `لم يُعثر على كابتن للطلب ${o.order_no}`, "يحتاج الطلب إلى تعيين يدوي أو متابعة مع الزبون", { order_id: orderId });
     });
     return { state: "no_captain" };
   });
@@ -194,6 +195,7 @@ export async function declineOffer(captainId: string, offerId: string, reason?: 
   await addEvent(pool, offer.order_id, "offer_declined", "captain", captainId, cap?.name ?? null, { reason });
   const o = await one("SELECT order_no FROM orders WHERE id=$1", [offer.order_id]);
   await notifyAdmins("offer_declined", `رفض الكابتن ${cap?.name ?? ""} الطلب ${o?.order_no}`, "جاري تحويل الطلب لأقرب كابتن آخر", { order_id: offer.order_id });
+  void checkCaptainRejects(captainId).catch(() => {});
   await dispatchOrder(offer.order_id);
   return offer;
 }
@@ -210,6 +212,7 @@ export async function expireOffers() {
     await addEvent(pool, e.order_id, "offer_expired", "system", null, cap?.name ?? null, { captain_id: e.captain_id });
     const o = await one("SELECT order_no FROM orders WHERE id=$1", [e.order_id]);
     await notifyAdmins("offer_expired", `لم يستجب الكابتن ${cap?.name ?? ""} للطلب ${o?.order_no}`, "تم تحويل الطلب تلقائياً", { order_id: e.order_id });
+    void checkCaptainRejects(e.captain_id).catch(() => {});
   }
   return expired.length;
 }

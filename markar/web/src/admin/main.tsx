@@ -79,7 +79,8 @@ const TAB_LABEL: Record<string, [string, string]> = { "/": ["الرئيسية", 
   "/customers": ["الزبائن", "Customers"], "/map": ["الخريطة", "Map"], "/availability": ["المواعيد", "Bookings"], "/finance": ["المالية", "Finance"] };
 
 const ALERT_KINDS: Record<string, "info" | "error"> = { order_new: "info", order_accepted: "info", offer_declined: "info", offer_expired: "error", order_arrived: "info",
-  order_completed: "info", order_cancelled: "error", order_issue: "error", no_captain: "error", captain_signup: "info", captain_document: "info", withdrawal: "info", security: "error" };
+  order_completed: "info", order_cancelled: "error", order_issue: "error", no_captain: "error", captain_signup: "info", captain_document: "info", withdrawal: "info", security: "error",
+  order_unassigned: "error", order_late: "error", captain_rejects: "error", order_en_route: "info", booking_new: "info" };
 
 /** Opened from inside the mrcar customer app (see customer Profile): offer a way back and return there on sign-out. */
 const fromApp = () => new URLSearchParams(location.search).get("from") === "app" || sessionStorage.getItem("markar.ctl.from") === "app";
