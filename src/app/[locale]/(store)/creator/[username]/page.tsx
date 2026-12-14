@@ -13,6 +13,7 @@ import { ShareButtons } from "@/components/creators/share-buttons";
 import { FollowButton } from "@/components/creators/follow-button";
 import { CreatorViewTracker } from "@/components/creators/view-tracker";
 import { cdn } from "@/lib/cdn";
+import { VerifiedBadge } from "@/components/creators/verified-badge";
 
 export const revalidate = 120;
 
@@ -63,8 +64,9 @@ export default async function CreatorPage({ params }: { params: Promise<{ locale
             </div>
             <div className="min-w-0 flex-1 pb-2">
               <p className="eyebrow text-pine">TPAC Creator</p>
-              <h1 className="display text-3xl md:text-4xl">{c.display_name}</h1>
+              <h1 className="display flex items-center gap-2 text-3xl md:text-4xl"><span className="min-w-0 break-words">{c.display_name}</span>{c.is_verified && <VerifiedBadge locale={ar ? "ar" : "en"} className="size-7 md:size-8" />}</h1>
               <p className="text-sm text-mute" dir="ltr">@{c.username}</p>
+              {c.is_verified && <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[#1d9bf0]/10 px-3 py-1 text-xs font-bold text-[#1d9bf0]"><VerifiedBadge locale={ar ? "ar" : "en"} className="size-4" />{ar ? "مبدع موثّق من TPAC" : "Verified by TPAC"}</p>}
             </div>
             <div className="pb-2"><FollowButton creatorId={c.user_id} initial={following} followers={followers} username={c.username} /></div>
           </div>

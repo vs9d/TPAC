@@ -22,12 +22,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { IconButton } from "@/components/ui/icon-button";
 import { ErrorState } from "@/components/state";
 import { toast } from "@/components/ui/toast";
-import { Avatar, DesignTile } from "@/components/creators/bits";
+import { Avatar, DesignTile, VerifiedBadge, VERIFIED_BLUE } from "@/components/creators/bits";
 import { ReportMenu } from "@/components/report-menu";
 import { authorKey, useVisible } from "@/lib/moderation";
 
 interface Page {
-  creator: { user_id: string; username: string; display_name: string; bio: string | null; avatar_url: string | null; cover_url: string | null; socials: Record<string, string>; notice?: string | null };
+  creator: { user_id: string; username: string; display_name: string; bio: string | null; avatar_url: string | null; cover_url: string | null; socials: Record<string, string>; notice?: string | null; verified?: boolean };
   followers: number; following: boolean;
   items: { id: string; slug: string; title: string; price: number; image: string | null }[];
 }
@@ -90,8 +90,17 @@ export default function CreatorPage() {
             </View>
             <View style={{ alignItems: "center", marginTop: -52, gap: 6, paddingHorizontal: 16 }}>
               <Avatar src={cr.avatar_url} name={cr.display_name} size={96} ring />
-              <T v="title" center>{cr.display_name}</T>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+                <T v="title" center style={{ flexShrink: 1 }}>{cr.display_name}</T>
+                {cr.verified ? <VerifiedBadge size={22} /> : null}
+              </View>
               <T v="small" color="mute" style={{ writingDirection: "ltr" }}>@{cr.username}</T>
+              {cr.verified ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: "rgba(29,155,240,0.12)" }}>
+                  <VerifiedBadge size={15} />
+                  <T v="caption" style={{ color: VERIFIED_BLUE, fontWeight: "700" }}>{isAr ? "مبدع موثّق من TPAC" : "Verified by TPAC"}</T>
+                </View>
+              ) : null}
               <T v="small" color="mute">{formatNumber(d.followers, locale)} {isAr ? "متابع" : d.followers === 1 ? "follower" : "followers"} · {formatNumber(d.items.length, locale)} {isAr ? "تصميم" : "designs"}</T>
               {cr.notice ? (
                 <View accessibilityRole="alert" style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, alignSelf: "stretch", marginTop: 8, padding: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: c.danger, backgroundColor: c.dangerSoft }}>

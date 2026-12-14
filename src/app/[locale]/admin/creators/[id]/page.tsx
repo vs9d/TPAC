@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { PageHeader, Card, Pill } from "@/components/admin/ui";
 import { AdminForm, Input, Select, Textarea, Submit, Checkbox } from "@/components/admin/form";
 import { CreatorsTabs } from "@/components/admin/creators-tabs";
-import { setCreatorAutoApprove, setCreatorCommission, setCreatorNotice, setCreatorStatus, voidCreatorEarning } from "@/lib/actions/admin/creators";
+import { setCreatorAutoApprove, setCreatorCommission, setCreatorNotice, setCreatorStatus, setCreatorVerified, voidCreatorEarning } from "@/lib/actions/admin/creators";
 import { creatorBalance, CREATOR_ORDER_STATUS, getCreatorSettings, type Creator } from "@/lib/creators";
 import { creatorEarnings, creatorListings } from "@/lib/data/creators";
 import { STATUS_LABEL } from "@/lib/creator-labels";
@@ -139,6 +139,14 @@ export default async function AdminCreatorDetail({ params, searchParams }: { par
                 })}
               </ul>
             )}
+          </Card>
+          <Card title={t("التوثيق (العلامة الزرقاء)", "Verified (blue badge)")}>
+            <AdminForm action={setCreatorVerified} className="space-y-3">
+              <input type="hidden" name="id" value={c.user_id} />
+              <Checkbox name="verified" label={t("حساب موثّق ✓", "Verified account ✓")} defaultChecked={!!c.is_verified} />
+              <p className="text-xs text-mute">{t("تظهر علامة زرقاء جنب اسمه بصفحته وبقوائم المبدعين (الموقع والتطبيق)، ويا عبارة «مبدع موثّق من TPAC». توصله رسالة تهنئة.", "A blue badge shows next to their name on their page and in creator lists (website and app), with \"Verified by TPAC\". They get a congratulations message.")}</p>
+              <Submit variant="outline">{t("حفظ", "Save")}</Submit>
+            </AdminForm>
           </Card>
           <Card title={t("تنبيه بصفحته", "Notice on their page")}>
             <AdminForm action={setCreatorNotice} className="space-y-3">

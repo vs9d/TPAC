@@ -33,7 +33,7 @@ export async function creatorListings(creatorId: string, opts: { publishedOnly?:
 }
 
 /** What the public may see about a creator in a list: never sales, orders or views (those are private to the creator and staff). */
-export interface CreatorCard { user_id: string; username: string; display_name: string; avatar_url: string | null; cover_url: string | null; bio: string | null; designs: number }
+export interface CreatorCard { user_id: string; username: string; display_name: string; avatar_url: string | null; cover_url: string | null; bio: string | null; verified: boolean; designs: number }
 
 /**
  * Ranking of approved creators: pieces sold (this month or all time), then completed orders, then views.
@@ -44,7 +44,7 @@ export const topCreators = cache(async (range: "month" | "all" = "month", limit 
   const db = createAdminClient();
   const since = range === "month" ? new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString() : "2000-01-01";
   const [{ data: creators }, { data: earn }, { data: stats }, { data: listings }] = await Promise.all([
-    db.from("creators").select("user_id, username, display_name, avatar_url, cover_url, bio").eq("status", "approved"),
+    db.from("creators").select("*").eq("status", "approved"),
     db.from("creator_earnings").select("creator_id, quantity, order_id, status").neq("status", "void").gte("created_at", since),
     db.from("creator_stats_daily").select("creator_id, page_views, product_views").gte("day", since.slice(0, 10)),
     db.from("creator_products").select("creator_id").eq("status", "approved"),
@@ -58,7 +58,10 @@ export const topCreators = cache(async (range: "month" | "all" = "month", limit 
   }
   for (const s of (stats ?? []) as { creator_id: string; page_views: number; product_views: number }[]) get(s.creator_id).views += s.page_views + s.product_views;
   for (const l of (listings ?? []) as { creator_id: string }[]) get(l.creator_id).designs += 1;
-  return ((creators ?? []) as Omit<CreatorCard, "designs">[])
+  // only public fields leave this function (never phone, email or notes)
+  type Row = { user_id: string; username: string; display_name: string; avatar_url: string | null; cover_url: string | null; bio: string | null; is_verified?: boolean };
+  return ((creators ?? []) as Row[])
+    .map((r) => ({ user_id: r.user_id, username: r.username, display_name: r.display_name, avatar_url: r.avatar_url, cover_url: r.cover_url, bio: r.bio, verified: !!r.is_verified }))
     .map((c) => ({ c, a: get(c.user_id) }))
     .sort((x, y) => y.a.pieces - x.a.pieces || y.a.orders.size - x.a.orders.size || y.a.views - x.a.views || y.a.designs - x.a.designs)
     .slice(0, limit)

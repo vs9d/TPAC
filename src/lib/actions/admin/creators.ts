@@ -77,6 +77,25 @@ export async function setCreatorAutoApprove(_: ActionState, form: FormData): Pro
   return { ok: true, message: on ? "تفعّل ✓ وانرسلت رسالة للمبدع" : "انطفى ✓ وانرسلت رسالة للمبدع" };
 }
 
+/** The blue ✓ next to a creator's name (website + app). */
+export async function setCreatorVerified(_: ActionState, form: FormData): Promise<ActionState> {
+  const session = await assertAdmin();
+  const id = str(form.get("id"));
+  const on = bool(form.get("verified"));
+  if (!UUID.test(id)) return { ok: false, error: "validation" };
+  const db = createAdminClient();
+  const { data: c, error: readErr } = await db.from("creators").select("*").eq("user_id", id).maybeSingle();
+  if (readErr || !c) return { ok: false, error: "not_found" };
+  if (!("is_verified" in c)) return { ok: false, error: "run supabase/add-creator-verified.sql" };
+  if (!!c.is_verified === on) return { ok: true, message: "✓" };
+  const { error } = await db.from("creators").update({ is_verified: on, verified_at: on ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq("user_id", id);
+  if (error) return { ok: false, error: "generic" };
+  if (on) await notifyCreator(id, "مبروك 💙 حسابك صار موثّق", "صار جنب اسمك علامة التوثيق الزرقاء بصفحتك وبقوائم المبدعين، حتى يعرف الكل إنك مبدع موثّق من TPAC.", `/creator/${c.username}`, "account");
+  await logActivity(on ? "creator.verified_on" : "creator.verified_off", "creator", id, { by: session.userId });
+  refresh();
+  return { ok: true, message: on ? "انوثّق ✓ — العلامة الزرقاء تظهر بصفحته" : "انشالت علامة التوثيق" };
+}
+
 /** The red notice on a creator's public page (website + app). Empty clears it. */
 export async function setCreatorNotice(_: ActionState, form: FormData): Promise<ActionState> {
   const session = await assertStaff();

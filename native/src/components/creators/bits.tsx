@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import { BadgeCheck } from "lucide-react-native";
 import { router } from "expo-router";
 import { useI18n } from "@/lib/i18n";
 import { radius, useTheme } from "@/lib/theme";
@@ -11,7 +12,19 @@ import { Pressy } from "@/components/ui/pressy";
 import { ReportMenu } from "@/components/report-menu";
 import { authorKey, useVisible } from "@/lib/moderation";
 
-export interface CreatorCardData { user_id: string; username: string; display_name: string; avatar_url: string | null; cover_url: string | null; bio: string | null; designs: number }
+export interface CreatorCardData { user_id: string; username: string; display_name: string; avatar_url: string | null; cover_url: string | null; bio: string | null; verified?: boolean; designs: number }
+
+export const VERIFIED_BLUE = "#1d9bf0";
+
+/** The blue ✓ next to a verified creator's name. */
+export function VerifiedBadge({ size = 18 }: { size?: number }) {
+  const { isAr } = useI18n();
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={isAr ? "مبدع موثّق" : "Verified creator"}>
+      <BadgeCheck size={size} color="#ffffff" fill={VERIFIED_BLUE} />
+    </View>
+  );
+}
 
 /** Round photo, or the first letter on the brand colour. */
 export function Avatar({ src, name, size = 56, ring }: { src: string | null | undefined; name: string; size?: number; ring?: boolean }) {
@@ -37,7 +50,10 @@ export function CreatorCard({ c: cr, width }: { c: CreatorCardData; width: numbe
       <View style={{ height: 64, backgroundColor: c.ink }}>{cr.cover_url ? <Img src={cr.cover_url} style={StyleSheet.absoluteFill} /> : null}</View>
       <View style={{ alignItems: "center", marginTop: -30, paddingHorizontal: 10, paddingBottom: 14, gap: 4 }}>
         <Avatar src={cr.avatar_url} name={cr.display_name} size={60} ring />
-        <T v="label" center numberOfLines={1}>{cr.display_name}</T>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, maxWidth: "100%" }}>
+          <T v="label" center numberOfLines={1} style={{ flexShrink: 1 }}>{cr.display_name}</T>
+          {cr.verified ? <VerifiedBadge size={15} /> : null}
+        </View>
         <T v="caption" color="mute" center numberOfLines={1} style={{ writingDirection: "ltr" }}>@{cr.username}</T>
         <T v="caption" color="pine" center>{isAr ? `${cr.designs} تصميم` : `${cr.designs} designs`}</T>
       </View>

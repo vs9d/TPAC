@@ -2,6 +2,7 @@ import Link from "next/link";
 import { UserRound } from "lucide-react";
 import type { CreatorCard } from "@/lib/data/creators";
 import { cdn } from "@/lib/cdn";
+import { VerifiedBadge } from "@/components/creators/verified-badge";
 
 /** A creator in a list: cover, photo, name, @username and what they've done. */
 export function CreatorCardView({ c, locale, rank, stat }: { c: CreatorCard; locale: "ar" | "en"; rank?: number; stat?: string }) {
@@ -21,7 +22,7 @@ export function CreatorCardView({ c, locale, rank, stat }: { c: CreatorCard; loc
             <img src={cdn(c.avatar_url)} alt="" className="size-full object-cover" loading="lazy" />
           ) : <UserRound className="size-7 text-mute" aria-hidden="true" />}
         </div>
-        <p className="truncate pt-1 font-bold">{c.display_name}</p>
+        <p className="flex items-center gap-1 pt-1 font-bold"><span className="truncate">{c.display_name}</span>{c.verified && <VerifiedBadge locale={locale} className="size-4" />}</p>
         <p className="truncate text-xs text-mute" dir="ltr">@{c.username}</p>
         {stat && <p className="pt-1 text-xs font-semibold text-pine">{stat}</p>}
       </div>

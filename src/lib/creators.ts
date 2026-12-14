@@ -14,6 +14,7 @@ export interface Creator {
   auto_approve?: boolean;
   /** shown in red at the top of their public page (set by the team); null = none */
   public_notice?: string | null;
+  is_verified?: boolean;
 }
 export interface CreatorSettings {
   commission_mode: "percent" | "fixed"; commission_value: number; min_withdrawal: number; hold_days: number;
