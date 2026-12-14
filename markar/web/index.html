@@ -29,13 +29,25 @@
     })();</script>
     <!-- first open of a session: plain mrcar yellow until the opening animation takes over (no flash of another colour) -->
     <script>if (sessionStorage.getItem("markar.splash.seen")) document.documentElement.classList.add("seen");</script>
-    <style>.boot { position: fixed; inset: 0; background: #feca02; z-index: 5000; } .seen .boot, .landing .boot { display: none; }</style>
+    <style>
+      .boot { position: fixed; inset: 0; background: #feca02; z-index: 5000; display: grid; place-items: center; }
+      .landing .boot { display: none; }
+      /* later opens in the same session (a notification tap, the app reloading): a quiet loader instead of a blank page */
+      .seen .boot { background: #f4f4f2; }
+      .boot i { display: none; width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(11,11,12,.12); border-top-color: #0b0b0c; animation: boot-spin .8s linear infinite; }
+      .seen .boot i { display: block; }
+      .boot p { display: none; position: absolute; inset: auto 24px 18%; text-align: center; font: 600 15px/1.6 system-ui, Tahoma, sans-serif; color: #0b0b0c; }
+      .boot.slow p { display: block; }
+      .boot button { margin-top: 10px; min-height: 46px; padding: 0 22px; border: 0; border-radius: 999px; background: #0b0b0c; color: #feca02; font: 700 15px system-ui, Tahoma, sans-serif; }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+    </style>
     <link rel="preload" as="image" href="/img/wm/m.png" /><link rel="preload" as="image" href="/img/wm/r1.png" />
     <link rel="preload" as="image" href="/img/wm/c.png" /><link rel="preload" as="image" href="/img/wm/a.png" />
     <link rel="preload" as="image" href="/img/wm/r2.png" /><link rel="preload" as="image" href="/img/wm/smile.png" />
   </head>
   <body>
-    <div id="root"><div class="boot"></div></div>
+    <div id="root"><div class="boot" id="boot"><i></i><p>الاتصال بطيء… لحظات<br /><button type="button" onclick="location.reload()">إعادة المحاولة</button></p></div></div>
+    <script>setTimeout(function () { var b = document.getElementById("boot"); if (b) { b.classList.add("slow"); var i = b.querySelector("i"); if (i) i.style.display = "block"; } }, 10000);</script>
     <script type="module" src="/src/customer/main.tsx"></script>
   </body>
 </html>

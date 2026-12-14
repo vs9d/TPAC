@@ -36,7 +36,11 @@ export async function registerNativePush(api: Api, base: "/customer" | "/captain
     });
     await P.addListener("pushNotificationActionPerformed", (a: any) => {
       const url = a?.notification?.data?.url;
-      if (typeof url === "string" && url.startsWith("/")) location.href = url;
+      if (typeof url === "string" && url.startsWith("/")) {
+        // Open the page inside the running app when it listens (no full reload); otherwise load it.
+        const handled = !window.dispatchEvent(new CustomEvent("mrcar:navigate", { detail: url, cancelable: true }));
+        if (!handled) location.href = url;
+      }
     });
     await P.register();
     return "granted";

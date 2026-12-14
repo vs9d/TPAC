@@ -12,6 +12,12 @@ const ALLOWED = /^\/(order|gifts|orders|wallet|subscriptions|wheel|loyalty)(\?[\
 
 export function useNativeShortcuts() {
   const navigate = useNavigate();
+  // A tapped notification opens its page in place (see nativePush), instead of reloading the whole app.
+  useEffect(() => {
+    const go = (e: Event) => { const url = (e as CustomEvent<string>).detail; if (typeof url === "string" && url.startsWith("/")) { e.preventDefault(); navigate(url); } };
+    window.addEventListener("mrcar:navigate", go);
+    return () => window.removeEventListener("mrcar:navigate", go);
+  }, [navigate]);
   useEffect(() => {
     const P = plugin();
     if (!P) return;

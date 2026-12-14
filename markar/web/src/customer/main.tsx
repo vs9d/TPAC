@@ -1,7 +1,7 @@
 import { FamilyPage } from "./Family";
 import { ScrollTop, SwipeBack } from "../shared/nav";
 import { ServiceDetail } from "./ServiceDetail";
-import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
+import { Component, lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes, type Location } from "react-router-dom";
 import "../shared/styles.css";
@@ -85,6 +85,27 @@ function Root() {
   return <App />;
 }
 
+/** If a screen throws, show a way back instead of a blank page (with the error text, so a screenshot tells what broke). */
+class Crash extends Component<{ children: React.ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  componentDidCatch(error: Error) { console.error(error); }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="crash" dir="rtl">
+        <h2>صار خطأ بسيط</h2>
+        <p>دوس «إعادة المحاولة»، وإذا تكرر صوّر هالشاشة ودزها لنا.</p>
+        <button type="button" onClick={() => { location.href = "/"; }}>إعادة المحاولة</button>
+        <small dir="ltr">{String(this.state.error?.message || this.state.error).slice(0, 180)}</small>
+      </div>
+    );
+  }
+}
+
+// A file from an older version that is gone after an update: load the current version.
+window.addEventListener("vite:preloadError", () => location.reload());
+
 createRoot(document.getElementById("root")!).render(
-  <StrictMode><I18nProvider><ToastProvider><BrowserRouter><Root /></BrowserRouter></ToastProvider></I18nProvider></StrictMode>,
+  <StrictMode><Crash><I18nProvider><ToastProvider><BrowserRouter><Root /></BrowserRouter></ToastProvider></I18nProvider></Crash></StrictMode>,
 );
