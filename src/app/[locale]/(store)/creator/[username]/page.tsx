@@ -55,7 +55,7 @@ export default async function CreatorPage({ params }: { params: Promise<{ locale
           )}
         </div>
         <div className="container-x">
-          <div className="-mt-14 flex flex-wrap items-end gap-x-5 gap-y-3 md:-mt-16">
+          <div className="relative z-10 -mt-14 flex flex-wrap items-end gap-x-5 gap-y-3 md:-mt-16">
             <div className="grid size-28 shrink-0 place-items-center overflow-hidden rounded-full border-4 border-paper bg-bone md:size-32">
               {c.avatar_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
