@@ -60,6 +60,9 @@ function App() {
   );
 }
 
+// No text selection or copy menu on a long press (an app, not a web page).
+document.documentElement.classList.add("app-ui");
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode><I18nProvider><ToastProvider><BrowserRouter basename="/captain"><Splash tag="CAPTAIN" /><App /></BrowserRouter></ToastProvider></I18nProvider></StrictMode>,
 );

@@ -78,6 +78,8 @@ function Main({ authed }: { authed: boolean }) {
 }
 
 const Landing = lazy(() => import("./Landing"));
+// The app (not the landing page): no text selection or copy menu on a long press.
+if (!document.documentElement.classList.contains("landing")) document.documentElement.classList.add("app-ui");
 
 /** The bare address in a browser shows the landing page only (decided in index.html before anything paints); the store apps open the app. */
 function Root() {
