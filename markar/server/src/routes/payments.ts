@@ -5,6 +5,7 @@ import { notFound } from "../lib/errors.js";
 import { confirmPayment } from "../services/payments/index.js";
 import { alqasehGateway, alqasehLookup, fromOrderId } from "../services/payments/alqaseh.js";
 import { sandboxGateway, sandboxSign, sandboxVerify } from "../services/payments/sandbox.js";
+import { waylGateway, waylLookup } from "../services/payments/wayl.js";
 import { zaincashVerify } from "../services/payments/zaincash.js";
 
 export const paymentsRouter = Router();
@@ -69,5 +70,32 @@ paymentsRouter.post("/alqaseh/webhook", async (req, res) => {
   if (!alqasehGateway.available()) throw notFound();
   const b = req.body ?? {};
   await alqasehConfirm(String(b.payment_id ?? ""), String(b.order_id ?? "")).catch((e) => console.error("[alqaseh] webhook:", e?.message ?? e));
+  res.json({ ok: true });
+});
+
+// ---- Wayl: the redirect and the webhook only name the link; the server-to-server lookup decides ----
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function waylConfirm(referenceId: string) {
+  if (!UUID.test(referenceId)) return null;
+  const p = await one("SELECT id FROM payments WHERE gateway='wayl' AND id=$1", [referenceId]);
+  if (!p) return null;
+  const v = await waylLookup(p.id);
+  if (v.paymentId !== p.id) return null; // the gateway's record must point back at this payment
+  return confirmPayment(v);
+}
+const waylRef = (b: any) => String(b?.referenceId ?? b?.reference_id ?? b?.data?.referenceId ?? b?.data?.reference_id ?? "");
+
+paymentsRouter.get("/wayl/return", async (req, res) => {
+  if (!waylGateway.available()) throw notFound();
+  const ref = waylRef(req.query);
+  const p = await waylConfirm(ref).catch(() => null)
+    ?? (UUID.test(ref) ? await one("SELECT id, purpose, ref_id FROM payments WHERE gateway='wayl' AND id=$1", [ref]) : null);
+  if (!p) return res.redirect(303, `${config.publicUrl}/`);
+  res.redirect(303, returnTo(p));
+});
+
+paymentsRouter.post("/wayl/webhook", async (req, res) => {
+  if (!waylGateway.available()) throw notFound();
+  await waylConfirm(waylRef(req.body)).catch((e) => console.error("[wayl] webhook:", e?.message ?? e));
   res.json({ ok: true });
 });

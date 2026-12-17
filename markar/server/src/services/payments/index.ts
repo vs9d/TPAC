@@ -14,6 +14,7 @@ import { Effects, notify } from "../notify.js";
 import { afterPlaced, markOrderPaid } from "../orders.js";
 import { alqasehGateway, alqasehLookup } from "./alqaseh.js";
 import { sandboxGateway } from "./sandbox.js";
+import { waylGateway, waylLookup } from "./wayl.js";
 import { zaincashGateway } from "./zaincash.js";
 
 export type Checkout = { redirectUrl: string; gatewayRef: string | null };
@@ -26,7 +27,7 @@ export interface Gateway {
   createCheckout(p: { id: string; amount: number; description: string; returnUrl: string }): Promise<Checkout>;
 }
 
-const gateways: Record<string, Gateway> = { sandbox: sandboxGateway, zaincash: zaincashGateway, alqaseh: alqasehGateway };
+const gateways: Record<string, Gateway> = { sandbox: sandboxGateway, zaincash: zaincashGateway, alqaseh: alqasehGateway, wayl: waylGateway };
 
 export async function enabledGateways() {
   const rows = await q("SELECT key, name_ar, name_en, is_enabled, sort FROM payment_gateways ORDER BY sort");
@@ -110,9 +111,13 @@ export function gateway(key: string) { return gateways[key]; }
  */
 export async function refreshPayment(paymentId: string) {
   const p = await one("SELECT id, gateway, gateway_ref, status FROM payments WHERE id=$1", [paymentId]);
-  if (!p || !["created", "pending"].includes(p.status) || !p.gateway_ref) return;
+  if (!p || !["created", "pending"].includes(p.status) || (!p.gateway_ref && p.gateway !== "wayl")) return;
   if (p.gateway === "alqaseh" && alqasehGateway.available()) {
     const v = await alqasehLookup(p.gateway_ref);
+    if (v.paymentId === p.id) await confirmPayment(v);
+  }
+  if (p.gateway === "wayl" && waylGateway.available()) {
+    const v = await waylLookup(p.id);
     if (v.paymentId === p.id) await confirmPayment(v);
   }
 }

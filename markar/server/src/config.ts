@@ -58,6 +58,12 @@ export const config = {
     apiUrl: (process.env.ALQASEH_API_URL || "https://api-test.alqaseh.com/v1").trim().replace(/\/+$/, ""),
     payUrl: (process.env.ALQASEH_PAY_URL || "https://pay-test.alqaseh.com").trim().replace(/\/+$/, ""),
   },
+  // Wayl payment links. WAYL_ENV=test makes test links (no real money).
+  wayl: {
+    apiKey: (process.env.WAYL_API_KEY || "").trim(),
+    apiUrl: (process.env.WAYL_API_URL || "https://api.thewayl.com").trim().replace(/\/+$/, ""),
+    env: (process.env.WAYL_ENV || "live").trim().toLowerCase() === "test" ? "test" : "live",
+  },
   zaincash: {
     merchantId: process.env.ZAINCASH_MERCHANT_ID || "",
     secret: process.env.ZAINCASH_SECRET || "",
@@ -83,6 +89,7 @@ if (config.isProd) {
     config.jwtSecret.length < 32 && "JWT_SECRET shorter than 32 characters",
     config.otpSecret.length < 32 && "OTP_SECRET shorter than 32 characters",
     process.env.ALLOW_SANDBOX_GATEWAY === "true" && "ALLOW_SANDBOX_GATEWAY=true (test payments; delete it)",
+    !!config.wayl.apiKey && config.wayl.env === "test" && "WAYL_ENV=test (Wayl test links move no real money; set live before customers pay)",
     config.otpDevEcho && "OTP_DEV_ECHO=true (set false)",
     config.demoMode && "DEMO_MODE=true (set false)",
   ].filter(Boolean);
