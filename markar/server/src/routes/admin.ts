@@ -744,7 +744,7 @@ adminRouter.get("/finance/transactions", requirePerm("finance.view"), async (req
       GROUP BY t.id, o.order_no, ad.name ORDER BY t.created_at DESC LIMIT ${limit} OFFSET ${offset}`, [kind, term]));
 });
 adminRouter.get("/payments", requirePerm("finance.view"), async (_req, res) => {
-  res.json(await q(`SELECT p.id, p.purpose, p.ref_id, p.gateway, p.amount, p.status, p.gateway_ref, p.created_at, p.verified_at, u.name AS customer_name, u.phone AS customer_phone
+  res.json(await q(`SELECT p.id, p.purpose, p.ref_id, p.gateway, p.amount, p.status, p.gateway_ref, p.created_at, p.verified_at, p.raw->>'error' AS error, u.name AS customer_name, u.phone AS customer_phone
                      FROM payments p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC LIMIT 300`));
 });
 adminRouter.get("/gateways", requirePerm("payments.manage"), async (_req, res) => {

@@ -91,7 +91,7 @@ export function Payments() {
         <Table head={[L("التاريخ", "Date"), L("الزبون", "Customer"), L("الغرض", "Purpose"), L("البوابة", "Gateway"), L("المبلغ", "Amount"), L("الحالة", "Status"), L("مرجع البوابة", "Gateway ref"), L("تحقق", "Verified")]} empty={!data.length}>
           {data.map((p) => <tr key={p.id}><td className="xs">{dateTime(p.created_at)}</td><td>{p.customer_name || "—"}<div className="xs faint ltr" style={{ textAlign: "start" }}>{p.customer_phone}</div></td>
             <td>{p.purpose}{p.purpose === "order" && p.ref_id && <> • <Link className="link" to={`/orders/${p.ref_id}`}>{L("الطلب", "order")}</Link></>}</td><td>{p.gateway}</td><td className="num">{money(p.amount)}</td>
-            <td><Badge tone={PAY[p.status]}>{p.status}</Badge></td><td className="xs ltr">{p.gateway_ref ?? "—"}</td><td className="xs">{p.verified_at ? dateTime(p.verified_at) : "—"}</td></tr>)}
+            <td><Badge tone={PAY[p.status]}>{p.status}</Badge>{p.error && <div className="xs ltr" style={{ color: "var(--danger, #c0392b)", marginTop: 4, maxWidth: 320, whiteSpace: "normal", wordBreak: "break-word", textAlign: "start" }}>{p.error}</div>}</td><td className="xs ltr">{p.gateway_ref ?? "—"}</td><td className="xs">{p.verified_at ? dateTime(p.verified_at) : "—"}</td></tr>)}
         </Table>
       )}
     </>

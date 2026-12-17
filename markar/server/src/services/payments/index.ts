@@ -46,6 +46,7 @@ export async function startPayment(userId: string, purpose: "order" | "topup" | 
     await q("UPDATE payments SET gateway_ref=$2, checkout_url=$3, updated_at=now() WHERE id=$1", [p.id, co.gatewayRef, co.redirectUrl]);
     return { paymentId: p.id, checkoutUrl: co.redirectUrl };
   } catch (e: any) {
+    console.error(`[pay] ${gatewayKey} checkout failed:`, e?.message ?? e);
     await q("UPDATE payments SET status='failed', raw=$2, updated_at=now() WHERE id=$1", [p.id, JSON.stringify({ error: String(e?.message ?? e) })]);
     throw new AppError(502, "gateway_error", "تعذّر الاتصال ببوابة الدفع، حاول مجدداً أو اختر طريقة أخرى");
   }
