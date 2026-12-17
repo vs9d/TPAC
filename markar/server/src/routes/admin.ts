@@ -929,6 +929,7 @@ function checkSetting(key: string, v: any) {
     num("offer_timeout_sec", 10, 600, "مدة قبول الطلب (ثانية)");
   }
   if (key === "wheel") num("expiry_days", 1, 90, "صلاحية جوائز العجلة (يوم)");
+  if (key === "photos") num("retention_days", 0, 3650, "مدة حفظ الصور (يوم، 0 = دائماً)");
   if (key === "two_captains") num("helper_share_percent", 0, 100, "نصيب الكابتن الثاني (%)");
   if (key === "family") {
     num("max_cars", 2, 20, "أكثر عدد سيارات بالطلب");

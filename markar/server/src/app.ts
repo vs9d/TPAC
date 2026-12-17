@@ -1,7 +1,8 @@
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import jwt from "jsonwebtoken";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { config } from "./config.js";
@@ -33,7 +34,21 @@ export function createApp() {
   });
   app.use(express.json({ limit: "200kb" }));
   app.use(express.urlencoded({ extended: false, limit: "50kb" }));
+  // Counted per signed-in account, not per address: in Iraq a whole mobile carrier's customers share a few
+  // addresses, so a per-address limit would block them together. A token only counts as an account when its
+  // signature is ours (an expired one still names its owner); anything else, and signed-out traffic such as
+  // login codes, is counted per address.
   app.use("/api", rateLimit({ windowMs: 60_000, limit: config.isTest ? 100_000 : 600, standardHeaders: true, legacyHeaders: false,
+    keyGenerator: (req) => {
+      const h = req.headers.authorization;
+      if (h?.startsWith("Bearer ")) {
+        try {
+          const t = jwt.verify(h.slice(7), config.jwtSecret, { algorithms: ["HS256"], ignoreExpiration: true }) as jwt.JwtPayload;
+          if (t?.sub && t.typ) return `acct:${t.typ}:${t.sub}`;
+        } catch { /* not ours: per address */ }
+      }
+      return `ip:${ipKeyGenerator(req.ip ?? "")}`;
+    },
     handler: (req, res) => { void logSecurity("rate_limited", req, null, { limiter: "api" });
       res.status(429).json({ error: { code: "rate_limited", message: "طلبات كثيرة، حاول بعد قليل" } }); } }));
 

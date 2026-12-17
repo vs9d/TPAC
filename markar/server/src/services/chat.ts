@@ -23,7 +23,7 @@ export const chatOpen = (o: Order) => !!o.captain_id && OPEN.includes(o.status);
 
 export function serialize(m: any) {
   return { id: m.id, order_id: m.order_id, sender_type: m.sender_type, kind: m.kind, body: m.body, lat: m.lat, lng: m.lng,
-    url: m.kind === "photo" ? messagePhotoUrl(m.id) : null, created_at: m.created_at, read_at: m.read_at };
+    url: m.kind === "photo" && m.file_path ? messagePhotoUrl(m.id) : null, created_at: m.created_at, read_at: m.read_at };
 }
 
 /** The whole conversation, for staff: includes which messages were reported and why. */

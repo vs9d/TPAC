@@ -1,4 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { unlink } from "node:fs/promises";
+import { join } from "node:path";
 import { config } from "../config.js";
 import { q, type Db } from "../db/pool.js";
 import { getSettings } from "../lib/settings.js";
@@ -48,3 +50,22 @@ export async function orderPhotos(db: Db, order: { id: string; status: string },
 
 /** Notification tones shipped with the apps (web/public/sounds and inside the iOS/Android packages). */
 export const BUILTIN_SOUNDS = ["chime", "bell", "horn", "alert", "soft"] as const;
+
+/**
+ * Car photos and chat photos older than the operator's retention (Settings → Car photos) are deleted from
+ * disk, in batches, so the server's disk never fills. Chat messages stay, without their photo.
+ */
+export async function purgeOldPhotos(batch = 500) {
+  const days = Number((await getSettings()).photos?.retention_days ?? 0);
+  if (!Number.isFinite(days) || days <= 0) return 0;
+  const rm = (f: string | null) => (f && !f.includes("/") && !f.includes("..") ? unlink(join(config.uploadDir, "private", f)).catch(() => {}) : Promise.resolve());
+  const photos = await q<{ file_path: string }>(
+    `DELETE FROM order_photos WHERE id IN (SELECT id FROM order_photos WHERE created_at < now() - make_interval(days => $1) LIMIT $2)
+     RETURNING file_path`, [days, batch]);
+  const msgs = await q<{ file: string }>(
+    `UPDATE order_messages m SET file_path = NULL FROM (SELECT id, file_path FROM order_messages
+       WHERE kind='photo' AND file_path IS NOT NULL AND created_at < now() - make_interval(days => $1) LIMIT $2) old
+      WHERE m.id = old.id RETURNING old.file_path AS file`, [days, batch]);
+  for (const f of [...photos.map((p) => p.file_path), ...msgs.map((m) => m.file)]) await rm(f);
+  return photos.length + msgs.length;
+}

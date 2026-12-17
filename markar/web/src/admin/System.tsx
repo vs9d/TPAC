@@ -33,7 +33,7 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
     customer_change_until_min: ["يگدر الزبون يعدّل الموعد لحد (دقيقة قبله)", "Customer can reschedule until (min before)"],
     customer_cancel_until_min: ["يگدر الزبون يلغي الحجز لحد (دقيقة قبله)", "Customer can cancel until (min before)"],
     late_alert_min: ["تنبيه التأخير بعد (دقيقة)", "Late alert after (min)"], hours: ["أيام وساعات العمل", "Working days & hours"] },
-  photos: { enabled: ["تصوير السيارة قبل وبعد الغسيل", "Before/after car photos", "اختياري للكابتن ويگدر يتخطاه"], show_to_customer: ["إظهار الصور للزبون بعد انتهاء الغسلة", "Show photos to the customer when done"] },
+  photos: { enabled: ["تصوير السيارة قبل وبعد الغسيل", "Before/after car photos", "اختياري للكابتن ويگدر يتخطاه"], show_to_customer: ["إظهار الصور للزبون بعد انتهاء الغسلة", "Show photos to the customer when done"], retention_days: ["مدة حفظ الصور (يوم)", "Keep photos for (days)", "صور السيارات وصور المحادثة الأقدم من هالمدة تنحذف وحدها حتى ما يمتلي السيرفر. 0 = تبقى دائماً"] },
   sounds: { enabled: ["تشغيل أصوات التنبيه", "Alert sounds on"], new_order: ["نغمة الطلب الجديد", "New order tone"], important: ["نغمة التنبيهات المهمة", "Important alert tone"] },
   support: { phone: ["هاتف الدعم", "Support phone"], whatsapp: ["واتساب", "WhatsApp"], email: ["البريد", "Email"], hours_ar: ["ساعات الدعم (عربي)", "Hours (AR)"], hours_en: ["ساعات الدعم (إنجليزي)", "Hours (EN)"] },
   home_hero: { image_url: ["الصورة", "Picture"], title_ar: ["العنوان (عربي)", "Title (Arabic)", "فارغ = «احجز غسلة بمكانك»"], title_en: ["العنوان (إنجليزي)", "Title (English)"],

@@ -1,3 +1,5 @@
+import { shrinkForm } from "./shrink";
+
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
 }
@@ -74,7 +76,8 @@ export class Api {
   put<T = any>(p: string, b?: unknown) { return this.req<T>("PUT", p, b ?? {}); }
   patch<T = any>(p: string, b?: unknown) { return this.req<T>("PATCH", p, b ?? {}); }
   del<T = any>(p: string) { return this.req<T>("DELETE", p); }
-  upload<T = any>(p: string, form: FormData) { return this.req<T>("POST", p, undefined, { form }); }
+  /** Photos are shrunk on the phone first (see shrink.ts): the server keeps them on a small disk. */
+  async upload<T = any>(p: string, form: FormData) { return this.req<T>("POST", p, undefined, { form: await shrinkForm(form) }); }
 }
 
 export const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);

@@ -86,7 +86,7 @@ publicRouter.get("/files/messages/:id", async (req, res) => {
   const id = String(req.params.id);
   if (!/^[0-9a-f-]{36}$/.test(id) || !verifyMessagePhoto(id, String(req.query.exp ?? ""), String(req.query.sig ?? ""))) throw notFound();
   const p = await one("SELECT file_path, mime FROM order_messages WHERE id=$1 AND kind='photo'", [id]);
-  if (!p) throw notFound();
+  if (!p?.file_path) throw notFound(); // removed after the retention period
   res.setHeader("cache-control", "private, max-age=3600");
   res.type(p.mime ?? "image/jpeg").sendFile(resolve(join(config.uploadDir, "private", p.file_path)));
 });

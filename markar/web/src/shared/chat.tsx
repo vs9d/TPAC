@@ -164,6 +164,7 @@ export function OrderChat({ api, sock, base, orderId, side, peer, autoOpen }: {
             return (
               <div key={m.id} className={`bubble ${mine ? "mine" : "theirs"} k-${m.kind}`}>
                 {m.kind === "photo" && m.url && <a href={m.url} target="_blank" rel="noreferrer"><img src={m.url} alt={L("صورة", "Photo")} /></a>}
+                {m.kind === "photo" && !m.url && <span className="xs muted">{L("📷 صورة انحذفت بعد انتهاء مدة الحفظ", "📷 Photo removed after the retention period")}</span>}
                 {m.kind === "location" && m.lat != null && m.lng != null && (
                   <a className="chat-loc" href={mapsUrl(m.lat, m.lng)} target="_blank" rel="noreferrer"><MapPin size={16} /> {mine ? L("أرسلت موقعك", "You shared your location") : L("الموقع — افتح بالخريطة", "Location — open in maps")}</a>
                 )}

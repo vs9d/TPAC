@@ -1,6 +1,6 @@
-# mrcar on Render (Blueprint), paid always-on plans: Starter web service + Basic Postgres + a 1 GB disk for uploads.
+# mrcar on Render (Blueprint), paid always-on plans: Starter web service + Basic Postgres + a 5 GB disk for uploads.
 # Render → New → Blueprint → this repository (branch with this file) → fill ADMIN_EMAIL / ADMIN_PASSWORD → Apply.
-# Needs a payment card on the Render account. Roughly: web ~$7 + Postgres $6 + disk $0.25 a month.
+# Needs a payment card on the Render account. Roughly: web ~$7 + Postgres $6 + disk ~$1.25 a month.
 # DEMO: no SMS provider is configured yet, so the login code is shown on screen and the sandbox payment gateway is on.
 services:
   - type: web
@@ -16,7 +16,7 @@ services:
     disk:
       name: mrcar-uploads
       mountPath: /var/data
-      sizeGB: 1
+      sizeGB: 5
     envVars:
       - key: NODE_VERSION
         value: "22"
