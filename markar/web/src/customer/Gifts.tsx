@@ -179,8 +179,13 @@ function SendGift({ onSent }: { onSent: () => void }) {
         {what === "subscription" && <div className="stack-sm" style={{ marginTop: 14 }}>{plans.map((p) => (
           <button key={p.id} className={`tile row ${planId === p.id ? "on" : ""}`} style={{ width: "100%" }} onClick={() => setPlanId(p.id)}>
             <span className="grow" style={{ textAlign: "start" }}><b>{pick(p, "name")}</b><div className="xs muted">{L(`${p.washes} غسلات • ${p.duration_days} يوم`, `${p.washes} washes • ${p.duration_days} days`)}</div></span>
-            <b className="num">{money(p.price)}</b><span className="tick" />
-          </button>))}</div>}
+            <b className="num">{Object.keys(p.prices ?? {}).length ? (p.prices[vehicleTypeId ?? ""] ? money(p.prices[vehicleTypeId!]) : "—") : money(p.price)}</b><span className="tick" />
+          </button>))}
+          {plan && Object.keys(plan.prices ?? {}).length > 0 && <>
+            <div className="xs muted">{L("حجم سيارته", "Their car size")}</div>
+            <div className="row wrap" style={{ gap: 8 }}>{catalog?.vehicleTypes.filter((t) => plan.prices[t.id]).map((t) => <button key={t.id} className={`chip ${vehicleTypeId === t.id ? "on" : ""}`} onClick={() => setVehicleTypeId(t.id)}>{pick(t, "name")}</button>)}</div>
+          </>}
+        </div>}
         {what === "balance" && <div style={{ marginTop: 14 }}>
           <div className="xs muted" style={{ marginBottom: 8 }}>{L(`الحد الأدنى 1,000 د.ع والأعلى ${num(config?.gifts?.max_balance_gift ?? 0)} د.ع`, `From 1,000 to ${num(config?.gifts?.max_balance_gift ?? 0)} IQD`)}</div>
           <div className="gift-opts four">

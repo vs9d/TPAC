@@ -1412,3 +1412,19 @@ html.app-ui input, html.app-ui textarea, html.app-ui [contenteditable="true"], h
 .member-info b { text-align: end; font-weight: 700; }
 .member-renew { display: flex; gap: 10px; align-items: center; padding: 12px; border-radius: 16px; background: var(--surface-2, #f5f6f7); }
 .member-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.plans-period .seg { width: 100%; }
+.plans-period .seg button { flex: 1; padding: 11px; font-size: 15px; font-weight: 800; }
+.plans-off { margin-inline-start: 4px; padding: 1px 7px; border-radius: 999px; background: #14B8A6; color: #fff; font-size: 10.5px; font-weight: 900; vertical-align: 2px; }
+.plans-h { margin: 2px 0 10px; font-size: 17px; }
+.car-sizes { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 8px; }
+.car-size { all: unset; box-sizing: border-box; cursor: pointer; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 12px 6px; border-radius: 18px; text-align: center;
+  background: #fff; border: 2px solid transparent; box-shadow: 0 4px 14px rgba(31,42,48,.07); transition: border-color .15s, transform .15s; }
+.car-size .ic { width: 52px; height: 44px; display: grid; place-items: end center; color: #6b7a80; }
+.car-size b { font-size: 14px; line-height: 1.3; }
+.car-size small { font-size: 11px; color: var(--text-3); line-height: 1.35; }
+.car-size.on { border-color: #FECA02; background: #FFFBEA; transform: translateY(-2px); }
+.car-size.on .ic { color: #1F2A30; }
+.svc-pick { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; padding: 5px; border-radius: 18px; background: var(--surface-2, #eceeef); }
+.svc-pick button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px; border-radius: 14px; font-size: 14px; font-weight: 800; color: var(--text-3); text-align: center; }
+.svc-pick button.on { background: #1F2A30; color: #FECA02; box-shadow: 0 4px 10px rgba(0,0,0,.15); }
+.plan2-cta:disabled { opacity: .5; cursor: default; }

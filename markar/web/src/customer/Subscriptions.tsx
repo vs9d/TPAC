@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CalendarDays, CarFront, CreditCard, Droplets, Gift, History, Repeat, Sparkles, Ticket, Wallet as WalletIcon, Zap } from "lucide-react";
+import { CalendarDays, Car, CarFront, CreditCard, Droplets, Gift, History, Repeat, Sparkles, Ticket, Truck, Wallet as WalletIcon, Zap } from "lucide-react";
 import { uid } from "../shared/api";
 import { useLoad } from "../shared/hooks";
 import { date, dateTime, L, money, pick } from "../shared/i18n";
 import { statusLabel } from "../shared/status";
-import { Badge, Button, Empty, ErrorBox, Sheet, SkeletonCards, Switch, Tabs, useToast } from "../shared/ui";
+import { Badge, Button, Empty, ErrorBox, Segmented, Sheet, SkeletonCards, Switch, Tabs, useToast } from "../shared/ui";
 import { api, useData } from "./ctx";
 import { Page } from "./Shell";
 
@@ -20,7 +20,10 @@ export function Subscriptions() {
   const { data, loading, error, reload } = useLoad<{ subscriptions: any[] }>(api, "/customer/subscriptions");
   const credits = useLoad<any[]>(api, "/customer/credits");
   const { catalog } = useData();
-  const [buy, setBuy] = useState<any>(null);
+  const [buy, setBuy] = useState<{ plan: any; vt: number | null } | null>(null);
+  const [period, setPeriod] = useState<"month" | "year">("month");
+  const [vt, setVt] = useState<number | null>(null);
+  const [svcPick, setSvcPick] = useState<number | null>(null);
   const [log, setLog] = useState<any>(null);
   const toast = useToast();
   const nav = useNavigate();
@@ -45,6 +48,28 @@ export function Subscriptions() {
     const vals = ids.map((id) => Number(prices[id])).filter((n) => n > 0);
     return vals.length ? Math.min(...vals) * p.washes : 0;
   };
+  // ---- plan filters: period, car size, service
+  const plans: any[] = catalog?.plans ?? [];
+  const yearly = (p: any) => p.duration_days >= 300;
+  const perCar = (p: any) => Object.keys(p.prices ?? {}).length > 0;
+  const fits = (p: any, id: number | null) => id == null ? true : perCar(p) ? Number(p.prices[id]) > 0 : !(p.vehicle_type_ids ?? []).length || p.vehicle_type_ids.includes(id);
+  const priceFor = (p: any, id: number | null) => perCar(p) ? (id != null ? Number(p.prices[id]) || 0 : Math.min(...Object.values(p.prices).map(Number))) : p.price;
+  const periods = { month: plans.some((p) => !yearly(p)), year: plans.some(yearly) };
+  const inPeriod = plans.filter((p) => (period === "year") === yearly(p));
+  const sizes = (catalog?.vehicleTypes ?? []).filter((t) => inPeriod.some((p) => perCar(p) ? Number(p.prices[t.id]) > 0 : true));
+  const showSizes = inPeriod.some(perCar) || inPeriod.some((p) => (p.vehicle_type_ids ?? []).length);
+  const mainSvc = (p: any) => (p.service_ids ?? [])[0];
+  const svcIds = [...new Set(inPeriod.filter((p) => fits(p, vt)).map(mainSvc))].filter((x) => x != null);
+  const shown = inPeriod.filter((p) => fits(p, showSizes ? vt : null) && (svcPick == null || svcIds.length < 2 || mainSvc(p) === svcPick));
+  const myCars = useLoad<any[]>(api, "/customer/vehicles");
+  useEffect(() => { if (!periods.month && periods.year) setPeriod("year"); }, [plans.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Start on the customer's own car size, else the first size.
+  useEffect(() => {
+    if (vt != null && sizes.some((t) => t.id === vt)) return;
+    const mine = (myCars.data ?? []).map((c) => c.vehicle_type_id).find((id) => sizes.some((t) => t.id === id));
+    setVt(mine ?? sizes[0]?.id ?? null);
+  }, [sizes.map((t) => t.id).join(), myCars.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (svcIds.length && (svcPick == null || !svcIds.includes(svcPick))) setSvcPick(svcIds[0]); }, [svcIds.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Page title={L("الاشتراكات", "Subscriptions")}>
@@ -127,7 +152,7 @@ export function Subscriptions() {
                     <div className="grow"><div className="small bold">{pick(s.plan_snapshot, "name")}</div>
                       <div className="xs muted">{L(`استخدمت ${s.washes_total - s.remaining} من ${s.washes_total}`, `Used ${s.washes_total - s.remaining} of ${s.washes_total}`)} • {date(s.expires_at)}</div></div>
                     <Badge tone={st[2]}>{L(st[0], st[1])}</Badge>
-                    <Button size="sm" variant="secondary" onClick={() => { const p = catalog?.plans.find((x) => x.id === s.plan_id); if (p) setBuy(p); else toast.error(L("الباقة لم تعد متاحة", "Plan no longer available")); }}>{L("تجديد", "Renew")}</Button>
+                    <Button size="sm" variant="secondary" onClick={() => { const p = catalog?.plans.find((x) => x.id === s.plan_id); if (p) setBuy({ plan: p, vt: s.plan_snapshot.vehicle_type_id ?? null }); else toast.error(L("الباقة لم تعد متاحة", "Plan no longer available")); }}>{L("تجديد", "Renew")}</Button>
                   </div>); })}</div>
               </div>
             )}
@@ -140,10 +165,38 @@ export function Subscriptions() {
             <div className="grow"><b>{L("اشترك ووفّر على كل غسلة", "Subscribe and save on every wash")}</b>
               <small>{L("ادفع مرة وحدة، والغسلات تنخصم وحدها من تطلب.", "Pay once; washes are applied automatically when you book.")}</small></div>
           </div>
-          {(catalog?.plans ?? []).map((p) => {
-            const full = fullPrice(p);
-            const save = full > p.price ? Math.round((1 - p.price / full) * 100) : 0;
-            const tone = p.is_featured ? "ink" : ["sun", "aqua"][(catalog?.plans ?? []).filter((x) => !x.is_featured).indexOf(p) % 2];
+          {periods.month && periods.year && (
+            <div className="plans-period">
+              <Segmented value={period} onChange={setPeriod} options={[{ value: "month", label: L("شهري", "Monthly") }, { value: "year", label: <>{L("سنوي", "Yearly")} <span className="plans-off">{L("أوفر", "Best value")}</span></> }]} />
+            </div>
+          )}
+          {showSizes && sizes.length > 0 && (
+            <section>
+              <h3 className="plans-h">{L("اختار سيارتك", "Choose your car")}</h3>
+              <div className="car-sizes">
+                {sizes.map((t, i) => { const Icon = [Car, CarFront, Truck][Math.min(i, 2)]; return (
+                  <button key={t.id} className={`car-size ${vt === t.id ? "on" : ""}`} onClick={() => setVt(t.id)} aria-pressed={vt === t.id}>
+                    <span className="ic"><Icon size={i === 0 ? 22 : i === 1 ? 26 : 30} /></span>
+                    <b>{pick(t, "name")}</b>
+                    {t.examples_ar && <small>{pick(t, "examples")}</small>}
+                  </button>); })}
+              </div>
+            </section>
+          )}
+          {svcIds.length > 1 && (
+            <div className="svc-pick">
+              {svcIds.map((id) => <button key={id} className={svcPick === id ? "on" : ""} onClick={() => setSvcPick(id)}><Droplets size={16} />{pick(svc[id], "name")}</button>)}
+            </div>
+          )}
+          {shown.length === 0 && <Empty icon={<Ticket size={26} />} title={L("ماكو باقة بهالاختيار", "No plan for this choice")} text={L("جرّب حجم سيارة أو نوع غسيل ثاني.", "Try another car size or wash type.")} />}
+          {shown.map((p) => {
+            const car = showSizes ? vt : null;
+            const price = priceFor(p, car);
+            const one = car != null ? Number(svc[mainSvc(p)]?.prices?.[car]) || 0 : 0;
+            const full = car != null && one ? one * p.washes : fullPrice(p);
+            const save = full > price ? Math.round((1 - price / full) * 100) : 0;
+            const tone = p.is_featured ? "ink" : ["sun", "aqua"][shown.filter((x) => !x.is_featured).indexOf(p) % 2];
+            const months = Math.max(1, Math.round(p.duration_days / 30));
             return (
               <div key={p.id} className={`plan2 ${tone}`}>
                 <div className="plan2-head">
@@ -156,21 +209,22 @@ export function Subscriptions() {
                 </div>
                 <div className="plan2-body">
                   <div className="plan2-price">
-                    <b className="num">{money(p.price)}</b><span>/ {p.duration_days} {L("يوم", "days")}</span>
+                    <b className="num">{money(price)}</b><span>/ {yearly(p) ? L("سنة", "year") : p.duration_days >= 28 && p.duration_days <= 31 ? L("شهر", "month") : `${p.duration_days} ${L("يوم", "days")}`}</span>
                     {save >= 3 && <span className="plan2-save">{L(`وفّر ${save}%`, `Save ${save}%`)}</span>}
                   </div>
                   <div className="plan2-per">
-                    <span>{L("يعني", "That's")}</span><b className="num">{money(Math.round(p.price / Math.max(1, p.washes)))}</b><span>{L("للغسلة", "per wash")}</span>
+                    {yearly(p) && <><span>{L("يعني", "That's")}</span><b className="num">{money(Math.round(price / months))}</b><span>{L("بالشهر •", "a month •")}</span></>}
+                    <b className="num">{money(Math.round(price / Math.max(1, p.washes)))}</b><span>{L("للغسلة", "per wash")}</span>
                     {save >= 3 && <span className="was">{L("بدل", "instead of")} <s className="num">{money(Math.round(full / p.washes))}</s></span>}
                   </div>
                   <div className="plan2-perks">
                     <Perk icon={<Droplets size={16} />}>{svcOf(p.service_ids)}</Perk>
-                    <Perk icon={<CarFront size={16} />}>{carsOf(p.vehicle_type_ids)}</Perk>
+                    <Perk icon={<CarFront size={16} />}>{perCar(p) && car != null ? pick((catalog?.vehicleTypes ?? []).find((t) => t.id === car), "name") : carsOf(p.vehicle_type_ids)}</Perk>
                     <Perk icon={<CalendarDays size={16} />}>{L(`صالح ${p.duration_days} يوم من يوم الشراء`, `Valid ${p.duration_days} days from purchase`)}</Perk>
                     {p.is_renewable !== false && <Perk icon={<Repeat size={16} />}>{L("تكدر تخليه يتجدد وحده", "Can renew automatically")}</Perk>}
                     {p.terms_ar && <Perk icon={<Zap size={16} />}>{pick(p, "terms")}</Perk>}
                   </div>
-                  <button className="plan2-cta" onClick={() => setBuy(p)}>{L("اشترك الآن", "Subscribe")}</button>
+                  <button className="plan2-cta" disabled={!price} onClick={() => setBuy({ plan: p, vt: perCar(p) ? car : null })}>{L("اشترك الآن", "Subscribe")}</button>
                 </div>
               </div>
             );
@@ -187,7 +241,7 @@ export function Subscriptions() {
         </div>
       )}
 
-      <BuySheet plan={buy} onClose={() => setBuy(null)} onDone={() => { setBuy(null); setTab("mine"); void reload(); }} nav={nav} />
+      <BuySheet plan={buy?.plan} vt={buy?.vt ?? null} onClose={() => setBuy(null)} onDone={() => { setBuy(null); setTab("mine"); void reload(); }} nav={nav} />
       <Sheet open={!!log} onClose={() => setLog(null)} title={L("سجل الاستخدام", "Usage log")}>
         {!log?.usages.length ? <Empty icon={<History size={26} />} title={L("لم تُستخدم أي غسلة بعد", "No washes used yet")} /> : (
           <div className="list">{log.usages.map((u: any, i: number) => (
@@ -204,8 +258,10 @@ export function Subscriptions() {
 
 const Perk = ({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) => <div className="plan2-perk"><span className="ic">{icon}</span><span>{children}</span></div>;
 
-function BuySheet({ plan, onClose, onDone, nav }: { plan: any; onClose: () => void; onDone: () => void; nav: (p: string) => void }) {
-  const { config } = useData();
+function BuySheet({ plan, vt, onClose, onDone, nav }: { plan: any; vt: number | null; onClose: () => void; onDone: () => void; nav: (p: string) => void }) {
+  const { config, catalog } = useData();
+  const price: number = plan ? (Object.keys(plan.prices ?? {}).length ? Number(plan.prices[vt ?? ""]) || 0 : plan.price) : 0;
+  const car = (catalog?.vehicleTypes ?? []).find((t) => t.id === vt);
   const toast = useToast();
   const wallet = useLoad<any>(api, plan ? "/customer/me" : null, [plan?.id]);
   const [method, setMethod] = useState<"wallet" | "gateway">("wallet");
@@ -214,12 +270,13 @@ function BuySheet({ plan, onClose, onDone, nav }: { plan: any; onClose: () => vo
   useEffect(() => { if (plan) setKey(uid()); }, [plan]);
   const gws = config?.gateways ?? [];
   const balance = wallet.data?.wallet_balance ?? 0;
-  const short = method === "wallet" && plan && balance < plan.price;
+  const short = method === "wallet" && plan && balance < price;
 
   return (
     <Sheet open={!!plan} onClose={onClose} title={plan ? pick(plan, "name") : ""}>
       {plan && <div className="stack">
-        <div className="price-row total" style={{ borderTop: 0, paddingTop: 0 }}><span>{L("السعر", "Price")}</span><span className="num">{money(plan.price)}</span></div>
+        {car && <div className="price-row" style={{ borderTop: 0, paddingTop: 0 }}><span className="muted">{L("السيارة", "Car")}</span><span>{pick(car, "name")}</span></div>}
+        <div className="price-row total" style={{ borderTop: 0, paddingTop: 0 }}><span>{L("السعر", "Price")}</span><span className="num">{money(price)}</span></div>
         <button className={`tile ${method === "wallet" ? "on" : ""}`} style={{ width: "100%" }} onClick={() => setMethod("wallet")}>
           <WalletIcon size={18} /><span className="grow" style={{ textAlign: "start" }}>{L("المحفظة", "Wallet")}<div className="xs muted num">{L("الرصيد", "Balance")}: {money(balance)}</div></span><span className="tick" />
         </button>
@@ -235,11 +292,11 @@ function BuySheet({ plan, onClose, onDone, nav }: { plan: any; onClose: () => vo
         <Button variant="primary" size="lg" block loading={busy} disabled={!!short} onClick={async () => {
           setBusy(true);
           try {
-            const r = await api.post("/customer/subscriptions/buy", { planId: plan.id, method, gateway: method === "gateway" ? gws[0]?.key : undefined, requestKey: key });
+            const r = await api.post("/customer/subscriptions/buy", { planId: plan.id, method, gateway: method === "gateway" ? gws[0]?.key : undefined, requestKey: key, vehicleTypeId: vt ?? undefined });
             if (r.checkoutUrl) { location.href = r.checkoutUrl; return; }
             toast.success(L("تم تفعيل اشتراكك 🎉", "Subscription activated 🎉")); onDone();
           } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
-        }}>{L(`ادفع ${money(plan.price)}`, `Pay ${money(plan.price)}`)}</Button>
+        }}>{L(`ادفع ${money(price)}`, `Pay ${money(price)}`)}</Button>
       </div>}
     </Sheet>
   );

@@ -102,10 +102,10 @@ publicRouter.get("/catalog", async (req, res) => {
   const branchId = req.query.lat != null && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
     ? await branchAt(pool, lat, lng) : null;
   const [vehicleTypes, services, prices, plans, banners, tiers, rewards, faqs, own, off] = await Promise.all([
-    q("SELECT id, key, name_ar, name_en, icon FROM vehicle_types WHERE is_active ORDER BY sort, id"),
+    q("SELECT id, key, name_ar, name_en, icon, examples_ar, examples_en FROM vehicle_types WHERE is_active ORDER BY sort, id"),
     q("SELECT id, key, kind, name_ar, name_en, description_ar, description_en, duration_min, image_url, badge_ar, badge_en, extra_captain_fee FROM services WHERE is_active ORDER BY sort, id"),
     q("SELECT service_id, vehicle_type_id, price FROM service_prices"),
-    q(`SELECT id, name_ar, name_en, description_ar, description_en, price, washes, duration_days, vehicle_type_ids, service_ids, terms_ar, terms_en,
+    q(`SELECT id, name_ar, name_en, description_ar, description_en, price, prices, washes, duration_days, vehicle_type_ids, service_ids, terms_ar, terms_en,
               is_featured, is_renewable, is_giftable FROM subscription_plans WHERE is_active AND deleted_at IS NULL ORDER BY sort, id`),
     q(`SELECT * FROM banners WHERE is_active AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at > now()) ORDER BY sort, id`),
     q("SELECT id, key, name_ar, name_en, min_points, discount_percent, points_multiplier, color, perks_ar, perks_en FROM loyalty_tiers ORDER BY min_points"),

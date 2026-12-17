@@ -13,16 +13,18 @@ export function Plans() {
   return <CrudPage path="plans" perm="subscriptions.manage" title={L("باقات الاشتراك", "Subscription plans")} sub={L("الحذف يوقف الباقة للبيع فقط؛ الاشتراكات المباعة تبقى سارية", "Deleting stops sales only; sold subscriptions stay valid")}
     fields={[{ name: "name_ar", label: L("الاسم بالعربية", "Arabic name"), required: true, half: true }, { name: "name_en", label: L("الاسم بالإنجليزية", "English name"), required: true, half: true },
       { name: "description_ar", label: L("الوصف بالعربية", "Description (AR)"), type: "textarea", nullable: true }, { name: "description_en", label: L("الوصف بالإنجليزية", "Description (EN)"), type: "textarea", nullable: true },
-      { name: "price", label: L("السعر (د.ع)", "Price (IQD)"), type: "number", required: true }, { name: "washes", label: L("عدد الغسلات", "Washes"), type: "number", default: 4 },
-      { name: "duration_days", label: L("المدة (يوم)", "Duration (days)"), type: "number", default: 30 }, { name: "sort", label: L("الترتيب", "Sort"), type: "number" },
-      { name: "vehicle_type_ids", label: L("أنواع السيارات المشمولة (فارغ = الكل)", "Covered vehicle types (empty = all)"), type: "multi", options: types },
+      { name: "price", label: L("السعر (د.ع)", "Price (IQD)"), type: "number", required: true, hint: L("إذا حطيت سعر لكل حجم سيارة تحت، هذا السعر ما ينستخدم", "Not used when prices per car size are set below") }, { name: "washes", label: L("عدد الغسلات", "Washes"), type: "number", default: 4 },
+      { name: "duration_days", label: L("المدة (يوم)", "Duration (days)"), type: "number", default: 30, hint: L("30 = شهري، 365 = سنوي", "30 = monthly, 365 = yearly") }, { name: "sort", label: L("الترتيب", "Sort"), type: "number" },
+      { name: "prices", label: L("السعر حسب حجم السيارة (د.ع)", "Price per car size (IQD)"), type: "map", options: types,
+        hint: L("الزبون يختار حجم سيارته ويدفع سعرها، والباقة تشمل هالحجم بس. اتركها فارغة حتى تستخدم السعر الواحد فوك.", "The customer picks a car size and pays its price; the plan then covers that size only. Leave empty to use the single price above.") },
+      { name: "vehicle_type_ids", label: L("أنواع السيارات المشمولة (فارغ = الكل)", "Covered vehicle types (empty = all)"), type: "multi", options: types, hint: L("للسعر الواحد بس", "Only for the single price") },
       { name: "service_ids", label: L("الخدمات المشمولة", "Covered services"), type: "multi", options: services },
       { name: "terms_ar", label: L("الشروط بالعربية", "Terms (AR)"), type: "textarea", nullable: true }, { name: "terms_en", label: L("الشروط بالإنجليزية", "Terms (EN)"), type: "textarea", nullable: true },
       { name: "is_featured", label: L("مميزة", "Featured"), type: "bool", default: false }, { name: "is_renewable", label: L("قابلة للتجديد", "Renewable"), type: "bool" },
       { name: "is_giftable", label: L("قابلة للإهداء", "Giftable"), type: "bool" }, { name: "is_active", label: L("متاحة للبيع", "On sale"), type: "bool" }]}
-    columns={[{ label: L("الباقة", "Plan"), render: (r) => <b>{pick(r, "name")} {r.is_featured && <Badge tone="aqua">★</Badge>}</b> }, { label: L("السعر", "Price"), render: (r) => <span className="num">{money(r.price)}</span> },
-      { label: L("الغسلات", "Washes"), render: (r) => r.washes }, { label: L("المدة", "Duration"), render: (r) => `${r.duration_days} ${L("يوم", "d")}` },
-      { label: L("سعر الغسلة", "Per wash"), render: (r) => <span className="num">{money(r.price / r.washes)}</span> }, { label: L("الحالة", "Status"), render: (r) => <OnOff on={r.is_active} /> }]} />;
+    columns={[{ label: L("الباقة", "Plan"), render: (r) => <b>{pick(r, "name")} {r.is_featured && <Badge tone="aqua">★</Badge>}</b> }, { label: L("السعر", "Price"), render: (r) => { const ps = Object.values(r.prices ?? {}).map(Number); return <span className="num">{ps.length ? `${money(Math.min(...ps))} – ${money(Math.max(...ps))}` : money(r.price)}</span>; } },
+      { label: L("الغسلات", "Washes"), render: (r) => r.washes }, { label: L("المدة", "Duration"), render: (r) => r.duration_days >= 300 ? L("سنوي", "Yearly") : r.duration_days >= 28 && r.duration_days <= 31 ? L("شهري", "Monthly") : `${r.duration_days} ${L("يوم", "d")}` },
+      { label: L("سعر الغسلة", "Per wash"), render: (r) => { const ps = Object.values(r.prices ?? {}).map(Number); return <span className="num">{money((ps.length ? Math.min(...ps) : r.price) / r.washes)}</span>; } }, { label: L("الحالة", "Status"), render: (r) => <OnOff on={r.is_active} /> }]} />;
 }
 
 export function SoldSubscriptions() {

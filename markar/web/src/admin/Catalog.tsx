@@ -10,8 +10,10 @@ const nameFields = (): FieldDef[] => [{ name: "name_ar", label: L("الاسم ب
 export function VehicleTypes() {
   return <CrudPage path="vehicle-types" perm="catalog.manage" title={L("أنواع السيارات", "Vehicle types")} sub={L("تُستخدم لتسعير كل خدمة حسب فئة السيارة", "Each service is priced per vehicle type")}
     fields={[{ name: "key", label: L("المعرّف (إنجليزي)", "Key"), required: true, half: true }, ...nameFields(), { name: "icon", label: L("الأيقونة", "Icon"), default: "car", half: true },
+      { name: "examples_ar", label: L("أمثلة سيارات بالعربية", "Example cars (AR)"), nullable: true, half: true, hint: L("مثلاً: كورولا، K5، سوناتا", "e.g. Corolla, K5, Sonata") },
+      { name: "examples_en", label: L("أمثلة سيارات بالإنجليزية", "Example cars (EN)"), nullable: true, half: true },
       { name: "sort", label: L("الترتيب", "Sort"), type: "number" }, { name: "is_active", label: L("مفعّل", "Active"), type: "bool" }]}
-    columns={[{ label: L("الاسم", "Name"), render: (r) => <b>{pick(r, "name")}</b> }, { label: L("المعرّف", "Key"), render: (r) => <code>{r.key}</code> }, { label: L("الحالة", "Status"), render: (r) => <OnOff on={r.is_active} /> }]} />;
+    columns={[{ label: L("الاسم", "Name"), render: (r) => <><b>{pick(r, "name")}</b>{r.examples_ar && <div className="xs muted">{pick(r, "examples")}</div>}</> }, { label: L("المعرّف", "Key"), render: (r) => <code>{r.key}</code> }, { label: L("الحالة", "Status"), render: (r) => <OnOff on={r.is_active} /> }]} />;
 }
 
 export function Services() {

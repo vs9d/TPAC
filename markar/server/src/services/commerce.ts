@@ -20,28 +20,45 @@ export async function activeSubscriptions(db: Db, userId: string) {
              WHERE s.user_id=$1 AND s.status='active' AND s.expires_at > now() ORDER BY s.expires_at`, [userId], db);
 }
 
+/**
+ * A plan priced by car size costs the chosen car type's price and then covers that car type only.
+ * A plan without per-car prices keeps its single price and its own list of car types.
+ */
+export function planPrice(plan: any, vehicleTypeId?: number | null) {
+  const prices: Record<string, number> = plan.prices ?? {};
+  if (Object.keys(prices).length) {
+    const p = vehicleTypeId != null ? Number(prices[String(vehicleTypeId)]) : NaN;
+    if (!Number.isFinite(p) || p <= 0) throw bad("vehicle_type_required", "اختار حجم سيارتك حتى نحسب سعر الباقة");
+    return { price: Math.trunc(p), vehicle_type_ids: [Number(vehicleTypeId)], vehicle_type_id: Number(vehicleTypeId) as number | null };
+  }
+  return { price: Number(plan.price), vehicle_type_ids: plan.vehicle_type_ids as number[], vehicle_type_id: null as number | null };
+}
+
 /** Creates the subscription and moves its price into deferred revenue (released wash by wash). */
 export async function grantSubscription(c: pg.PoolClient, userId: string, planId: number, source: "purchase" | "gift" | "admin" | "renewal",
-  fundingAccount: string, key: string, giftId?: string) {
+  fundingAccount: string, key: string, giftId?: string, vehicleTypeId?: number | null, paid?: number) {
   const plan = await one("SELECT * FROM subscription_plans WHERE id=$1 AND deleted_at IS NULL", [planId], c);
   if (!plan) throw notFound("الباقة غير موجودة");
-  const unit = Math.floor(plan.price / plan.washes);
-  const breakage = plan.price - unit * plan.washes; // rounding remainder is recognised immediately
+  const pp = planPrice(plan, vehicleTypeId);
+  // What was actually paid wins (a gift bought before a price change), else today's price.
+  const price = paid ?? pp.price;
+  const unit = Math.floor(price / plan.washes);
+  const breakage = price - unit * plan.washes; // rounding remainder is recognised immediately
   const sub = await one(
     `INSERT INTO customer_subscriptions(user_id, plan_id, plan_snapshot, washes_total, unit_value, expires_at, source, gift_id)
      VALUES ($1,$2,$3,$4,$5, now() + make_interval(days => $6), $7, $8) RETURNING *`,
-    [userId, plan.id, JSON.stringify({ name_ar: plan.name_ar, name_en: plan.name_en, price: plan.price, washes: plan.washes,
-      duration_days: plan.duration_days, vehicle_type_ids: plan.vehicle_type_ids, service_ids: plan.service_ids, is_renewable: plan.is_renewable }),
+    [userId, plan.id, JSON.stringify({ name_ar: plan.name_ar, name_en: plan.name_en, price, washes: plan.washes,
+      duration_days: plan.duration_days, vehicle_type_ids: pp.vehicle_type_ids, vehicle_type_id: pp.vehicle_type_id, service_ids: plan.service_ids, is_renewable: plan.is_renewable }),
       plan.washes, unit, plan.duration_days, source, giftId ?? null], c);
-  if (plan.price > 0) {
+  if (price > 0) {
     await post(c, { kind: "subscription_purchase", key, description: `اشتراك ${plan.name_ar}`, meta: { subscription_id: sub.id },
-      entries: [{ account: fundingAccount, amount: -plan.price }, { account: await sys(c, "deferred_revenue"), amount: unit * plan.washes },
+      entries: [{ account: fundingAccount, amount: -price }, { account: await sys(c, "deferred_revenue"), amount: unit * plan.washes },
         { account: await sys(c, "company_revenue"), amount: breakage }] });
   }
-  return { sub, plan };
+  return { sub, plan, price };
 }
 
-export async function buySubscriptionWithWallet(userId: string, planId: number, requestKey: string) {
+export async function buySubscriptionWithWallet(userId: string, planId: number, requestKey: string, vehicleTypeId?: number | null) {
   const s = await getSettings();
   const fx = new Effects();
   const sub = await tx(async (c) => {
@@ -49,7 +66,7 @@ export async function buySubscriptionWithWallet(userId: string, planId: number, 
     if (!plan) throw bad("plan_unavailable", "الباقة غير متاحة");
     const done = await one("SELECT meta->>'subscription_id' AS id FROM ledger_transactions WHERE idempotency_key=$1", [`sub:${userId}:${requestKey}`], c);
     if (done) return one("SELECT * FROM customer_subscriptions WHERE id=$1", [done.id], c);
-    const { sub } = await grantSubscription(c, userId, planId, "purchase", await walletOf(c, userId), `sub:${userId}:${requestKey}`);
+    const { sub } = await grantSubscription(c, userId, planId, "purchase", await walletOf(c, userId), `sub:${userId}:${requestKey}`, undefined, vehicleTypeId);
     if (s.loyalty.enabled && s.loyalty.subscription_bonus > 0) {
       await addPoints(c, userId, s.loyalty.subscription_bonus, "subscription", sub.id, `مكافأة اشتراك ${plan.name_ar}`);
     }
@@ -99,7 +116,7 @@ export async function subscriptionHousekeeping() {
         await tx(async (c) => {
           const plan = await one("SELECT * FROM subscription_plans WHERE id=$1 AND is_active AND is_renewable AND deleted_at IS NULL", [sub.plan_id], c);
           if (!plan) throw bad("plan_unavailable", "الباقة لم تعد متاحة");
-          const { sub: n } = await grantSubscription(c, sub.user_id, sub.plan_id, "renewal", await walletOf(c, sub.user_id), `sub:${sub.id}:renewal`);
+          const { sub: n } = await grantSubscription(c, sub.user_id, sub.plan_id, "renewal", await walletOf(c, sub.user_id), `sub:${sub.id}:renewal`, undefined, sub.plan_snapshot.vehicle_type_id ?? null);
           await q("UPDATE customer_subscriptions SET auto_renew=true WHERE id=$1", [n.id], c);
         });
         await notify({ to: { type: "customer", id: sub.user_id }, kind: "subscription", title: "تم تجديد اشتراكك تلقائياً", body: sub.plan_snapshot.name_ar, data: {} });
@@ -135,7 +152,8 @@ export async function priceGift(db: Db, g: GiftInput) {
   if (g.kind === "subscription") {
     const plan = await one("SELECT * FROM subscription_plans WHERE id=$1 AND is_active AND is_giftable AND deleted_at IS NULL", [g.planId], db);
     if (!plan) throw bad("plan_unavailable", "هذه الباقة غير متاحة كهدية");
-    return { amount: plan.price, unit: plan.price, quantity: 1, plan };
+    const { price } = planPrice(plan, g.vehicleTypeId);
+    return { amount: price, unit: price, quantity: 1, plan };
   }
   const quantity = g.kind === "package" ? Math.floor(g.quantity ?? 2) : 1;
   if (g.kind === "package" && (quantity < 2 || quantity > 20)) throw bad("quantity_invalid", "عدد الغسلات في الباقة من 2 إلى 20");
@@ -203,7 +221,7 @@ export async function claimGift(userId: string, giftId: string) {
       await post(c, { kind: "gift_claim", key: `gift:${g.id}:claim`, description: "استلام هدية رصيد",
         entries: [{ account: liability, amount: -g.amount }, { account: await walletOf(c, userId), amount: g.amount }] });
     } else if (g.kind === "subscription") {
-      await grantSubscription(c, userId, g.plan_id, "gift", liability, `gift:${g.id}:claim`, g.id);
+      await grantSubscription(c, userId, g.plan_id, "gift", liability, `gift:${g.id}:claim`, g.id, g.vehicle_type_id, Number(g.amount));
     } else {
       await post(c, { kind: "gift_claim", key: `gift:${g.id}:claim`, description: "استلام هدية غسلات",
         entries: [{ account: liability, amount: -g.amount }, { account: await sys(c, "deferred_revenue"), amount: g.amount }] });

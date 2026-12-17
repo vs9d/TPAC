@@ -55,7 +55,7 @@ export const OnOff = ({ on }: { on: boolean }) => <Badge tone={on ? "success" : 
 
 // --------------------------------------------------------- generic CRUD page
 export type FieldDef = {
-  name: string; label: string; type?: "text" | "textarea" | "number" | "bool" | "select" | "multi" | "date" | "color";
+  name: string; label: string; type?: "text" | "textarea" | "number" | "bool" | "select" | "multi" | "date" | "color" | "map";
   options?: { value: any; label: string }[]; required?: boolean; hint?: string; default?: any; nullable?: boolean; half?: boolean;
 };
 export type Column = { label: string; render: (row: any) => ReactNode };
@@ -112,7 +112,7 @@ export function CrudForm({ open, row, fields, title, onClose, onSave }: { open: 
     setF(Object.fromEntries(fields.map((d) => {
       const v = row?.[d.name];
       if (v !== undefined && v !== null) return [d.name, d.type === "date" ? String(v).slice(0, 10) : v];
-      return [d.name, d.default ?? (d.type === "bool" ? true : d.type === "multi" ? [] : d.type === "number" ? (d.nullable ? null : 0) : d.nullable ? null : "")];
+      return [d.name, d.default ?? (d.type === "bool" ? true : d.type === "multi" ? [] : d.type === "map" ? {} : d.type === "number" ? (d.nullable ? null : 0) : d.nullable ? null : "")];
     })));
   }
   if (!open && key !== null) setKey(null);
@@ -127,6 +127,8 @@ export function CrudForm({ open, row, fields, title, onClose, onSave }: { open: 
             let v = f[d.name];
             if (d.type === "number") v = v === "" || v == null ? (d.nullable ? null : 0) : Number(v);
             if ((d.type === "text" || d.type === "textarea" || d.type === "date" || d.type === "select") && v === "" && d.nullable) v = null;
+            // A number per option: empty boxes are left out.
+            if (d.type === "map") v = Object.fromEntries(Object.entries(v ?? {}).filter(([, x]) => x !== "" && x != null && Number(x) > 0).map(([k, x]) => [k, Number(x)]));
             return [d.name, v];
           }));
           await onSave(body);
@@ -140,6 +142,10 @@ export function CrudForm({ open, row, fields, title, onClose, onSave }: { open: 
                   : d.type === "bool" ? <div><Switch on={!!f[d.name]} onChange={(v) => set(d.name, v)} /></div>
                   : d.type === "select" ? <select className="input" value={f[d.name] ?? ""} onChange={(e) => { const o = d.options!.find((x) => String(x.value) === e.target.value); set(d.name, o ? o.value : null); }}>
                       {d.nullable && <option value="">—</option>}{d.options!.map((o) => <option key={String(o.value)} value={String(o.value)}>{o.label}</option>)}</select>
+                  : d.type === "map" ? <div className="grid-2">{d.options!.map((o) => (
+                      <label key={String(o.value)} className="stack-sm small"><span className="muted">{o.label}</span>
+                        <input className="input ltr num" type="number" min={0} value={f[d.name]?.[o.value] ?? ""} placeholder="—"
+                          onChange={(e) => set(d.name, { ...(f[d.name] ?? {}), [o.value]: e.target.value })} /></label>))}</div>
                   : d.type === "multi" ? <div className="row wrap">{d.options!.map((o) => {
                       const on = (f[d.name] ?? []).includes(o.value);
                       return <button type="button" key={String(o.value)} className={`chip ${on ? "on" : ""}`} onClick={() => set(d.name, on ? f[d.name].filter((x: any) => x !== o.value) : [...(f[d.name] ?? []), o.value])}>{o.label}</button>;

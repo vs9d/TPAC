@@ -112,30 +112,37 @@ function AdjustSheet({ kind, onClose, customerId, plans, onDone }: { kind: "wall
   const [dir, setDir] = useState<"add" | "sub">("add");
   const [amount, setAmount] = useState(0);
   const [planId, setPlanId] = useState<number | null>(null);
+  const [vtId, setVtId] = useState<number | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState(uid());
   const toast = useToast();
-  const { me } = useAdmin();
+  const { me, catalog } = useAdmin();
+  const plan = plans.find((p) => p.id === planId);
+  const sizes = Object.keys(plan?.prices ?? {}).map(Number);
   const reset = () => { setAmount(0); setReason(""); setDir("add"); setKey(uid()); };
   return (
     <Sheet open={!!kind} onClose={() => { reset(); onClose(); }} title={kind === "wallet" ? L("تعديل رصيد المحفظة", "Adjust wallet") : kind === "points" ? L("تعديل النقاط", "Adjust points") : L("منح اشتراك", "Grant subscription")}>
       <div className="stack">
         {kind === "sub" ? (
-          <Field label={L("الباقة", "Plan")}><select className="input" value={planId ?? ""} onChange={(e) => setPlanId(Number(e.target.value) || null)}><option value="">—</option>{plans.map((p) => <option key={p.id} value={p.id}>{pick(p, "name")} — {money(p.price)}</option>)}</select></Field>
+          <Field label={L("الباقة", "Plan")}><select className="input" value={planId ?? ""} onChange={(e) => setPlanId(Number(e.target.value) || null)}><option value="">—</option>{plans.map((p) => <option key={p.id} value={p.id}>{pick(p, "name")}{Object.keys(p.prices ?? {}).length ? "" : ` — ${money(p.price)}`}</option>)}</select></Field>
         ) : <>
           <Segmented value={dir} onChange={setDir} options={[{ value: "add", label: L("إضافة", "Add") }, { value: "sub", label: L("خصم", "Deduct") }]} />
           <Field label={kind === "wallet" ? L("المبلغ (د.ع)", "Amount (IQD)") : L("عدد النقاط", "Points")}><input className="input ltr num" inputMode="numeric" value={amount || ""} onChange={(e) => setAmount(Number(e.target.value.replace(/\D/g, "")))} /></Field>
         </>}
+        {kind === "sub" && sizes.length > 0 && (
+          <Field label={L("حجم السيارة", "Car size")}><select className="input" value={vtId ?? ""} onChange={(e) => setVtId(Number(e.target.value) || null)}><option value="">—</option>
+            {sizes.map((id) => { const t = (catalog?.vehicleTypes ?? []).find((x: any) => x.id === id); return <option key={id} value={id}>{t ? pick(t, "name") : id} — {money(plan.prices[id])}</option>; })}</select></Field>
+        )}
         <Field label={L("السبب (إلزامي، يظهر في سجل التدقيق)", "Reason (required, audited)")}><textarea className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
         <div className="xs muted">{L(`سيُسجَّل الإجراء باسم ${me?.name}`, `Recorded under ${me?.name}`)}</div>
-        <Button variant="primary" loading={busy} disabled={reason.trim().length < 3 || (kind === "sub" ? !planId : amount <= 0)} onClick={async () => {
+        <Button variant="primary" loading={busy} disabled={reason.trim().length < 3 || (kind === "sub" ? !planId || (sizes.length > 0 && !vtId) : amount <= 0)} onClick={async () => {
           setBusy(true);
           try {
             const signed = dir === "add" ? amount : -amount;
             if (kind === "wallet") await api.post(`/admin/customers/${customerId}/wallet-adjust`, { amount: signed, reason, requestKey: key });
             else if (kind === "points") await api.post(`/admin/customers/${customerId}/points-adjust`, { points: signed, reason });
-            else await api.post(`/admin/customers/${customerId}/subscription`, { planId, reason });
+            else await api.post(`/admin/customers/${customerId}/subscription`, { planId, reason, vehicleTypeId: sizes.length ? vtId : undefined });
             toast.success(L("تم التنفيذ", "Done")); reset(); onDone();
           } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
         }}>{L("تأكيد", "Confirm")}</Button>

@@ -13,7 +13,7 @@ import { bad, notFound } from "../lib/errors.js";
 import { getSettings } from "../lib/settings.js";
 import { homeReminder } from "../services/reminders.js";
 import { parse, z, zId, zLat, zLng } from "../lib/validate.js";
-import { activeSubscriptions, buySubscriptionWithWallet, claimGift, giftLabel, priceGift, redeemReward, sendGift, setAutoRenew } from "../services/commerce.js";
+import { activeSubscriptions, buySubscriptionWithWallet, claimGift, giftLabel, planPrice, priceGift, redeemReward, sendGift, setAutoRenew } from "../services/commerce.js";
 import { statement, walletBalance, walletOf } from "../services/ledger.js";
 import { forAudience, loadOrder, orderEvents } from "../services/orderView.js";
 import { cancelOrder, createOrder, listOrderTrail, rateOrder, reportIssue, rescheduleOrder, retrySearch } from "../services/orders.js";
@@ -384,11 +384,12 @@ customerRouter.get("/subscriptions", async (req, res) => {
 });
 customerRouter.post("/subscriptions/buy", async (req, res) => {
   const b = parse(z.object({ planId: z.coerce.number().int(), method: z.enum(["wallet", "gateway"]), gateway: z.string().optional(),
-    requestKey: z.string().min(8).max(80) }), req.body);
-  if (b.method === "wallet") return res.status(201).json({ subscription: await buySubscriptionWithWallet(uid(req), b.planId, b.requestKey) });
+    requestKey: z.string().min(8).max(80), vehicleTypeId: z.coerce.number().int().optional() }), req.body);
+  if (b.method === "wallet") return res.status(201).json({ subscription: await buySubscriptionWithWallet(uid(req), b.planId, b.requestKey, b.vehicleTypeId) });
   const plan = await one("SELECT * FROM subscription_plans WHERE id=$1 AND is_active AND deleted_at IS NULL", [b.planId]);
   if (!plan) throw bad("plan_unavailable", "الباقة غير متاحة");
-  res.json(await startPayment(uid(req), "subscription", String(plan.id), plan.price, b.gateway ?? "", `اشتراك ${plan.name_ar}`));
+  const pp = planPrice(plan, b.vehicleTypeId);
+  res.json(await startPayment(uid(req), "subscription", pp.vehicle_type_id ? `${plan.id}:${pp.vehicle_type_id}` : String(plan.id), pp.price, b.gateway ?? "", `اشتراك ${plan.name_ar}`));
 });
 customerRouter.patch("/subscriptions/:id/auto-renew", async (req, res) => {
   await setAutoRenew(uid(req), String(req.params.id), !!req.body?.on);

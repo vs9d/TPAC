@@ -89,7 +89,9 @@ export async function confirmPayment(v: Verified) {
       const live = await markOrderPaid(c, p.ref_id, p.id, p.amount);
       if (live) fx.add(() => afterPlaced(p.ref_id));
     } else if (p.purpose === "subscription") {
-      const { sub, plan } = await grantSubscription(c, p.user_id, Number(p.ref_id), "purchase", clearing, `payment:${p.id}`);
+      // ref "planId" or "planId:vehicleTypeId" for a plan priced by car size; the paid amount is what the plan costs.
+      const [planId, vt] = String(p.ref_id).split(":").map(Number);
+      const { sub, plan } = await grantSubscription(c, p.user_id, planId, "purchase", clearing, `payment:${p.id}`, undefined, vt || null, p.amount);
       const s = await getSettings(c);
       if (s.loyalty.enabled && s.loyalty.subscription_bonus > 0) await addPoints(c, p.user_id, s.loyalty.subscription_bonus, "subscription", sub.id, `مكافأة اشتراك ${plan.name_ar}`);
       fx.add(() => notify({ to: { type: "customer", id: p.user_id }, kind: "subscription", title: "تم تفعيل اشتراكك 🎉", body: plan.name_ar, data: { subscription_id: sub.id } }));

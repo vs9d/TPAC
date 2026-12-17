@@ -319,8 +319,8 @@ adminRouter.post("/customers/:id/points-adjust", requirePerm("customers.manage")
   res.json({ ok: true });
 });
 adminRouter.post("/customers/:id/subscription", requirePerm("customers.manage"), async (req, res) => {
-  const b = parse(z.object({ planId: z.coerce.number().int(), reason: z.string().trim().min(3) }), req.body);
-  const r = await tx(async (c) => grantSubscription(c, String(req.params.id), b.planId, "admin", await sys(c, "promo_expense"), `admin-sub:${randomUUID()}`));
+  const b = parse(z.object({ planId: z.coerce.number().int(), reason: z.string().trim().min(3), vehicleTypeId: z.coerce.number().int().optional() }), req.body);
+  const r = await tx(async (c) => grantSubscription(c, String(req.params.id), b.planId, "admin", await sys(c, "promo_expense"), `admin-sub:${randomUUID()}`, undefined, b.vehicleTypeId));
   await audit(pool, req, "subscription.grant", "customer", String(req.params.id), null, { planId: b.planId }, b.reason);
   res.json(r.sub);
 });
@@ -601,7 +601,8 @@ const ts = z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{
 
 crud("vehicle-types", "vehicle_types", "catalog.manage", [
   { name: "key", schema: t(2, 30) }, { name: "name_ar", schema: t() }, { name: "name_en", schema: t() }, { name: "icon", schema: t(1, 30) },
-  { name: "sort", schema: z.coerce.number().int() }, { name: "is_active", schema: z.boolean() }], { orderBy: "sort, id" });
+  { name: "sort", schema: z.coerce.number().int() }, { name: "is_active", schema: z.boolean() },
+  { name: "examples_ar", schema: opt(t(0, 200)) }, { name: "examples_en", schema: opt(t(0, 200)) }], { orderBy: "sort, id" });
 crud("services", "services", "catalog.manage", [
   { name: "key", schema: t(2, 30) }, { name: "kind", schema: z.enum(["main", "addon"]) }, { name: "name_ar", schema: t() }, { name: "name_en", schema: t() },
   { name: "description_ar", schema: opt(t(0, 1000)) }, { name: "description_en", schema: opt(t(0, 1000)) }, { name: "duration_min", schema: z.coerce.number().int().min(1) },
@@ -627,7 +628,8 @@ crud("plans", "subscription_plans", "subscriptions.manage", [
   { name: "duration_days", schema: z.coerce.number().int().min(1).max(366) }, { name: "vehicle_type_ids", schema: z.array(z.coerce.number().int()) },
   { name: "service_ids", schema: z.array(z.coerce.number().int()).min(1) }, { name: "terms_ar", schema: opt(t(0, 2000)) }, { name: "terms_en", schema: opt(t(0, 2000)) },
   { name: "is_featured", schema: z.boolean() }, { name: "is_active", schema: z.boolean() }, { name: "is_renewable", schema: z.boolean() },
-  { name: "is_giftable", schema: z.boolean() }, { name: "sort", schema: z.coerce.number().int() }], { orderBy: "sort, id", softDelete: true });
+  { name: "is_giftable", schema: z.boolean() }, { name: "sort", schema: z.coerce.number().int() },
+  { name: "prices", schema: z.record(z.string().regex(/^\d+$/), z.coerce.number().int().min(0).max(100_000_000)).default({}), json: true }], { orderBy: "sort, id", softDelete: true });
 crud("loyalty-tiers", "loyalty_tiers", "loyalty.manage", [
   { name: "key", schema: t(2, 30) }, { name: "name_ar", schema: t() }, { name: "name_en", schema: t() }, { name: "min_points", schema: z.coerce.number().int().min(0) },
   { name: "discount_percent", schema: z.coerce.number().min(0).max(50) }, { name: "points_multiplier", schema: z.coerce.number().min(1).max(5) },
