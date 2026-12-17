@@ -12,11 +12,144 @@ public struct CapacitorView: UIViewControllerRepresentable {
 
 /// Registers the app's own plugin(s) once the bridge exists.
 class MrcarBridgeViewController: CAPBridgeViewController {
+    private var urlObservation: NSKeyValueObservation?
+    private let outsideBar = OutsidePageBar()
+    private var appInsetBehavior: UIScrollView.ContentInsetAdjustmentBehavior = .never
+
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(ExternalLinksPlugin())
         bridge?.registerPluginInstance(LiveActivityPlugin())
         bridge?.registerPluginInstance(AppIconPlugin())
         bridge?.registerPluginInstance(ShortcutsPlugin())
+
+        // Payment pages (Wayl, Al Qaseh…) open inside the WebView and have no way back to the app.
+        // While the WebView shows a page outside the app's own server, a bar with «رجوع» sits on top.
+        guard let webView = webView else { return }
+        outsideBar.onBack = { [weak self] in self?.backToApp() }
+        outsideBar.isHidden = true
+        outsideBar.translatesAutoresizingMaskIntoConstraints = false
+        webView.addSubview(outsideBar)
+        NSLayoutConstraint.activate([
+            outsideBar.topAnchor.constraint(equalTo: webView.topAnchor),
+            outsideBar.leadingAnchor.constraint(equalTo: webView.leadingAnchor),
+            outsideBar.trailingAnchor.constraint(equalTo: webView.trailingAnchor),
+            // While the bar shows, the screen's safe area grows by the bar's height (below), so it ends exactly there.
+            outsideBar.bottomAnchor.constraint(equalTo: webView.safeAreaLayoutGuide.topAnchor),
+        ])
+        urlObservation = webView.observe(\.url, options: [.initial, .new]) { [weak self] wv, _ in
+            DispatchQueue.main.async { self?.updateOutsideBar(wv) }
+        }
+    }
+
+    /// The mrcar server's host: the shell starts on capacitor://localhost and moves to the server (baked into
+    /// flavor.js), so the first web page the WebView shows is the app's own; later hosts are outside pages.
+    private var appHost: String?
+
+    private func isAppPage(_ url: URL?) -> Bool {
+        guard let url = url, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return true }
+        guard let host = url.host?.lowercased(), let app = appHost else { return true }
+        return host == app || host == "www." + app || "www." + host == app
+    }
+
+    private func updateOutsideBar(_ wv: WKWebView) {
+        if appHost == nil, let url = wv.url, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+            appHost = url.host?.lowercased()
+        }
+        let outside = !isAppPage(wv.url)
+        if outside { outsideBar.setHost(wv.url?.host) }
+        guard outside == outsideBar.isHidden else { return }
+        outsideBar.isHidden = !outside
+        wv.bringSubviewToFront(outsideBar)
+        // The outside page is laid out below the status bar and the bar, like a browser's; swipe-back works there too.
+        if outside { appInsetBehavior = wv.scrollView.contentInsetAdjustmentBehavior }
+        wv.scrollView.contentInsetAdjustmentBehavior = outside ? .always : appInsetBehavior
+        additionalSafeAreaInsets.top = outside ? OutsidePageBar.height : 0
+        wv.allowsBackForwardNavigationGestures = outside
+    }
+
+    /// Back to the last app page the WebView showed (the page that opened the payment), else the app's start.
+    private func backToApp() {
+        guard let wv = webView else { return }
+        if let item = wv.backForwardList.backList.reversed().first(where: { isAppPage($0.url) }) {
+            wv.go(to: item)
+        } else if let url = bridge?.config.serverURL {
+            wv.load(URLRequest(url: url))
+        }
+    }
+}
+
+/// The bar shown over pages outside the app: «رجوع» back to the app, a lock and the site's name.
+final class OutsidePageBar: UIView {
+    static let height: CGFloat = 48
+    var onBack: (() -> Void)?
+    private let hostLabel = UILabel()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .systemBackground
+        semanticContentAttribute = .forceRightToLeft
+
+        let line = UIView()
+        line.backgroundColor = .separator
+        line.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(line)
+
+        var cfg = UIButton.Configuration.plain()
+        cfg.title = "رجوع"
+        cfg.image = UIImage(systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+        cfg.imagePlacement = .leading
+        cfg.imagePadding = 4
+        cfg.baseForegroundColor = .label
+        cfg.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14)
+        let back = UIButton(configuration: cfg)
+        back.semanticContentAttribute = .forceRightToLeft
+        back.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
+        back.addAction(UIAction { [weak self] _ in self?.onBack?() }, for: .touchUpInside)
+        back.accessibilityLabel = "رجوع إلى مركار"
+        back.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(back)
+
+        let lock = UIImageView(image: UIImage(systemName: "lock.fill"))
+        lock.tintColor = .systemGreen
+        lock.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
+        let title = UILabel()
+        title.text = "الدفع الآمن"
+        title.font = .systemFont(ofSize: 15, weight: .bold)
+        title.textColor = .label
+        let top = UIStackView(arrangedSubviews: [title, lock])
+        top.spacing = 5
+        top.alignment = .center
+        top.semanticContentAttribute = .forceRightToLeft
+        hostLabel.font = .systemFont(ofSize: 11)
+        hostLabel.textColor = .secondaryLabel
+        hostLabel.textAlignment = .center
+        let titles = UIStackView(arrangedSubviews: [top, hostLabel])
+        titles.axis = .vertical
+        titles.alignment = .center
+        titles.spacing = 1
+        titles.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(titles)
+
+        NSLayoutConstraint.activate([
+            line.leadingAnchor.constraint(equalTo: leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: trailingAnchor),
+            line.bottomAnchor.constraint(equalTo: bottomAnchor),
+            line.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
+            back.rightAnchor.constraint(equalTo: rightAnchor, constant: -4),
+            back.centerYAnchor.constraint(equalTo: bottomAnchor, constant: -OutsidePageBar.height / 2),
+            titles.centerXAnchor.constraint(equalTo: centerXAnchor),
+            titles.centerYAnchor.constraint(equalTo: back.centerYAnchor),
+            titles.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.5),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func setHost(_ host: String?) {
+        var h = (host ?? "").lowercased()
+        if h.hasPrefix("www.") { h = String(h.dropFirst(4)) }
+        hostLabel.text = h
+        hostLabel.isHidden = h.isEmpty
     }
 }
 
