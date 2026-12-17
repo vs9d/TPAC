@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, CreditCard, Gift, History, Ticket, Wallet as WalletIcon } from "lucide-react";
+import { CalendarDays, CarFront, CreditCard, Droplets, Gift, History, Repeat, Sparkles, Ticket, Wallet as WalletIcon, Zap } from "lucide-react";
 import { uid } from "../shared/api";
 import { useLoad } from "../shared/hooks";
 import { date, dateTime, L, money, pick } from "../shared/i18n";
 import { statusLabel } from "../shared/status";
-import { Badge, Button, Empty, ErrorBox, Progress, Sheet, SkeletonCards, Switch, Tabs, useToast } from "../shared/ui";
+import { Badge, Button, Empty, ErrorBox, Sheet, SkeletonCards, Switch, Tabs, useToast } from "../shared/ui";
 import { api, useData } from "./ctx";
 import { Page } from "./Shell";
 
@@ -28,6 +28,23 @@ export function Subscriptions() {
   const svc = useMemo(() => Object.fromEntries((catalog?.services ?? []).map((s) => [s.id, s])), [catalog]);
   const subs = data?.subscriptions ?? [];
   const active = subs.filter((s) => s.status === "active");
+  const past = subs.filter((s) => s.status !== "active");
+  // Nothing to show under "my plans": open on the plans instead.
+  const picked = useRef(false);
+  useEffect(() => {
+    if (picked.current || !data || !credits.data) return;
+    picked.current = true;
+    if (!active.length && !credits.data.length) setTab("plans");
+  }, [data, credits.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const carsOf = (ids: number[] | undefined) => (ids ?? []).length ? ids!.map((id) => pick(types[id], "name")).join("، ") : L("كل أنواع السيارات", "All car types");
+  const svcOf = (ids: number[] | undefined) => (ids ?? []).map((id) => pick(svc[id], "name")).join("، ");
+  /** What the washes would cost one by one, at the cheapest covered car type: the saving shown is never overstated. */
+  const fullPrice = (p: any) => {
+    const prices = svc[(p.service_ids ?? [])[0]]?.prices ?? {};
+    const ids: number[] = (p.vehicle_type_ids ?? []).length ? p.vehicle_type_ids : Object.keys(prices).map(Number);
+    const vals = ids.map((id) => Number(prices[id])).filter((n) => n > 0);
+    return vals.length ? Math.min(...vals) * p.washes : 0;
+  };
 
   return (
     <Page title={L("الاشتراكات", "Subscriptions")}>
@@ -44,68 +61,129 @@ export function Subscriptions() {
             )}
             {(credits.data?.length ?? 0) > 0 && (
               <div className="card">
-                <div className="card-title"><h3>{L("غسلات مجانية متاحة", "Free washes available")}</h3><Badge tone="aqua">{credits.data!.length}</Badge></div>
-                <div className="list">{credits.data!.map((c) => (
-                  <div key={c.id} className="list-row">
-                    <div className="icon-tile aqua"><Gift size={18} /></div>
-                    <div className="grow"><div className="small bold">{pick(c, "service_name")}{c.vehicle_type_ar ? ` • ${c.vehicle_type_ar}` : ""}</div>
-                      <div className="xs muted">{L(CREDIT_SOURCE[c.source]?.[0] ?? c.source, CREDIT_SOURCE[c.source]?.[1] ?? c.source)}{c.expires_at ? ` • ${L("تنتهي", "expires")} ${date(c.expires_at)}` : ""}</div></div>
+                <div className="card-title"><h3>{L("غسلات مجانية عندك", "Your free washes")}</h3><Badge tone="aqua">{credits.data!.length}</Badge></div>
+                <div className="wp-tickets">{credits.data!.map((c) => (
+                  <div key={c.id} className="wp-ticket">
+                    <span className="ic"><Gift size={20} /></span>
+                    <div className="grow"><b>{pick(c, "service_name")}{c.vehicle_type_ar ? ` • ${c.vehicle_type_ar}` : ""}</b>
+                      <div className="xs">{L(CREDIT_SOURCE[c.source]?.[0] ?? c.source, CREDIT_SOURCE[c.source]?.[1] ?? c.source)}{c.expires_at ? ` • ${L("تنتهي", "expires")} ${date(c.expires_at)}` : ""}</div></div>
                   </div>))}</div>
-                <p className="xs muted" style={{ marginTop: 8 }}>{L("اختر «غسلة مجانية» كطريقة دفع عند الطلب.", "Pick “Free wash” as the payment method when ordering.")}</p>
+                <p className="xs muted" style={{ margin: "10px 0 0" }}>{L("اختار «غسلة مجانية» بطريقة الدفع من تطلب.", "Pick “Free wash” as the payment method when ordering.")}</p>
               </div>
             )}
-            {subs.map((s) => {
-              const st = SUB_STATUS[s.status] ?? [s.status, s.status, ""];
-              const days = Math.ceil((new Date(s.expires_at).getTime() - Date.now()) / 86400000);
+            {active.map((s) => {
+              const days = Math.max(0, Math.ceil((new Date(s.expires_at).getTime() - Date.now()) / 86400000));
+              const left = s.remaining / Math.max(1, s.washes_total);
+              const R = 46, CIRC = 2 * Math.PI * R;
               return (
-                <div key={s.id} className={`card ${s.status === "active" ? "" : "flat"}`} style={{ opacity: s.status === "active" ? 1 : 0.75 }}>
-                  <div className="row between"><b>{pick(s.plan_snapshot, "name")}</b><Badge tone={st[2]}>{L(st[0], st[1])}</Badge></div>
-                  <div className="row" style={{ alignItems: "baseline", marginTop: 10 }}>
-                    <span className="num" style={{ fontSize: 30, fontWeight: 700 }}>{s.remaining}</span>
-                    <span className="muted">{L(`من ${s.washes_total} غسلات متبقية`, `of ${s.washes_total} washes left`)}</span>
-                  </div>
-                  <div style={{ margin: "8px 0 12px" }}><Progress value={(s.remaining / s.washes_total) * 100} /></div>
-                  <div className="price-row"><span className="muted">{L("ينتهي في", "Expires")}</span><span>{date(s.expires_at)}{s.status === "active" && days <= 5 ? <b style={{ color: "var(--warning)" }}> • {L(`بعد ${days} يوم`, `in ${days}d`)}</b> : null}</span></div>
-                  <div className="price-row"><span className="muted">{L("السيارات المشمولة", "Covered cars")}</span>
-                    <span>{(s.plan_snapshot.vehicle_type_ids ?? []).length ? s.plan_snapshot.vehicle_type_ids.map((id: number) => pick(types[id], "name")).join("، ") : L("جميع الأنواع", "All types")}</span></div>
-                  <div className="price-row"><span className="muted">{L("الخدمات", "Services")}</span>
-                    <span>{(s.plan_snapshot.service_ids ?? []).map((id: number) => pick(svc[id], "name")).join("، ")}</span></div>
-                  <div className="price-row"><span className="muted">{L("المصدر", "Source")}</span><span>{L(SOURCE[s.source]?.[0] ?? s.source, SOURCE[s.source]?.[1] ?? s.source)}</span></div>
-                  {s.status === "active" && s.plan_snapshot.is_renewable !== false && (
-                    <div className="row between" style={{ marginTop: 8 }}>
-                      <div><div className="small bold">{L("تجديد تلقائي", "Auto-renew")}</div><div className="xs muted">{L("يُجدَّد من رصيد المحفظة عند الانتهاء", "Renews from your wallet at expiry")}</div></div>
-                      <Switch on={s.auto_renew} onChange={async (on) => {
-                        try { await api.patch(`/customer/subscriptions/${s.id}/auto-renew`, { on }); void reload(); } catch (e: any) { toast.error(e.message); } }} />
+                <div key={s.id} className="member">
+                  <div className="member-card">
+                    <div className="row between">
+                      <span className="member-logo">mrcar<small>{L("عضوية", "member")}</small></span>
+                      <span className="member-badge">{L("فعّال", "Active")}</span>
                     </div>
-                  )}
-                  <div className="row" style={{ marginTop: 12 }}>
-                    <Button size="sm" variant="secondary" icon={<History size={14} />} onClick={() => setLog(s)}>{L(`سجل الاستخدام (${s.usages.length})`, `Usage (${s.usages.length})`)}</Button>
-                    {s.status !== "active" && <Button size="sm" variant="primary" onClick={() => { const p = catalog?.plans.find((x) => x.id === s.plan_id); if (p) setBuy(p); else toast.error(L("الباقة لم تعد متاحة", "Plan no longer available")); }}>{L("تجديد", "Renew")}</Button>}
+                    <div className="member-main">
+                      <svg viewBox="0 0 110 110" className="member-ring" aria-hidden>
+                        <circle cx="55" cy="55" r={R} className="trk" />
+                        <circle cx="55" cy="55" r={R} className="val" strokeDasharray={`${CIRC * left} ${CIRC}`} transform="rotate(-90 55 55)" />
+                      </svg>
+                      <div className="member-count"><b className="num">{s.remaining}</b><small>{L(`من ${s.washes_total}`, `of ${s.washes_total}`)}</small></div>
+                      <div className="grow">
+                        <h3>{pick(s.plan_snapshot, "name")}</h3>
+                        <div className="member-sub">{L("غسلات متبقية", "washes left")}</div>
+                        <div className={`member-days ${days <= 5 ? "warn" : ""}`}><CalendarDays size={14} /> {days > 0 ? L(`ينتهي بعد ${days} يوم`, `Ends in ${days} days`) : L("ينتهي اليوم", "Ends today")}</div>
+                      </div>
+                    </div>
+                    <div className="member-dots" aria-hidden>{Array.from({ length: Math.min(s.washes_total, 12) }, (_, i) => <i key={i} className={i < s.washes_total - s.remaining ? "used" : ""} />)}</div>
+                  </div>
+                  <div className="member-body">
+                    <div className="member-info"><CarFront size={16} /><span className="muted">{L("السيارات", "Cars")}</span><b>{carsOf(s.plan_snapshot.vehicle_type_ids)}</b></div>
+                    <div className="member-info"><Droplets size={16} /><span className="muted">{L("الخدمة", "Service")}</span><b>{svcOf(s.plan_snapshot.service_ids)}</b></div>
+                    <div className="member-info"><CalendarDays size={16} /><span className="muted">{L("لحد", "Until")}</span><b>{date(s.expires_at)}</b></div>
+                    {s.source !== "purchase" && <div className="member-info"><Gift size={16} /><span className="muted">{L("المصدر", "Source")}</span><b>{L(SOURCE[s.source]?.[0] ?? s.source, SOURCE[s.source]?.[1] ?? s.source)}</b></div>}
+                    {s.plan_snapshot.is_renewable !== false && (
+                      <div className="member-renew">
+                        <Repeat size={18} />
+                        <div className="grow"><div className="small bold">{L("تجديد تلقائي", "Auto-renew")}</div><div className="xs muted">{L("يتجدد من المحفظة من يخلص", "Renews from your wallet when it ends")}</div></div>
+                        <Switch on={s.auto_renew} onChange={async (on) => {
+                          try { await api.patch(`/customer/subscriptions/${s.id}/auto-renew`, { on }); void reload(); } catch (e: any) { toast.error(e.message); } }} />
+                      </div>
+                    )}
+                    <div className="member-actions">
+                      <Button variant="primary" onClick={() => nav("/order")} disabled={s.remaining < 1}>{L("اطلب غسلة", "Book a wash")}</Button>
+                      <Button variant="secondary" icon={<History size={15} />} onClick={() => setLog(s)}>{L(`السجل (${s.usages.length})`, `History (${s.usages.length})`)}</Button>
+                    </div>
                   </div>
                 </div>
               );
             })}
+            {active.length > 0 && <p className="xs muted center" style={{ margin: 0 }}>{L("الاشتراك ينخصم وحده من تطلب غسلة مشمولة بيه.", "Your plan is applied automatically when you book a covered wash.")}</p>}
+            {past.length > 0 && (
+              <div className="card">
+                <h3 style={{ margin: "0 0 6px" }}>{L("اشتراكات سابقة", "Past plans")}</h3>
+                <div className="list">{past.map((s) => { const st = SUB_STATUS[s.status] ?? [s.status, s.status, ""]; return (
+                  <div key={s.id} className="list-row">
+                    <div className="icon-tile"><Ticket size={18} /></div>
+                    <div className="grow"><div className="small bold">{pick(s.plan_snapshot, "name")}</div>
+                      <div className="xs muted">{L(`استخدمت ${s.washes_total - s.remaining} من ${s.washes_total}`, `Used ${s.washes_total - s.remaining} of ${s.washes_total}`)} • {date(s.expires_at)}</div></div>
+                    <Badge tone={st[2]}>{L(st[0], st[1])}</Badge>
+                    <Button size="sm" variant="secondary" onClick={() => { const p = catalog?.plans.find((x) => x.id === s.plan_id); if (p) setBuy(p); else toast.error(L("الباقة لم تعد متاحة", "Plan no longer available")); }}>{L("تجديد", "Renew")}</Button>
+                  </div>); })}</div>
+              </div>
+            )}
           </div>
         )
       ) : (
         <div className="stack">
-          {(catalog?.plans ?? []).map((p) => (
-            <div key={p.id} className={`card ${p.is_featured ? "ink" : ""} pad-lg`}>
-              <div className="row between"><h3>{pick(p, "name")}</h3>{p.is_featured && <Badge tone="aqua">{L("الأكثر طلباً", "Most popular")}</Badge>}</div>
-              {p.description_ar && <p className="small muted" style={{ marginTop: 6 }}>{pick(p, "description")}</p>}
-              <div className="row" style={{ alignItems: "baseline", marginTop: 12 }}>
-                <span className="num" style={{ fontSize: 28, fontWeight: 700 }}>{money(p.price)}</span>
-                <span className="muted small">/ {p.duration_days} {L("يوم", "days")}</span>
+          <div className="plans-hero">
+            <Sparkles size={22} />
+            <div className="grow"><b>{L("اشترك ووفّر على كل غسلة", "Subscribe and save on every wash")}</b>
+              <small>{L("ادفع مرة وحدة، والغسلات تنخصم وحدها من تطلب.", "Pay once; washes are applied automatically when you book.")}</small></div>
+          </div>
+          {(catalog?.plans ?? []).map((p) => {
+            const full = fullPrice(p);
+            const save = full > p.price ? Math.round((1 - p.price / full) * 100) : 0;
+            const tone = p.is_featured ? "ink" : ["sun", "aqua"][(catalog?.plans ?? []).filter((x) => !x.is_featured).indexOf(p) % 2];
+            return (
+              <div key={p.id} className={`plan2 ${tone}`}>
+                <div className="plan2-head">
+                  {p.is_featured && <span className="plan2-ribbon">⭐ {L("الأكثر طلباً", "Most popular")}</span>}
+                  <div className="plan2-washes"><b className="num">{p.washes}</b><small>{L("غسلات", "washes")}</small></div>
+                  <div className="grow">
+                    <h3>{pick(p, "name")}</h3>
+                    {p.description_ar && <p>{pick(p, "description")}</p>}
+                  </div>
+                </div>
+                <div className="plan2-body">
+                  <div className="plan2-price">
+                    <b className="num">{money(p.price)}</b><span>/ {p.duration_days} {L("يوم", "days")}</span>
+                    {save >= 3 && <span className="plan2-save">{L(`وفّر ${save}%`, `Save ${save}%`)}</span>}
+                  </div>
+                  <div className="plan2-per">
+                    <span>{L("يعني", "That's")}</span><b className="num">{money(Math.round(p.price / Math.max(1, p.washes)))}</b><span>{L("للغسلة", "per wash")}</span>
+                    {save >= 3 && <span className="was">{L("بدل", "instead of")} <s className="num">{money(Math.round(full / p.washes))}</s></span>}
+                  </div>
+                  <div className="plan2-perks">
+                    <Perk icon={<Droplets size={16} />}>{svcOf(p.service_ids)}</Perk>
+                    <Perk icon={<CarFront size={16} />}>{carsOf(p.vehicle_type_ids)}</Perk>
+                    <Perk icon={<CalendarDays size={16} />}>{L(`صالح ${p.duration_days} يوم من يوم الشراء`, `Valid ${p.duration_days} days from purchase`)}</Perk>
+                    {p.is_renewable !== false && <Perk icon={<Repeat size={16} />}>{L("تكدر تخليه يتجدد وحده", "Can renew automatically")}</Perk>}
+                    {p.terms_ar && <Perk icon={<Zap size={16} />}>{pick(p, "terms")}</Perk>}
+                  </div>
+                  <button className="plan2-cta" onClick={() => setBuy(p)}>{L("اشترك الآن", "Subscribe")}</button>
+                </div>
               </div>
-              <div className="stack-sm" style={{ marginTop: 12 }}>
-                <Perk>{L(`${p.washes} غسلات`, `${p.washes} washes`)} — {(p.service_ids ?? []).map((id: number) => pick(svc[id], "name")).join("، ")}</Perk>
-                <Perk>{(p.vehicle_type_ids ?? []).length ? p.vehicle_type_ids.map((id: number) => pick(types[id], "name")).join("، ") : L("لجميع أنواع السيارات", "All vehicle types")}</Perk>
-                <Perk>{L(`صالح لمدة ${p.duration_days} يوماً من تاريخ الشراء`, `Valid ${p.duration_days} days from purchase`)}</Perk>
-                {p.terms_ar && <Perk>{pick(p, "terms")}</Perk>}
-              </div>
-              <Button variant="primary" block style={{ marginTop: 16 }} onClick={() => setBuy(p)}>{L("اشترك الآن", "Subscribe")}</Button>
+            );
+          })}
+          <div className="card plans-how">
+            <h3>{L("شلون يشتغل؟", "How it works")}</h3>
+            <div className="how-steps">
+              {[[L("اختار باقتك وادفع", "Pick a plan and pay"), <Ticket size={20} key="a" />],
+                [L("اطلب غسلة مثل العادة", "Book a wash as usual"), <Droplets size={20} key="b" />],
+                [L("تنخصم من باقتك وحدها", "It comes off your plan"), <Sparkles size={20} key="c" />]].map(([t, ic], i) => (
+                <div key={i} className="how-step"><span className="ic">{ic}</span><span className="n num">{i + 1}</span><span>{t}</span></div>))}
             </div>
-          ))}
+          </div>
         </div>
       )}
 
@@ -124,7 +202,7 @@ export function Subscriptions() {
   );
 }
 
-const Perk = ({ children }: { children: React.ReactNode }) => <div className="row small"><Check size={16} color="var(--aqua-500)" /><span>{children}</span></div>;
+const Perk = ({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) => <div className="plan2-perk"><span className="ic">{icon}</span><span>{children}</span></div>;
 
 function BuySheet({ plan, onClose, onDone, nav }: { plan: any; onClose: () => void; onDone: () => void; nav: (p: string) => void }) {
   const { config } = useData();
