@@ -129,6 +129,9 @@ export function CaptainDetail() {
   const [money_, setMoney] = useState<"adjust" | "settle" | "reward" | null>(null);
   const toast = useToast();
   const confirm = useConfirm();
+  // The document opens inside the page: a new window with a blob address is blocked or blank on iPhone (Safari and the app).
+  const [doc, setDoc] = useState<{ url: string; mime: string; title: string } | null>(null);
+  useEffect(() => () => { if (doc) URL.revokeObjectURL(doc.url); }, [doc]);
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <SkeletonCards n={3} h={120} />;
   const c = data.captain, b = data.balances, s = data.stats;
@@ -137,18 +140,26 @@ export function CaptainDetail() {
     if (!r) return;
     try { await api.post(`/admin/captains/${id}/status`, { status, reason: r }); toast.success(L("تم", "Done")); void reload(); } catch (e: any) { toast.error(e.message); }
   };
-  const openDoc = async (docId: string) => {
-    const w = window.open("", "_blank");
+  const openDoc = async (docId: string, title: string) => {
     try {
       const r = await fetch(`/api/admin/documents/${docId}/file`, { headers: { authorization: `Bearer ${api.accessToken}` } });
       if (!r.ok) throw new Error(String(r.status));
-      const url = URL.createObjectURL(await r.blob());
-      if (w) w.location.href = url;
-    } catch { w?.close(); toast.error(L("تعذر فتح الملف", "Couldn't open the file")); }
+      const blob = await r.blob();
+      setDoc({ url: URL.createObjectURL(blob), mime: blob.type || r.headers.get("content-type") || "", title });
+    } catch { toast.error(L("تعذر فتح الملف", "Couldn't open the file")); }
   };
 
   return (
     <div className="stack">
+      <Sheet open={!!doc} onClose={() => setDoc(null)} title={doc?.title} wide>
+        {doc && (doc.mime.startsWith("image/")
+          ? <img src={doc.url} alt={doc.title} style={{ display: "block", width: "100%", maxHeight: "75vh", objectFit: "contain", borderRadius: 12, background: "#0001" }} />
+          : <iframe src={doc.url} title={doc.title} style={{ width: "100%", height: "75vh", border: 0, borderRadius: 12, background: "#fff" }} />)}
+        {doc && <div className="row" style={{ gap: 8, marginTop: 12, justifyContent: "flex-end" }}>
+          <a className="btn secondary sm" href={doc.url} download={doc.title}>{L("تنزيل", "Download")}</a>
+          <Button size="sm" variant="ghost" onClick={() => setDoc(null)}>{L("إغلاق", "Close")}</Button>
+        </div>}
+      </Sheet>
       <PageHead title={c.name || c.phone} sub={<span className="row" style={{ gap: 8 }}><Badge tone={ST[c.status][2]}>{L(ST[c.status][0], ST[c.status][1])}</Badge><Badge dot tone={c.is_online ? "success" : ""}>{c.is_online ? L("متصل", "Online") : L("غير متصل", "Offline")}</Badge><span className="ltr">{c.phone}</span></span>}
         actions={<>
           {can("captains.manage") && <Button size="sm" variant="secondary" onClick={() => setEdit(true)}>{L("تعديل", "Edit")}</Button>}
@@ -215,7 +226,7 @@ export function CaptainDetail() {
           <td><Badge tone={d.status === "approved" ? "success" : d.status === "rejected" ? "danger" : "warning"}>{d.status}</Badge></td>
           <td className="xs">{dateTime(d.uploaded_at)}</td><td className="small">{d.note}</td>
           <td style={{ whiteSpace: "nowrap" }}>
-            <Button size="sm" variant="ghost" icon={<Eye size={14} />} onClick={() => openDoc(d.id)}>{L("عرض", "View")}</Button>
+            <Button size="sm" variant="ghost" icon={<Eye size={14} />} onClick={() => { const lb = data.doc_labels?.[d.kind] ?? DOCS[d.kind]; void openDoc(d.id, lb ? L(lb[0], lb[1]) : d.kind); }}>{L("عرض", "View")}</Button>
             {can("captains.manage") && d.status !== "approved" && <Button size="sm" variant="secondary" onClick={async () => { try { await api.post(`/admin/documents/${d.id}/review`, { status: "approved" }); void reload(); } catch (e: any) { toast.error(e.message); } }}>{L("قبول", "Approve")}</Button>}
             {can("captains.manage") && d.status !== "rejected" && <Button size="sm" variant="soft-danger" onClick={async () => {
               const r = await confirm.ask({ title: L("رفض المستند", "Reject document"), reason: true, danger: true }); if (!r) return;
