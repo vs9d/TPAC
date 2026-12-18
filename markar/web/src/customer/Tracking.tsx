@@ -16,6 +16,8 @@ import { countdown, RescheduleSheet, slotLabel } from "./Schedule";
 const LIVE_STALE_MS = 30_000;
 const TRACKING = ["accepted", "en_route", "arrived", "washing"];
 
+const CB_TEXT = { pending: ["ترجعلك بالمحفظة بعد ما تخلص الغسلة وتأكدها الإدارة", "Back to your wallet once the wash is done and confirmed"], ready: ["الغسلة خلصت، وننتظر تأكيد الإدارة حتى تنضاف لمحفظتك", "Wash done, waiting for confirmation"], approved: ["انضافت لمحفظتك ✅", "Added to your wallet ✅"], rejected: ["ما انضافت. للاستفسار تواصل ويا الدعم", "Not added. Contact support"], cancelled: ["انلغت ويا الطلب", "Cancelled with the order"] };
+
 export function Tracking() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -195,6 +197,11 @@ export function Tracking() {
           {order.items.map((i: any) => <div key={`${i.kind}-${i.serviceId}`} className="price-row"><span className="muted">{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
           {order.subtotal - order.total > 0 && <div className="price-row discount"><span>{L("الخصومات", "Discounts")}</span><span className="num">−{money(order.subtotal - order.total)}</span></div>}
           <div className="price-row total"><span>{L("الإجمالي", "Total")}</span><span className="num">{money(order.total)}</span></div>
+          {order.cashback_amount > 0 && order.cashback_status && <div className={`cashback-note ${order.cashback_status}`}>
+            <span className="cb-ic">💸</span>
+            <div className="grow"><b>{L(`كاش باك ${money(order.cashback_amount)}`, `${money(order.cashback_amount)} cashback`)}</b>
+              <div className="xs">{(() => { const t = (CB_TEXT as any)[order.cashback_status]; return t ? L(t[0], t[1]) : ""; })()}</div></div>
+          </div>}
           {order.refunded_amount > 0 && <div className="price-row discount"><span>{order.company_id ? L("خصم على فاتورة الشركة", "Taken off the company invoice") : L("مسترد إلى المحفظة", "Refunded to wallet")}</span><span className="num">{money(order.refunded_amount)}</span></div>}
         </div>
 

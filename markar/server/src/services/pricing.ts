@@ -34,6 +34,8 @@ export type Quote = {
   total: number;
   grossValue: number;
   promoId: number | null;
+  /** Cashback promo: paid in full now, this much goes to the wallet after the wash once an admin confirms. */
+  cashback: number;
   tier: { key: string; name_ar: string; discount_percent: number } | null;
   coveredBy: "subscription" | "credit" | null;
   company: { id: string; name: string; discount_percent: number } | null;
@@ -79,7 +81,7 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
     items.push({ serviceId: main.id, kind: "family_captain", name_ar: `الكابتن رقم ${n}`, name_en: `Captain #${n}`, price: input.familyCaptain.fee });
   }
   const subtotal = items.reduce((s, i) => s + i.price, 0);
-  const base: Quote = { items, subtotal, tierDiscount: 0, promoDiscount: 0, pointsDiscount: 0, companyDiscount: 0, pointsUsed: 0, total: subtotal,
+  const base: Quote = { items, subtotal, cashback: 0, tierDiscount: 0, promoDiscount: 0, pointsDiscount: 0, companyDiscount: 0, pointsUsed: 0, total: subtotal,
     grossValue: subtotal, promoId: null, tier: null, coveredBy: null, company: null,
     captainsNeeded: input.secondCaptain ? 2 : 1, extraCaptainFee };
 
@@ -127,6 +129,7 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
     remaining -= base.tierDiscount;
   }
 
+  let cashbackPromo: any = null;
   if (input.promoCode) {
     const code = input.promoCode.trim().toUpperCase();
     const p = await one(`SELECT * FROM promo_codes WHERE upper(code)=$1 ${forUpdate}`, [code], db);
@@ -137,11 +140,16 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
     if (subtotal < p.min_order) throw bad("promo_min_order", `الحد الأدنى للطلب لهذا الكود ${p.min_order.toLocaleString("en")} د.ع`);
     const used = await one<{ n: number }>("SELECT count(*)::int n FROM promo_redemptions WHERE promo_id=$1 AND user_id=$2 AND reversed_at IS NULL", [p.id, userId], db);
     if ((used?.n ?? 0) >= p.per_user_limit) throw bad("promo_used", "استخدمت هذا الكود مسبقاً");
-    let d = p.kind === "percent" ? (remaining * Number(p.value)) / 100 : Number(p.value);
-    if (p.max_discount) d = Math.min(d, p.max_discount);
-    base.promoDiscount = Math.min(remaining, floorTo(d));
+    if (p.reward === "cashback") {
+      // Worked out on what is left to pay after the other discounts (points are taken off below).
+      cashbackPromo = p;
+    } else {
+      let d = p.kind === "percent" ? (remaining * Number(p.value)) / 100 : Number(p.value);
+      if (p.max_discount) d = Math.min(d, p.max_discount);
+      base.promoDiscount = Math.min(remaining, floorTo(d));
+      remaining -= base.promoDiscount;
+    }
     base.promoId = p.id;
-    remaining -= base.promoDiscount;
   }
 
   const want = Math.max(0, Math.floor(input.pointsToUse ?? 0));
@@ -158,5 +166,11 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
   }
 
   base.total = remaining;
+  if (cashbackPromo) {
+    if (remaining <= 0) throw bad("promo_cashback_free", "كود الكاش باك يشتغل على الطلبات المدفوعة بس");
+    let d = cashbackPromo.kind === "percent" ? (remaining * Number(cashbackPromo.value)) / 100 : Number(cashbackPromo.value);
+    if (cashbackPromo.max_discount) d = Math.min(d, cashbackPromo.max_discount);
+    base.cashback = Math.min(remaining, floorTo(d));
+  }
   return base;
 }

@@ -1491,3 +1491,11 @@ html.app-ui input, html.app-ui textarea, html.app-ui [contenteditable="true"], h
 .tier-chip.platinum { background: #12181C; color: #CFE0E8; }
 .mini-bar { height: 4px; margin-top: 4px; border-radius: 3px; background: var(--surface-2, #eef0f2); overflow: hidden; min-width: 60px; }
 .mini-bar i { display: block; height: 100%; background: #0FA597; }
+
+/* Cashback promo line (checkout + order page) */
+.cashback-note { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; padding: 10px 12px; border-radius: 14px;
+  background: linear-gradient(135deg, rgba(20, 184, 166, .12), rgba(250, 204, 21, .14)); border: 1px dashed rgba(20, 184, 166, .45); }
+.cashback-note .cb-ic { font-size: 22px; line-height: 1; }
+.cashback-note .xs { margin-top: 2px; opacity: .8; }
+.cashback-note.approved { background: rgba(34, 197, 94, .12); border-color: rgba(34, 197, 94, .45); border-style: solid; }
+.cashback-note.rejected, .cashback-note.cancelled { background: rgba(148, 163, 184, .12); border-color: rgba(148, 163, 184, .45); }

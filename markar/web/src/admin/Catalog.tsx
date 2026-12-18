@@ -30,13 +30,16 @@ export function Services() {
 
 export function PromoCodes() {
   return <CrudPage path="promo-codes" perm="catalog.manage" title={L("أكواد الخصم", "Promo codes")}
-    fields={[{ name: "code", label: L("الكود", "Code"), required: true, half: true }, { name: "kind", label: L("نوع الخصم", "Type"), type: "select", default: "percent", options: [{ value: "percent", label: L("نسبة %", "Percent") }, { value: "fixed", label: L("مبلغ ثابت", "Fixed") }] },
+    fields={[{ name: "code", label: L("الكود", "Code"), required: true, half: true },
+      { name: "reward", label: L("شلون ينحسب", "Reward"), type: "select", default: "discount", options: [{ value: "discount", label: L("خصم مباشر من السعر", "Discount now") }, { value: "cashback", label: L("كاش باك للمحفظة بعد الغسلة", "Cashback to wallet after the wash") }],
+        hint: L("كاش باك: الزبون يدفع السعر كامل، ومن تخلص الغسلة وتأكدها من صفحة «الكاش باك» ينضاف المبلغ لمحفظته. كاش باك 100% = نسبة % والقيمة 100", "Cashback: full price now, the amount goes to the wallet after the wash once you confirm it. 100% cashback = Percent, value 100") },
+      { name: "kind", label: L("نوع الخصم", "Type"), type: "select", default: "percent", options: [{ value: "percent", label: L("نسبة %", "Percent") }, { value: "fixed", label: L("مبلغ ثابت", "Fixed") }] },
       { name: "title_ar", label: L("العنوان بالعربية", "Title (AR)"), nullable: true, half: true }, { name: "title_en", label: L("العنوان بالإنجليزية", "Title (EN)"), nullable: true, half: true },
       { name: "value", label: L("القيمة", "Value"), type: "number", required: true }, { name: "max_discount", label: L("أقصى خصم (د.ع)", "Max discount"), type: "number", nullable: true },
       { name: "min_order", label: L("أقل مبلغ طلب", "Min order"), type: "number" }, { name: "max_uses", label: L("الحد الأقصى للاستخدام", "Max uses"), type: "number", nullable: true },
       { name: "per_user_limit", label: L("لكل زبون", "Per customer"), type: "number", default: 1 }, { name: "starts_at", label: L("يبدأ", "Starts"), type: "date", nullable: true }, { name: "ends_at", label: L("ينتهي", "Ends"), type: "date", nullable: true },
       { name: "is_active", label: L("مفعّل", "Active"), type: "bool" }]}
-    columns={[{ label: L("الكود", "Code"), render: (r) => <b className="ltr">{r.code}</b> }, { label: L("الخصم", "Discount"), render: (r) => r.kind === "percent" ? `${Number(r.value)}%` : money(r.value) },
+    columns={[{ label: L("الكود", "Code"), render: (r) => <b className="ltr">{r.code}</b> }, { label: L("الخصم", "Discount"), render: (r) => <>{r.kind === "percent" ? `${Number(r.value)}%` : money(r.value)} {r.reward === "cashback" && <Badge tone="aqua">{L("كاش باك", "Cashback")}</Badge>}</> },
       { label: L("الاستخدام", "Used"), render: (r) => <span className="num">{r.used_count ?? 0}{r.max_uses ? ` / ${r.max_uses}` : ""}</span> },
       { label: L("الفترة", "Period"), render: (r) => <span className="xs">{r.starts_at ? date(r.starts_at) : "—"} → {r.ends_at ? date(r.ends_at) : "∞"}</span> }, { label: L("الحالة", "Status"), render: (r) => <OnOff on={r.is_active} /> }]} />;
 }

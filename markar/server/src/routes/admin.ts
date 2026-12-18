@@ -35,6 +35,7 @@ import { extname } from "node:path";
 import { adminDashboard, captainStats, salesSeries } from "../services/stats.js";
 import { emit, emitStaff, rooms } from "../realtime/bus.js";
 import { wheelStats } from "../services/wheel.js";
+import { decideCashback, listCashbacks } from "../services/cashback.js";
 import { adminCompanyRouter, adminInvoiceRouter } from "../services/company.js";
 import { branchGate, branchOf, hqBranchRouter, myBranchRouter, scopeCaptain, scopeCustomer, scopeDocument, scopeOrder, scopeWithdrawal, scopeZone,
   scopeZoneIds, syncCaptainBranch } from "../services/branches.js";
@@ -614,7 +615,7 @@ crud("promo-codes", "promo_codes", "catalog.manage", [
   { name: "kind", schema: z.enum(["percent", "fixed"]) }, { name: "value", schema: z.coerce.number().positive() }, { name: "max_discount", schema: opt(z.coerce.number().int()) },
   { name: "min_order", schema: z.coerce.number().int().min(0) }, { name: "max_uses", schema: opt(z.coerce.number().int().min(1)) },
   { name: "per_user_limit", schema: z.coerce.number().int().min(1) }, { name: "starts_at", schema: opt(ts) }, { name: "ends_at", schema: opt(ts) },
-  { name: "is_active", schema: z.boolean() }], { where: "owner_user_id IS NULL" }); // codes won on the wheel stay out of the list
+  { name: "is_active", schema: z.boolean() }, { name: "reward", schema: z.enum(["discount", "cashback"]).default("discount") }], { where: "owner_user_id IS NULL" }); // codes won on the wheel stay out of the list
 crud("wheel-prizes", "wheel_prizes", "loyalty.manage", [
   { name: "label_ar", schema: t(1, 40) }, { name: "label_en", schema: t(1, 40) }, { name: "kind", schema: z.enum(["wash", "percent", "wallet", "points", "none"]) },
   { name: "value", schema: z.coerce.number().min(0).max(1_000_000) }, { name: "max_discount", schema: opt(z.coerce.number().int().min(0)) },
@@ -765,6 +766,19 @@ adminRouter.post("/subscriptions/:id/status", requirePerm("subscriptions.manage"
     title: b.status === "active" ? "رجع اشتراكك فعّال ✅" : "توقف اشتراكك مؤقتاً",
     body: b.status === "active" ? r.after.plan_snapshot.name_ar : `${r.after.plan_snapshot.name_ar}. للاستفسار تواصل ويا الدعم`, data: { url: "/subscriptions" } });
   res.json(r.after);
+});
+adminRouter.get("/cashbacks", requirePerm("wallets.adjust"), async (req, res) => {
+  const st = req.query.status ? String(req.query.status) : null;
+  res.json(await listCashbacks(st && ["pending", "ready", "approved", "rejected", "cancelled"].includes(st) ? st : null));
+});
+adminRouter.post("/cashbacks/:id/:decision", requirePerm("wallets.adjust"), async (req, res) => {
+  const b = parse(z.object({ note: z.string().trim().max(300).optional() }), req.body ?? {});
+  const decision = parse(z.enum(["approve", "reject"]), req.params.decision);
+  const id = parse(zId, req.params.id);
+  const before = await one("SELECT status, amount FROM cashbacks WHERE id=$1", [id]);
+  const row = await decideCashback(id, aid(req), decision, b.note ?? null);
+  await audit(pool, req, `cashback.${decision}`, "cashback", id, before, { status: row?.status, amount: row?.amount }, b.note ?? null);
+  res.json(row);
 });
 adminRouter.get("/gifts", requirePerm("customers.view"), async (_req, res) => {
   res.json(await q(`SELECT g.id, g.kind, g.amount, g.quantity, g.status, g.recipient_phone, g.created_at, g.claimed_at, g.expires_at, u.name AS sender_name

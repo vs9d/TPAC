@@ -28,6 +28,7 @@ export const ALERT_EVENTS: { key: string; ar: string; en: string; telegram: bool
   { key: "captain_offline", ar: "كابتن طفّى (صار غير متاح)", en: "Captain went offline", telegram: true, email: false },
   { key: "captain_signup", ar: "تسجيل كابتن جديد", en: "New captain signup", telegram: true, email: true },
   { key: "captain_document", ar: "مستند كابتن جديد", en: "New captain document", telegram: false, email: false },
+  { key: "cashback_ready", ar: "كاش باك ينتظر التأكيد", en: "Cashback waiting for approval", telegram: true, email: false },
   { key: "withdrawal", ar: "طلب سحب من كابتن", en: "Captain withdrawal request", telegram: true, email: true },
   { key: "chat_report", ar: "إبلاغ أو حظر بالمحادثة", en: "Chat report or block", telegram: true, email: true },
   { key: "security", ar: "تنبيه أمني", en: "Security alert", telegram: true, email: true },
@@ -35,7 +36,7 @@ export const ALERT_EVENTS: { key: string; ar: string; en: string; telegram: bool
 const KIND_ALIAS: Record<string, string> = { chat_block: "chat_report" };
 const ICON: Record<string, string> = { order_new: "🆕", booking_new: "📅", booking_changed: "📅", order_accepted: "✅", order_en_route: "🚗", order_arrived: "📍",
   order_completed: "✨", order_cancelled: "❌", order_unassigned: "⏳", order_late: "⏰", order_issue: "⚠️", offer_declined: "🙅", offer_expired: "⌛",
-  captain_rejects: "🚫", captain_online: "🟢", captain_offline: "🔴", captain_signup: "🧑‍🔧", captain_document: "📄", withdrawal: "💵", chat_report: "💬", security: "🛡️" };
+  captain_rejects: "🚫", captain_online: "🟢", captain_offline: "🔴", captain_signup: "🧑‍🔧", captain_document: "📄", withdrawal: "💵", cashback_ready: "💸", chat_report: "💬", security: "🛡️" };
 
 type Channel = "telegram" | "email";
 export type AlertsSettings = { telegram_enabled: boolean; telegram_chats: string; email_enabled: boolean; email_to: string;
@@ -94,6 +95,7 @@ const enabledFor = (a: AlertsSettings, kind: string, ch: Channel) => {
 /** The link that opens the matching page in the control panel. */
 function linkFor(data?: Record<string, unknown>) {
   const base = `${config.publicUrl}/admin`;
+  if (typeof data?.url === "string" && data.url.startsWith("/admin/")) return `${config.publicUrl}${data.url}`;
   if (typeof data?.order_id === "string") return `${base}/orders/${data.order_id}`;
   if (typeof data?.captain_id === "string") return `${base}/captains/${data.captain_id}`;
   if (typeof data?.withdrawal_id === "string") return `${base}/withdrawals`;

@@ -162,3 +162,54 @@ export function Gateways() {
   );
 }
 
+
+const CB_STATUS: Record<string, [string, string, string]> = {
+  pending: ["الغسلة بعدها ما خلصت", "Wash not done yet", ""], ready: ["ينتظر تأكيدك", "Waiting for you", "warning"],
+  approved: ["انضاف للمحفظة", "Added to wallet", "success"], rejected: ["مرفوض", "Rejected", "danger"], cancelled: ["الطلب انلغى", "Order cancelled", ""],
+};
+export function Cashbacks() {
+  const [status, setStatus] = useState("ready");
+  const { data, error, reload } = useLoad<{ rows: any[]; summary: any }>(api, `/admin/cashbacks${status ? `?status=${status}` : ""}`, [status]);
+  const toast = useToast();
+  const confirm = useConfirm();
+  const decide = async (r: any, action: "approve" | "reject") => {
+    const note = await confirm.ask(action === "approve"
+      ? { title: L(`تضيف ${money(r.amount)} لمحفظة ${r.customer_name || r.customer_phone}؟`, `Add ${money(r.amount)} to ${r.customer_name || r.customer_phone}'s wallet?`),
+          text: L(`أكّد بس إذا تأكدت إن غسلة الطلب ${r.order_no} تمت صح. المبلغ ينضاف مرة وحدة ويوصله إشعار.`, `Confirm only if order ${r.order_no} was really washed. It is added once and the customer is notified.`),
+          confirm: L("أكّد وأضف للمحفظة", "Confirm & add") }
+      : { title: L("رفض الكاش باك؟", "Reject this cashback?"), text: L("الزبون يوصله إشعار بالسبب، وما ينضاف شي لمحفظته.", "The customer is told the reason; nothing is added."), reason: true, danger: true, confirm: L("رفض", "Reject") });
+    if (!note) return;
+    try {
+      await api.post(`/admin/cashbacks/${r.id}/${action}`, action === "reject" ? { note } : {});
+      toast.success(action === "approve" ? L("انضاف للمحفظة", "Added to the wallet") : L("انرفض", "Rejected"));
+      void reload();
+    } catch (e: any) { toast.error(e.message); }
+  };
+  const k = data?.summary;
+  return (
+    <>
+      <PageHead title={L("الكاش باك", "Cashback")} sub={L("أكواد الكاش باك: الزبون يدفع كامل، ومن تخلص الغسلة تأكدها هنا وينضاف المبلغ لمحفظته", "Cashback codes: full price now, confirm the wash here and the amount goes to the wallet")}
+        actions={<Segmented value={status} onChange={setStatus} options={[{ value: "ready", label: L("ينتظر التأكيد", "To confirm") }, { value: "pending", label: L("غسلات جارية", "In progress") }, { value: "approved", label: L("انضافت", "Added") }, { value: "rejected", label: L("مرفوضة", "Rejected") }, { value: "", label: L("الكل", "All") }]} />} />
+      {k && <div className="kpis" style={{ marginBottom: 14 }}>
+        <div className="card"><div className="stat"><span className="label">{L("ينتظر تأكيدك", "Waiting for you")}</span><span className="value num">{num(k.ready)}</span><span className="xs muted">{money(k.ready_amount)}</span></div></div>
+        <div className="card"><div className="stat"><span className="label">{L("غسلات جارية", "Washes in progress")}</span><span className="value num">{num(k.pending)}</span></div></div>
+        <div className="card"><div className="stat"><span className="label">{L("كل اللي انضاف للمحافظ", "Paid to wallets")}</span><span className="value num">{money(k.paid_amount)}</span></div></div>
+      </div>}
+      {error ? <ErrorBox message={error} onRetry={reload} /> : !data ? <SkeletonCards n={5} h={44} /> : (
+        <Table head={[L("الزبون", "Customer"), L("الطلب", "Order"), L("الكود", "Code"), L("المبلغ المدفوع", "Paid"), L("الكاش باك", "Cashback"), L("الحالة", "Status"), ""]} empty={!data.rows.length}>
+          {data.rows.map((r) => <tr key={r.id}>
+            <td><Link className="link" to={`/customers/${r.user_id}`}>{r.customer_name || "—"}</Link><div className="xs faint ltr" style={{ textAlign: "start" }}>{r.customer_phone}</div></td>
+            <td><Link className="link num" to={`/orders/${r.order_id}`}>{r.order_no}</Link><div className="xs faint">{dateTime(r.completed_at || r.created_at)}</div></td>
+            <td className="ltr bold">{r.promo_code ?? "—"}</td>
+            <td className="num">{money(r.total)}</td>
+            <td className="num bold">{money(r.amount)}</td>
+            <td><Badge tone={CB_STATUS[r.status]?.[2]}>{CB_STATUS[r.status] ? L(CB_STATUS[r.status][0], CB_STATUS[r.status][1]) : r.status}</Badge>
+              {(r.note || r.decided_by_name) && <div className="xs faint">{[r.decided_by_name, r.note].filter(Boolean).join(" • ")}</div>}</td>
+            <td style={{ whiteSpace: "nowrap" }}>{r.status === "ready" && <><Button size="sm" variant="primary" icon={<CheckCircle2 size={14} />} onClick={() => decide(r, "approve")}>{L("أكّد", "Confirm")}</Button> <Button size="sm" variant="soft-danger" onClick={() => decide(r, "reject")}>{L("رفض", "Reject")}</Button></>}</td>
+          </tr>)}
+        </Table>
+      )}
+      {confirm.node}
+    </>
+  );
+}

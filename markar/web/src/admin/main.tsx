@@ -21,7 +21,7 @@ import { Zones } from "./Zones";
 import { Availability } from "./Availability";
 import { Banners, Faqs, Prices, PromoCodes, Services, VehicleTypes } from "./Catalog";
 import { Plans, SoldSubscriptions, Gifts, LoyaltyRewards, LoyaltyTiers, RewardRules, WheelAdmin } from "./Programs";
-import { Finance, Gateways, Payments, Transactions, Withdrawals } from "./Finance";
+import { Cashbacks, Finance, Gateways, Payments, Transactions, Withdrawals } from "./Finance";
 import { Campaigns } from "./Campaigns";
 import { CaptainShare } from "./CaptainShare";
 import { Audit, ContentPages, SecurityLog, Settings, Staff } from "./System";
@@ -46,6 +46,7 @@ const NAV: { group: [string, string]; items: Item[] }[] = [
     { to: "/prices", icon: BarChart3, ar: "الأسعار", en: "Prices", perm: "catalog.manage" },
     { to: "/vehicle-types", icon: Car, ar: "أنواع السيارات", en: "Vehicle types", perm: "catalog.manage" },
     { to: "/promo-codes", icon: Ticket, ar: "أكواد الخصم", en: "Promo codes", perm: "catalog.manage" },
+    { to: "/cashbacks", icon: Wallet, ar: "الكاش باك", en: "Cashback", perm: "wallets.adjust" },
     { to: "/plans", icon: Ticket, ar: "باقات الاشتراك", en: "Plans", perm: "subscriptions.manage" },
     { to: "/subscriptions", icon: ClipboardList, ar: "الاشتراكات المباعة", en: "Subscriptions sold", perm: "subscriptions.manage" },
     { to: "/gifts", icon: Gift, ar: "الهدايا", en: "Gifts", perm: "customers.view" },
@@ -255,6 +256,7 @@ function App() {
           <Route path="payments" element={g("finance.view", <Payments />)} />
           <Route path="captain-share" element={g("finance.view", <CaptainShare />)} />
           <Route path="withdrawals" element={g("captains.finance", <Withdrawals />)} />
+          <Route path="cashbacks" element={g("wallets.adjust", <Cashbacks />)} />
           <Route path="gateways" element={g("payments.manage", <Gateways />)} />
           <Route path="campaigns" element={g("notifications.send", <Campaigns />)} />
           <Route path="banners" element={g("content.manage", <Banners />)} />

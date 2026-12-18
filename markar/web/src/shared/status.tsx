@@ -43,7 +43,7 @@ export const LEDGER_KIND: Record<string, { ar: string; en: string }> = {
   wallet_topup: { ar: "شحن المحفظة", en: "Top-up" }, subscription_purchase: { ar: "شراء اشتراك", en: "Subscription" },
   subscription_breakage: { ar: "غسلات منتهية", en: "Expired washes" }, gift_purchase: { ar: "إرسال هدية", en: "Gift sent" },
   gift_claim: { ar: "استلام هدية", en: "Gift received" }, gift_refund: { ar: "استرجاع هدية", en: "Gift returned" },
-  loyalty_reward: { ar: "مكافأة نقاط", en: "Points reward" }, admin_credit: { ar: "إضافة من فريق مركار", en: "Credit from mrcar" },
+  loyalty_reward: { ar: "مكافأة نقاط", en: "Points reward" }, admin_credit: { ar: "إضافة من فريق مركار", en: "Credit from mrcar" }, cashback: { ar: "كاش باك", en: "Cashback" },
   admin_debit: { ar: "خصم من فريق مركار", en: "Debit by mrcar" }, earning_release: { ar: "تحرير أرباح", en: "Earnings released" },
   withdrawal_hold: { ar: "طلب سحب", en: "Withdrawal requested" }, withdrawal_paid: { ar: "سحب مدفوع", en: "Withdrawal paid" },
   withdrawal_rejected: { ar: "سحب مرفوض", en: "Withdrawal rejected" }, cash_settlement: { ar: "تسوية نقدية", en: "Cash settlement" },

@@ -31,6 +31,7 @@ export async function loadOrder(db: Db, id: string) {
             z.name_ar AS zone_name_ar, co.name AS company_name,
             h.name AS helper_name, h.phone AS helper_phone, h.photo_url AS helper_photo, h.rating_avg AS helper_rating,
             br.name_ar AS branch_name_ar, br.name_en AS branch_name_en, br.support_phone AS branch_support_phone, br.support_whatsapp AS branch_support_whatsapp,
+            cb.amount AS cashback_amount, cb.status AS cashback_status,
             CASE WHEN o.group_id IS NULL THEN NULL ELSE (SELECT count(*)::int FROM orders g WHERE g.group_id = o.group_id AND g.group_lane = o.group_lane AND g.status <> 'cancelled') END AS group_lane_cars
        FROM orders o
        JOIN services s ON s.id = o.service_id
@@ -41,6 +42,7 @@ export async function loadOrder(db: Db, id: string) {
        LEFT JOIN zones z ON z.id = o.zone_id
        LEFT JOIN companies co ON co.id = o.company_id
        LEFT JOIN branches br ON br.id = o.branch_id
+       LEFT JOIN cashbacks cb ON cb.order_id = o.id
       WHERE o.id = $1`, [id], db);
 }
 
@@ -59,7 +61,7 @@ export function forAudience(o: any, audience: "customer" | "captain" | "admin") 
     return rest;
   }
   // captain: sees the customer's contact only while the job is theirs and active
-  const { commission: _c, excluded_captains, client_key, points_redeemed, promo_id, ...rest } = base;
+  const { commission: _c, excluded_captains, client_key, points_redeemed, promo_id, cashback_amount, cashback_status, ...rest } = base;
   if (!tracking) rest.customer_phone = null;
   return rest;
 }

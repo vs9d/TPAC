@@ -154,6 +154,7 @@ export async function placeOrder(c: Db, fx: Effects, userId: string, input: Crea
     if (qt.promoId) {
       await q("INSERT INTO promo_redemptions(promo_id, user_id, order_id, amount) VALUES ($1,$2,$3,$4)", [qt.promoId, userId, o.id, qt.promoDiscount], c);
       await q("UPDATE promo_codes SET used_count = used_count + 1 WHERE id=$1", [qt.promoId], c);
+      if (qt.cashback > 0) await q("INSERT INTO cashbacks(order_id, user_id, promo_id, amount) VALUES ($1,$2,$3,$4)", [o.id, userId, qt.promoId, qt.cashback], c);
     }
     if (qt.pointsUsed > 0) await addPoints(c, userId, -qt.pointsUsed, "redeem_order", o.id, `خصم على الطلب ${o.order_no}`);
 
@@ -352,6 +353,15 @@ export async function completeOrder(captainId: string, orderId: string) {
                     paid_at = CASE WHEN payment_method='company' THEN paid_at ELSE COALESCE(paid_at, now()) END, updated_at=now() WHERE id=$1`, [orderId], c);
     await addEvent(c, orderId, "closed", "system", null, "تمت تسوية المستحقات");
     if (o.payment_method === "subscription") await subscriptionWashDone(c, fx, orderId);
+    // Cashback promo: the wash is done, now it waits for an admin to confirm it.
+    const cb = await one<{ id: string; amount: number }>(
+      "UPDATE cashbacks SET status='ready', ready_at=now() WHERE order_id=$1 AND status='pending' RETURNING id, amount", [orderId], c);
+    if (cb) fx.add(async () => {
+      const amt = Number(cb.amount).toLocaleString("en");
+      await notify({ to: { type: "customer", id: o.user_id }, kind: "wallet", title: "الكاش باك بالطريق 💸",
+        body: `${amt} د.ع ترجعلك بالمحفظة بعد ما تأكد الإدارة غسلتك`, data: { order_id: orderId } });
+      await notifyAdmins("cashback_ready", `كاش باك ينتظر التأكيد: ${o.order_no}`, `${amt} د.ع للزبون`, { order_id: orderId, url: "/admin/cashbacks" });
+    });
     // Family order: the captain's next car at the same place becomes their job now.
     await chainNextCar(c, o, captainId, fx);
 
@@ -449,6 +459,7 @@ export async function cancelOrder(orderId: string, actor: { type: "customer" | "
       const r = await one("UPDATE promo_redemptions SET reversed_at=now() WHERE order_id=$1 AND reversed_at IS NULL RETURNING id", [orderId], c);
       if (r) await q("UPDATE promo_codes SET used_count = GREATEST(used_count - 1, 0) WHERE id=$1", [o.promo_id], c);
     }
+    await q("UPDATE cashbacks SET status='cancelled', decided_at=now(), note='الطلب انلغى' WHERE order_id=$1 AND status IN ('pending','ready')", [orderId], c);
     if (o.points_redeemed > 0) await addPoints(c, o.user_id, o.points_redeemed, "redeem_order_reversal", orderId, `إعادة نقاط الطلب ${o.order_no}`);
 
     fx.add(async () => {

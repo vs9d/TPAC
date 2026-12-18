@@ -468,6 +468,11 @@ function PaymentStep({ vehicle, serviceId, addons, two = false, spot, addressTex
         {quote.pointsDiscount > 0 && <div className="price-row discount"><span>{L(`${num(quote.pointsUsed)} نقطة`, `${num(quote.pointsUsed)} points`)}</span><span className="num">−{money(quote.pointsDiscount)}</span></div>}
         {quote.coveredBy && <div className="price-row discount"><span>{quote.coveredBy === "subscription" ? L("مشمول بالاشتراك", "Covered by subscription") : L("غسلة مجانية", "Free wash")}</span><span className="num">−{money(quote.subtotal)}</span></div>}
         <div className="price-row total"><span>{L("الإجمالي", "Total")}</span><span className="num">{money(quote.total)}</span></div>
+        {quote.cashback > 0 && <div className="cashback-note">
+          <span className="cb-ic">💸</span>
+          <div className="grow"><b>{L(`كاش باك ${money(quote.cashback)}`, `${money(quote.cashback)} cashback`)}</b>
+            <div className="xs">{L("تدفع هسه المبلغ كامل، ومن تخلص الغسلة وتأكدها الإدارة يرجعلك بالمحفظة، وتكدر تستخدمه بغسلتك الجاية", "Pay in full now; once the wash is done and confirmed, it goes back to your wallet for your next wash")}</div></div>
+        </div>}
       </div>}
 
       <Button variant="primary" size="lg" block loading={busy} disabled={!quote || !!insufficient || !method || (method === "gateway" && !gateway && gateways.length > 1)}
