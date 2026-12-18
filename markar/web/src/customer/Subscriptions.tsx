@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CalendarDays, Car, CarFront, Check, CreditCard, Droplets, Gift, History, Plus, Repeat, ShieldCheck, Sparkles, Ticket, Truck, Wallet as WalletIcon, Zap } from "lucide-react";
+import { CalendarDays, Car, CarFront, Check, CreditCard, Droplets, Gift, History, Repeat, ShieldCheck, Sparkles, Ticket, Truck, Wallet as WalletIcon, Zap } from "lucide-react";
 import { uid } from "../shared/api";
 import { useLoad } from "../shared/hooks";
 import { date, dateTime, L, money, pick } from "../shared/i18n";
 import { statusLabel } from "../shared/status";
 import { Badge, Button, Empty, ErrorBox, Segmented, Sheet, SkeletonCards, Switch, Tabs, useToast } from "../shared/ui";
 import { api, useData } from "./ctx";
-import { VehicleForm } from "./OrderFlow";
 import { Page } from "./Shell";
 
 const SUB_STATUS: Record<string, [string, string, string]> = {
@@ -263,7 +262,7 @@ export function Subscriptions() {
         </div>
       )}
 
-      <BuySheet plan={buy?.plan} vt={buy?.vt ?? null} car={buy?.car ?? null} onClose={() => setBuy(null)} onDone={() => { setBuy(null); setTab("mine"); void reload(); }} nav={nav} />
+      <BuySheet plan={buy?.plan} vt={buy?.vt ?? null} onClose={() => setBuy(null)} onDone={() => { setBuy(null); setTab("mine"); void reload(); }} nav={nav} />
       <Sheet open={!!log} onClose={() => setLog(null)} title={L("سجل الاستخدام", "Usage log")}>
         {!log?.usages.length ? <Empty icon={<History size={26} />} title={L("لم تُستخدم أي غسلة بعد", "No washes used yet")} /> : (
           <div className="list">{log.usages.map((u: any, i: number) => (
@@ -280,18 +279,10 @@ export function Subscriptions() {
 
 const Perk = ({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) => <div className="plan2-perk"><span className="ic">{icon}</span><span>{children}</span></div>;
 
-function BuySheet({ plan, vt, car: carIn, onClose, onDone, nav }: { plan: any; vt: number | null; car: string | null; onClose: () => void; onDone: () => void; nav: (p: string) => void }) {
+function BuySheet({ plan, vt, onClose, onDone, nav }: { plan: any; vt: number | null; onClose: () => void; onDone: () => void; nav: (p: string) => void }) {
   const { config, catalog } = useData();
   const price: number = plan ? (Object.keys(plan.prices ?? {}).length ? Number(plan.prices[vt ?? ""]) || 0 : plan.price) : 0;
   const car = (catalog?.vehicleTypes ?? []).find((t) => t.id === vt);
-  // The plan belongs to one of the customer's cars of this size.
-  const cars = useLoad<any[]>(api, plan ? "/customer/vehicles" : null, [plan?.id]);
-  const fitsCar = (v: any) => !v.company_id && (vt != null ? v.vehicle_type_id === vt : !(plan?.vehicle_type_ids ?? []).length || plan.vehicle_type_ids.includes(v.vehicle_type_id));
-  const myCars = (cars.data ?? []).filter(fitsCar);
-  const [carId, setCarId] = useState<string | null>(null);
-  const [addCar, setAddCar] = useState(false);
-  useEffect(() => { if (plan) setCarId(carIn && myCars.some((v) => v.id === carIn) ? carIn : myCars[0]?.id ?? null); }, [plan?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setCarId((cur) => cur && myCars.some((v) => v.id === cur) ? cur : myCars[0]?.id ?? null); }, [cars.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const toast = useToast();
   const wallet = useLoad<any>(api, plan ? "/customer/me" : null, [plan?.id]);
   const [method, setMethod] = useState<"wallet" | "gateway">("wallet");
@@ -305,25 +296,14 @@ function BuySheet({ plan, vt, car: carIn, onClose, onDone, nav }: { plan: any; v
   return (
     <Sheet open={!!plan} onClose={onClose} title={plan ? pick(plan, "name") : ""}>
       {plan && <div className="stack">
-        <div>
-          <div className="small bold" style={{ marginBottom: 8 }}>{L("الاشتراك لأي سيارة؟", "Which car is it for?")}{car ? <span className="muted"> — {pick(car, "name")}</span> : null}</div>
-          {cars.data && !myCars.length && <div className="card flat small muted">{L("ما عندك سيارة بهالحجم بعد. ضيفها حتى نربط الاشتراك بيها.", "You have no car of this size yet. Add it to link the plan.")}</div>}
-          <div className="sub-cars">
-            {myCars.map((v) => (
-              <button key={v.id} className={`tile ${carId === v.id ? "on" : ""}`} onClick={() => setCarId(v.id)}>
-                <Car size={18} /><span className="grow" style={{ textAlign: "start" }}><b className="small">{[v.make, v.model].filter(Boolean).join(" ")}</b>
-                  {(v.plate || v.color) && <div className="xs muted">{[v.color, v.plate].filter(Boolean).join(" • ")}</div>}</span><span className="tick" />
-              </button>))}
-            <button className="tile dashed" onClick={() => setAddCar(true)}><Plus size={18} /><span className="grow" style={{ textAlign: "start" }}>{L("ضيف سيارة", "Add a car")}</span></button>
-          </div>
-        </div>
+        {car && <div className="price-row" style={{ borderTop: 0, paddingTop: 0 }}><span className="muted">{L("حجم السيارة", "Car size")}</span><span>{pick(car, "name")}</span></div>}
         <div className="sub-summary">
           <div className="price-row" style={{ borderTop: 0, paddingTop: 0 }}><span className="muted">{L("الغسلات", "Washes")}</span><span className="num">{plan.washes}</span></div>
           <div className="price-row"><span className="muted">{L("المدة", "Valid for")}</span><span>{L(`${plan.duration_days} يوم من اليوم`, `${plan.duration_days} days from today`)}</span></div>
           {(plan.features ?? []).length > 0 && <div className="plan2-feats" style={{ padding: "8px 0" }}>{plan.features.map((f: [string, string], i: number) => <span key={i}><Check size={14} />{L(f[0], f[1] || f[0])}</span>)}</div>}
           <div className="price-row total"><span>{L("المبلغ (دفعة وحدة)", "Total (paid once)")}</span><span className="num">{money(price)}</span></div>
         </div>
-        <p className="xs muted" style={{ margin: 0, display: "flex", gap: 6 }}><ShieldCheck size={14} style={{ flex: "none" }} />{L("الغسلة تنحسب بس بعد ما تخلص، وإذا لغيت الحجز ترجع للاشتراك. الاشتراك لهذي السيارة ولحسابك بس، والغسلات اللي ما تستخدمها تنتهي ويا الاشتراك. ما يتجدد وحده إلا إذا فعّلت التجديد.", "A wash counts only once it's done; a cancelled booking returns it. The plan is for this car and your account only, unused washes end with it, and it renews only if you turn auto-renew on.")}</p>
+        <p className="xs muted" style={{ margin: 0, display: "flex", gap: 6 }}><ShieldCheck size={14} style={{ flex: "none" }} />{L("تكدر تستخدمه لأي سيارة من سياراتك بهالحجم. الغسلة تنحسب بس بعد ما تخلص، وإذا لغيت الحجز ترجع للاشتراك. الاشتراك لحسابك بس، والغسلات اللي ما تستخدمها تنتهي ويا الاشتراك، وما يتجدد وحده إلا إذا فعّلت التجديد.", "Use it for any of your cars of this size. A wash counts only once it's done; a cancelled booking returns it. The plan is for your account only, unused washes end with it, and it renews only if you turn auto-renew on.")}</p>
         <button className={`tile ${method === "wallet" ? "on" : ""}`} style={{ width: "100%" }} onClick={() => setMethod("wallet")}>
           <WalletIcon size={18} /><span className="grow" style={{ textAlign: "start" }}>{L("المحفظة", "Wallet")}<div className="xs muted num">{L("الرصيد", "Balance")}: {money(balance)}</div></span><span className="tick" />
         </button>
@@ -336,17 +316,15 @@ function BuySheet({ plan, vt, car: carIn, onClose, onDone, nav }: { plan: any; v
           <span className="small grow">{L("رصيد المحفظة غير كافٍ", "Wallet balance is too low")}</span>
           <Button size="sm" onClick={() => { sessionStorage.setItem("markar.afterTopup", "/subscriptions"); nav("/wallet?topup=1"); }}>{L("اشحن", "Top up")}</Button>
         </div>}
-        <Button variant="primary" size="lg" block loading={busy} disabled={!!short || !carId} onClick={async () => {
+        <Button variant="primary" size="lg" block loading={busy} disabled={!!short} onClick={async () => {
           setBusy(true);
           try {
-            const r = await api.post("/customer/subscriptions/buy", { planId: plan.id, method, gateway: method === "gateway" ? gws[0]?.key : undefined, requestKey: key, vehicleTypeId: vt ?? undefined, vehicleId: carId ?? undefined });
+            const r = await api.post("/customer/subscriptions/buy", { planId: plan.id, method, gateway: method === "gateway" ? gws[0]?.key : undefined, requestKey: key, vehicleTypeId: vt ?? undefined });
             if (r.checkoutUrl) { location.href = r.checkoutUrl; return; }
             toast.success(L("تم تفعيل اشتراكك 🎉", "Subscription activated 🎉")); onDone();
           } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
         }}>{L(`ادفع ${money(price)}`, `Pay ${money(price)}`)}</Button>
       </div>}
-      <VehicleForm open={addCar} onClose={() => setAddCar(false)} initial={vt != null ? { vehicleTypeId: vt, make: "", model: "", year: "", color: "", plate: "", nickname: "" } : undefined}
-        onSaved={(v) => { setAddCar(false); void cars.reload().then(() => setCarId(v?.id ?? null)); }} />
     </Sheet>
   );
 }

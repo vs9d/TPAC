@@ -43,19 +43,17 @@ describe("annual subscriptions", () => {
     const car2 = await addVehicle(c.api, "sedan");
     await topupViaSandbox(ctx.base, c.api, 400000);
 
-    // The size sent must match the car.
-    const wrong = await c.api.post("/customer/subscriptions/buy", { planId: silver.id, method: "wallet", requestKey: `an-x-${c.id}`, vehicleId: car.id, vehicleTypeId: await vt("suv") });
-    expect(wrong.body.error.code).toBe("vehicle_type_mismatch");
-    const { subscription: sub } = await c.api.ok("POST", "/customer/subscriptions/buy", { planId: silver.id, method: "wallet", requestKey: `an-${c.id}`, vehicleId: car.id });
-    expect(sub).toMatchObject({ vehicle_id: car.id, washes_total: 24, status: "active" });
+    const { subscription: sub } = await c.api.ok("POST", "/customer/subscriptions/buy", { planId: silver.id, method: "wallet", requestKey: `an-${c.id}`, vehicleTypeId: await vt("sedan") });
+    expect(sub).toMatchObject({ vehicle_id: null, washes_total: 24, status: "active" });
     expect(sub.code).toMatch(/^SUB-[A-Z0-9]{8}$/);
     expect(sub.plan_snapshot).toMatchObject({ price: 319000, tier: "silver" });
     expect((await c.api.ok("GET", "/customer/me")).wallet_balance).toBe(81000);
     expect(await one("SELECT 1 AS x FROM notifications WHERE recipient_id=$1 AND title LIKE 'تم تفعيل اشتراكك%'", [c.id])).toBeTruthy();
 
-    // Another car of the customer is not covered.
-    const other = await c.api.post("/customer/orders", { vehicleId: car2.id, serviceId: await serviceId("full"), paymentMethod: "subscription", subscriptionId: sub.id, ...BAGHDAD });
-    expect(other.body.error.code).toBe("subscription_car");
+    // Any car of the customer of that size is covered; another size is not.
+    const suvCar = await addVehicle(c.api, "suv");
+    const big = await c.api.post("/customer/orders", { vehicleId: suvCar.id, serviceId: await serviceId("full"), paymentMethod: "subscription", subscriptionId: sub.id, ...BAGHDAD });
+    expect(big.body.error.code).toBe("subscription_vehicle");
 
     // Booked: held, not used. Cancelled: back.
     await resetCaptains();
@@ -68,7 +66,7 @@ describe("annual subscriptions", () => {
     expect(await mySub(c.api, sub.id)).toMatchObject({ washes_done: 0, washes_held: 0, remaining: 24 });
 
     // Completed: used once, even if completion is retried.
-    const { o, cap } = await washWith(c.api, car.id, sub.id);
+    const { o, cap } = await washWith(c.api, car2.id, sub.id);
     await cap.api.ok("POST", `/captain/orders/${o.id}/complete`);
     const again = await cap.api.post(`/captain/orders/${o.id}/complete`);
     expect(again.status).toBeGreaterThanOrEqual(400);
@@ -89,7 +87,7 @@ describe("annual subscriptions", () => {
     const c = await loginCustomer(ctx.base, "زبون گولد");
     const car = await addVehicle(c.api, "suv");
     await topupViaSandbox(ctx.base, c.api, 600000);
-    const { subscription: sub } = await c.api.ok("POST", "/customer/subscriptions/buy", { planId: gold.id, method: "wallet", requestKey: `an-g-${c.id}`, vehicleId: car.id });
+    const { subscription: sub } = await c.api.ok("POST", "/customer/subscriptions/buy", { planId: gold.id, method: "wallet", requestKey: `an-g-${c.id}`, vehicleTypeId: await vt("suv") });
     expect(sub.plan_snapshot.price).toBe(569000);
 
     const found = await admin.ok("GET", `/admin/subscriptions?q=${sub.code}`);
@@ -122,7 +120,7 @@ describe("annual subscriptions", () => {
     const c = await loginCustomer(ctx.base, "زبون بلاتينيوم");
     const car = await addVehicle(c.api, "sedan");
     await topupViaSandbox(ctx.base, c.api, 700000);
-    const { subscription: sub } = await c.api.ok("POST", "/customer/subscriptions/buy", { planId: plat.id, method: "wallet", requestKey: `an-p-${c.id}`, vehicleId: car.id });
+    const { subscription: sub } = await c.api.ok("POST", "/customer/subscriptions/buy", { planId: plat.id, method: "wallet", requestKey: `an-p-${c.id}`, vehicleTypeId: await vt("sedan") });
     await q("UPDATE customer_subscriptions SET created_at=now() - interval '340 days', expires_at=now() + interval '20 days' WHERE id=$1", [sub.id]);
     await subscriptionHousekeeping();
     await subscriptionHousekeeping();
