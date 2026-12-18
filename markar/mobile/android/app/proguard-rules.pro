@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# PushSupportPlugin looks Firebase up by name (it isn't on the app module's compile path).
+-keep class com.google.firebase.FirebaseApp { public static java.util.List getApps(android.content.Context); }
