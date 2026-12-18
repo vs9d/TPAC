@@ -555,7 +555,7 @@ adminRouter.delete("/zones/:id", requirePerm("zones.manage"), async (req, res) =
 
 // ------------------------------------------------- generic managed content
 type Field = { name: string; schema: z.ZodTypeAny; json?: boolean };
-function crud(path: string, table: string, perm: string, fields: Field[], opts: { orderBy?: string; softDelete?: boolean; where?: string } = {}) {
+function crud(path: string, table: string, perm: string, fields: Field[], opts: { orderBy?: string; softDelete?: boolean; where?: string; check?: (row: any) => void } = {}) {
   const shape = Object.fromEntries(fields.map((f) => [f.name, f.schema]));
   const schema = z.object(shape);
   const cols = fields.map((f) => f.name);
@@ -566,6 +566,7 @@ function crud(path: string, table: string, perm: string, fields: Field[], opts: 
   });
   adminRouter.post(`/${path}`, requirePerm(perm), async (req, res) => {
     const b: any = parse(schema, req.body);
+    opts.check?.(b);
     const r = await one(`INSERT INTO ${table}(${cols.join(",")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(",")}) RETURNING *`, fields.map((f) => val(f, b[f.name])))
       .catch((e) => { if (e.code === "23505") throw bad("duplicate", "القيمة مستخدمة مسبقاً"); throw e; });
     await audit(pool, req, `${path}.create`, table, r.id, null, b);
@@ -577,6 +578,7 @@ function crud(path: string, table: string, perm: string, fields: Field[], opts: 
     if (!present.length) throw bad("empty", "لا توجد تغييرات");
     const before = await one(`SELECT * FROM ${table} WHERE id=$1`, [String(req.params.id)]);
     if (!before) throw notFound();
+    opts.check?.({ ...before, ...Object.fromEntries(present.map((f) => [f.name, b[f.name]])) });
     const r = await one(`UPDATE ${table} SET ${present.map((f, i) => `${f.name}=$${i + 2}`).join(",")} WHERE id=$1 RETURNING *`,
       [String(req.params.id), ...present.map((f) => val(f, b[f.name]))]);
     await audit(pool, req, `${path}.update`, table, String(req.params.id), before, b);
@@ -615,7 +617,12 @@ crud("promo-codes", "promo_codes", "catalog.manage", [
   { name: "kind", schema: z.enum(["percent", "fixed"]) }, { name: "value", schema: z.coerce.number().positive() }, { name: "max_discount", schema: opt(z.coerce.number().int()) },
   { name: "min_order", schema: z.coerce.number().int().min(0) }, { name: "max_uses", schema: opt(z.coerce.number().int().min(1)) },
   { name: "per_user_limit", schema: z.coerce.number().int().min(1) }, { name: "starts_at", schema: opt(ts) }, { name: "ends_at", schema: opt(ts) },
-  { name: "is_active", schema: z.boolean() }, { name: "reward", schema: z.enum(["discount", "cashback"]).default("discount") }], { where: "owner_user_id IS NULL" }); // codes won on the wheel stay out of the list
+  { name: "is_active", schema: z.boolean() }, { name: "reward", schema: z.enum(["discount", "cashback"]).default("discount") }], {
+  where: "owner_user_id IS NULL",
+  check: (r) => {
+    if (r.kind === "percent" && Number(r.value) > 100) throw bad("promo_value", "النسبة لازم تكون من 1 إلى 100");
+    if (r.kind === "fixed" && Number(r.value) < 250) throw bad("promo_value", "المبلغ الثابت بالدينار، ولازم يكون 250 أو أكثر. إذا تريد الغسلة كاملة اختار «نسبة %» والقيمة 100");
+  } }); // codes won on the wheel stay out of the list
 crud("wheel-prizes", "wheel_prizes", "loyalty.manage", [
   { name: "label_ar", schema: t(1, 40) }, { name: "label_en", schema: t(1, 40) }, { name: "kind", schema: z.enum(["wash", "percent", "wallet", "points", "none"]) },
   { name: "value", schema: z.coerce.number().min(0).max(1_000_000) }, { name: "max_discount", schema: opt(z.coerce.number().int().min(0)) },

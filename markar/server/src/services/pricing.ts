@@ -147,6 +147,7 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
       let d = p.kind === "percent" ? (remaining * Number(p.value)) / 100 : Number(p.value);
       if (p.max_discount) d = Math.min(d, p.max_discount);
       base.promoDiscount = Math.min(remaining, floorTo(d));
+      if (base.promoDiscount <= 0 && remaining > 0) throw bad("promo_too_small", "قيمة كود الخصم صغيرة، تواصل ويا الدعم");
       remaining -= base.promoDiscount;
     }
     base.promoId = p.id;
@@ -171,6 +172,7 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
     let d = cashbackPromo.kind === "percent" ? (remaining * Number(cashbackPromo.value)) / 100 : Number(cashbackPromo.value);
     if (cashbackPromo.max_discount) d = Math.min(d, cashbackPromo.max_discount);
     base.cashback = Math.min(remaining, floorTo(d));
+    if (base.cashback <= 0) throw bad("promo_too_small", "قيمة كود الكاش باك صغيرة، تواصل ويا الدعم");
   }
   return base;
 }

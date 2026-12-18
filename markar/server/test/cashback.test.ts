@@ -81,3 +81,15 @@ describe("cashback promo codes", () => {
     expect(await ledgerOk()).toBe(true);
   });
 });
+
+describe("promo code values", () => {
+  it("refuses a fixed amount under 250 IQD and a percent over 100", async () => {
+    const a = await admin.post("/admin/promo-codes", { code: "TINY100", kind: "fixed", value: 100, min_order: 0, per_user_limit: 1, is_active: true, reward: "cashback" });
+    expect(a.body.error.code).toBe("promo_value");
+    const b = await admin.post("/admin/promo-codes", { code: "OVER150", kind: "percent", value: 150, min_order: 0, per_user_limit: 1, is_active: true });
+    expect(b.body.error.code).toBe("promo_value");
+    const ok = await admin.ok("POST", "/admin/promo-codes", { code: "FIX5000", kind: "fixed", value: 5000, min_order: 0, per_user_limit: 1, is_active: true, reward: "cashback" });
+    const bad = await admin.put(`/admin/promo-codes/${ok.id}`, { value: 100 });
+    expect(bad.body.error.code).toBe("promo_value");
+  });
+});
