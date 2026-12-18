@@ -21,6 +21,14 @@ export async function registerNativePush(api: Api, base: "/customer" | "/captain
   try {
     const cfg = await api.get("/config");
     if (platform === "ios" ? !cfg.push?.apns : !cfg.push?.fcm) return "unsupported";
+    // Android registers through Firebase, and calling register() in a build without it crashes the app. Only builds
+    // that carry the PushSupport plugin can answer; older ones (and flavors without google-services.json) skip push.
+    if (platform === "android") {
+      const S = C.Plugins?.PushSupport;
+      if (!S || !C.isPluginAvailable?.("PushSupport")) return "unsupported";
+      const r = await S.check().catch(() => null);
+      if (!r?.firebase) return "unsupported";
+    }
     let perm = await P.checkPermissions();
     if (perm.receive === "prompt" || perm.receive === "prompt-with-rationale") perm = await P.requestPermissions();
     if (perm.receive !== "granted") return "denied";

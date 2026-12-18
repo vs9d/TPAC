@@ -55,11 +55,12 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
+// Firebase (push on Android): a google-services.json at app/ or per flavor (app/src/<flavor>/). A flavor without
+// one still builds, only without push; the pages ask the PushSupport plugin before registering.
+def servicesFiles = [file('google-services.json')] + file('src').listFiles().findAll { it.isDirectory() }.collect { new File(it, 'google-services.json') }
+if (servicesFiles.any { it.exists() && it.text }) {
+    apply plugin: 'com.google.gms.google-services'
+    googleServices { missingGoogleServicesStrategy = com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy.WARN }
+} else {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
