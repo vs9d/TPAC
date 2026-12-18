@@ -13,7 +13,7 @@ import { bad, notFound } from "../lib/errors.js";
 import { getSettings } from "../lib/settings.js";
 import { homeReminder } from "../services/reminders.js";
 import { parse, z, zId, zLat, zLng } from "../lib/validate.js";
-import { activeSubscriptions, buySubscriptionWithWallet, claimGift, giftLabel, planPrice, priceGift, redeemReward, sendGift, setAutoRenew } from "../services/commerce.js";
+import { activeSubscriptions, buySubscriptionWithWallet, claimGift, giftLabel, planPrice, priceGift, redeemReward, sendGift, setAutoRenew, SUB_COUNTS, subscriptionCar } from "../services/commerce.js";
 import { statement, walletBalance, walletOf } from "../services/ledger.js";
 import { forAudience, loadOrder, orderEvents } from "../services/orderView.js";
 import { cancelOrder, createOrder, listOrderTrail, rateOrder, reportIssue, rescheduleOrder, retrySearch } from "../services/orders.js";
@@ -376,7 +376,9 @@ customerRouter.post("/wallet/topup", async (req, res) => {
 
 // ----------------------------------------------------------- subscriptions
 customerRouter.get("/subscriptions", async (req, res) => {
-  const subs = await q(`SELECT s.*, (s.washes_total - s.washes_used) AS remaining FROM customer_subscriptions s WHERE s.user_id=$1 ORDER BY s.created_at DESC`, [uid(req)]);
+  const subs = await q(`SELECT s.*, ${SUB_COUNTS}, v.make AS car_make, v.model AS car_model, v.plate AS car_plate, v.color AS car_color
+                          FROM customer_subscriptions s LEFT JOIN customer_vehicles v ON v.id=s.vehicle_id
+                         WHERE s.user_id=$1 ORDER BY s.created_at DESC`, [uid(req)]);
   const usages = await q(`SELECT u.subscription_id, u.order_id, u.used_at, u.reversed_at, o.order_no, o.status FROM subscription_usages u
                             JOIN orders o ON o.id=u.order_id JOIN customer_subscriptions s ON s.id=u.subscription_id
                            WHERE s.user_id=$1 ORDER BY u.used_at DESC LIMIT 200`, [uid(req)]);
@@ -384,12 +386,14 @@ customerRouter.get("/subscriptions", async (req, res) => {
 });
 customerRouter.post("/subscriptions/buy", async (req, res) => {
   const b = parse(z.object({ planId: z.coerce.number().int(), method: z.enum(["wallet", "gateway"]), gateway: z.string().optional(),
-    requestKey: z.string().min(8).max(80), vehicleTypeId: z.coerce.number().int().optional() }), req.body);
-  if (b.method === "wallet") return res.status(201).json({ subscription: await buySubscriptionWithWallet(uid(req), b.planId, b.requestKey, b.vehicleTypeId) });
+    requestKey: z.string().min(8).max(80), vehicleTypeId: z.coerce.number().int().optional(), vehicleId: zId.optional() }), req.body);
+  if (b.method === "wallet") return res.status(201).json({ subscription: await buySubscriptionWithWallet(uid(req), b.planId, b.requestKey, b.vehicleTypeId, b.vehicleId) });
   const plan = await one("SELECT * FROM subscription_plans WHERE id=$1 AND is_active AND deleted_at IS NULL", [b.planId]);
   if (!plan) throw bad("plan_unavailable", "الباقة غير متاحة");
-  const pp = planPrice(plan, b.vehicleTypeId);
-  res.json(await startPayment(uid(req), "subscription", pp.vehicle_type_id ? `${plan.id}:${pp.vehicle_type_id}` : String(plan.id), pp.price, b.gateway ?? "", `اشتراك ${plan.name_ar}`));
+  const car = await subscriptionCar(pool, uid(req), b.vehicleId, b.vehicleTypeId);
+  const pp = planPrice(plan, car.vehicleTypeId);
+  const ref = [plan.id, pp.vehicle_type_id ?? (car.vehicleId ? 0 : null), car.vehicleId].filter((x) => x !== null).join(":");
+  res.json(await startPayment(uid(req), "subscription", ref, pp.price, b.gateway ?? "", `اشتراك ${plan.name_ar}`));
 });
 customerRouter.patch("/subscriptions/:id/auto-renew", async (req, res) => {
   await setAutoRenew(uid(req), String(req.params.id), !!req.body?.on);

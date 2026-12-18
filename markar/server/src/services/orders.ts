@@ -7,6 +7,7 @@ import { dispatchOrder, emitPoolGone, restartSearch } from "./dispatch.js";
 import { captainAcc, post, sys, walletOf } from "./ledger.js";
 import { addPoints, pointsForAmount } from "./loyalty.js";
 import { Effects, notify, notifyAdmins } from "./notify.js";
+import { subscriptionWashDone } from "./commerce.js";
 import { addEvent, broadcastOrder, loadOrder, STATUS_TEXT } from "./orderView.js";
 import { quote, type PaymentMethod } from "./pricing.js";
 import { assertCoverage } from "./zones.js";
@@ -82,7 +83,7 @@ export async function placeOrder(c: Db, fx: Effects, userId: string, input: Crea
     const qt = await quote(c, userId, {
       vehicleTypeId: vehicle.vehicle_type_id, serviceId: input.serviceId, addonIds: input.addonIds,
       paymentMethod: input.paymentMethod, promoCode: input.promoCode, pointsToUse: input.pointsToUse,
-      subscriptionId: input.subscriptionId, creditId: input.creditId, secondCaptain: input.secondCaptain, branchId: zone?.branch_id ?? null,
+      subscriptionId: input.subscriptionId, vehicleId: vehicle.id, creditId: input.creditId, secondCaptain: input.secondCaptain, branchId: zone?.branch_id ?? null,
       familyCaptain: g && g.seq === 1 && g.fee > 0 ? { index: g.lane, fee: g.fee } : null,
     }, true);
     if (input.paymentMethod === "gateway" && qt.total <= 0) throw bad("nothing_to_pay", "المبلغ صفر، اختر طريقة دفع أخرى");
@@ -140,6 +141,9 @@ export async function placeOrder(c: Db, fx: Effects, userId: string, input: Crea
         [input.subscriptionId, userId], c);
       if (!used) throw bad("subscription_exhausted", "لا توجد غسلات متبقية في الاشتراك");
       await q("INSERT INTO subscription_usages(subscription_id, order_id) VALUES ($1,$2)", [input.subscriptionId, o.id], c);
+      const left = await one<{ n: number; name: string }>("SELECT washes_total - washes_used AS n, plan_snapshot->>'name_ar' AS name FROM customer_subscriptions WHERE id=$1", [input.subscriptionId], c);
+      fx.add(() => notify({ to: { type: "customer", id: userId }, kind: "subscription", title: "انحجزت غسلتك من الاشتراك ✅",
+        body: `${left?.name ?? ""}: ما ندفعك شي. الغسلة تنحسب بعد ما تخلص، وتبقى عندك ${left?.n ?? 0} غسلة للحجز`, data: { order_id: o.id } }));
     }
     if (input.paymentMethod === "credit") {
       const used = await one(`UPDATE wash_credits SET status='used', order_id=$2 WHERE id=$1 AND status='available' RETURNING id`, [input.creditId, o.id], c);
@@ -347,6 +351,7 @@ export async function completeOrder(captainId: string, orderId: string) {
                     payment_status = CASE WHEN payment_status='unpaid' AND payment_method<>'company' THEN 'paid' ELSE payment_status END,
                     paid_at = CASE WHEN payment_method='company' THEN paid_at ELSE COALESCE(paid_at, now()) END, updated_at=now() WHERE id=$1`, [orderId], c);
     await addEvent(c, orderId, "closed", "system", null, "تمت تسوية المستحقات");
+    if (o.payment_method === "subscription") await subscriptionWashDone(c, fx, orderId);
     // Family order: the captain's next car at the same place becomes their job now.
     await chainNextCar(c, o, captainId, fx);
 

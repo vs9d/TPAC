@@ -55,7 +55,7 @@ export const OnOff = ({ on }: { on: boolean }) => <Badge tone={on ? "success" : 
 
 // --------------------------------------------------------- generic CRUD page
 export type FieldDef = {
-  name: string; label: string; type?: "text" | "textarea" | "number" | "bool" | "select" | "multi" | "date" | "color" | "map";
+  name: string; label: string; type?: "text" | "textarea" | "number" | "bool" | "select" | "multi" | "date" | "color" | "map" | "lines";
   options?: { value: any; label: string }[]; required?: boolean; hint?: string; default?: any; nullable?: boolean; half?: boolean;
 };
 export type Column = { label: string; render: (row: any) => ReactNode };
@@ -111,6 +111,8 @@ export function CrudForm({ open, row, fields, title, onClose, onSave }: { open: 
     setErr(null);
     setF(Object.fromEntries(fields.map((d) => {
       const v = row?.[d.name];
+      // "lines": a list of [arabic, english] pairs, edited as one line each ("عربي | English").
+      if (d.type === "lines") return [d.name, (Array.isArray(v) ? v : []).map((x: any) => (x[1] ? `${x[0]} | ${x[1]}` : x[0])).join("\n")];
       if (v !== undefined && v !== null) return [d.name, d.type === "date" ? String(v).slice(0, 10) : v];
       return [d.name, d.default ?? (d.type === "bool" ? true : d.type === "multi" ? [] : d.type === "map" ? {} : d.type === "number" ? (d.nullable ? null : 0) : d.nullable ? null : "")];
     })));
@@ -128,6 +130,7 @@ export function CrudForm({ open, row, fields, title, onClose, onSave }: { open: 
             if (d.type === "number") v = v === "" || v == null ? (d.nullable ? null : 0) : Number(v);
             if ((d.type === "text" || d.type === "textarea" || d.type === "date" || d.type === "select") && v === "" && d.nullable) v = null;
             // A number per option: empty boxes are left out.
+            if (d.type === "lines") v = String(v ?? "").split("\n").map((l) => l.split("|").map((x) => x.trim())).filter((x) => x[0]).map((x) => [x[0], x[1] ?? ""]);
             if (d.type === "map") v = Object.fromEntries(Object.entries(v ?? {}).filter(([, x]) => x !== "" && x != null && Number(x) > 0).map(([k, x]) => [k, Number(x)]));
             return [d.name, v];
           }));
@@ -138,7 +141,7 @@ export function CrudForm({ open, row, fields, title, onClose, onSave }: { open: 
           {fields.map((d) => (
             <div key={d.name} style={{ gridColumn: d.half || d.type === "bool" || d.type === "number" || d.type === "date" || d.type === "color" || d.type === "select" ? undefined : "1 / -1" }}>
               <Field label={d.label + (d.required ? " *" : "")} hint={d.hint}>
-                {d.type === "textarea" ? <textarea className="input" value={f[d.name] ?? ""} onChange={(e) => set(d.name, e.target.value)} />
+                {d.type === "textarea" || d.type === "lines" ? <textarea className="input" value={f[d.name] ?? ""} onChange={(e) => set(d.name, e.target.value)} />
                   : d.type === "bool" ? <div><Switch on={!!f[d.name]} onChange={(v) => set(d.name, v)} /></div>
                   : d.type === "select" ? <select className="input" value={f[d.name] ?? ""} onChange={(e) => { const o = d.options!.find((x) => String(x.value) === e.target.value); set(d.name, o ? o.value : null); }}>
                       {d.nullable && <option value="">—</option>}{d.options!.map((o) => <option key={String(o.value)} value={String(o.value)}>{o.label}</option>)}</select>

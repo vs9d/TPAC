@@ -22,7 +22,6 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
     instant_enabled: ["الطلب الآن (الفوري) شغّال", "Orders for right now are on", "إذا طفيته الزبون ما يگدر يطلب «الآن»، بس يگدر يحجز موعد لاحق"],
     instant_off_ar: ["الرسالة للزبون وقت الإيقاف (عربي)", "Message while paused (Arabic)"], instant_off_en: ["الرسالة للزبون وقت الإيقاف (إنجليزي)", "Message while paused (English)"] },
   gifts: { expiry_days: ["صلاحية الهدية (يوم)", "Gift expiry (days)"], max_balance_gift: ["أقصى هدية رصيد", "Max balance gift"] },
-  subscriptions: { reminder_days: ["تذكير قبل الانتهاء (يوم)", "Reminder before expiry (days)"], reminder_remaining_washes: ["تذكير عند بقاء غسلات", "Reminder at washes left"] },
   coverage: { require_zone: ["رفض الطلبات خارج المناطق", "Reject orders outside zones"] },
   captain: { enforce_schedule: ["إلزام أوقات العمل", "Enforce working hours"], auto_offline_after_min: ["تحويل الكابتن الصامت لغير متاح بعد (دقيقة)", "Auto-offline silent captains after (min)"],
     location_history_days: ["مدة الاحتفاظ بسجل المواقع (يوم)", "Location history retention (days)", "خصوصية الموقع: تُحذف السجلات الأقدم تلقائياً"] },
@@ -56,7 +55,7 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
 const SECTIONS: [string, string, string][] = [["dispatch", "توزيع الطلبات", "Dispatch"], ["booking", "الحجز المسبق وساعات العمل", "Booking & hours"],
   ["sounds", "نغمات الإشعارات", "Notification sounds"], ["photos", "تصوير السيارة", "Car photos"], ["commission", "العمولة", "Commission"], ["orders", "الطلبات والدفع", "Orders & payment"], ["coverage", "التغطية", "Coverage"],
   ["captain", "الكباتن", "Captains"], ["captain_wallet", "محافظ الكباتن", "Captain wallets"], ["wallet", "محافظ الزبائن", "Customer wallets"], ["loyalty", "الولاء والنقاط", "Loyalty"],
-  ["subscriptions", "الاشتراكات", "Subscriptions"], ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["family", "طلب العائلة", "Family order"], ["reminders", "التذكير الذكي", "Smart reminder"], ["alerts", "إشعارات الإدارة (تيليكرام والإيميل)", "Staff alerts (Telegram & email)"], ["stamps", "بطاقة الأختام", "Stamp card"], ["vehicle_fields", "معلومات سيارة الزبون", "Customer car details"], ["captain_documents", "مستمسكات الكابتن", "Captain documents"], ["store", "روابط المتاجر", "App stores"]];
+  ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["family", "طلب العائلة", "Family order"], ["reminders", "التذكير الذكي", "Smart reminder"], ["alerts", "إشعارات الإدارة (تيليكرام والإيميل)", "Staff alerts (Telegram & email)"], ["stamps", "بطاقة الأختام", "Stamp card"], ["vehicle_fields", "معلومات سيارة الزبون", "Customer car details"], ["captain_documents", "مستمسكات الكابتن", "Captain documents"], ["store", "روابط المتاجر", "App stores"]];
 
 export function Settings() {
   const { data, error, reload } = useLoad<any>(api, "/admin/settings");

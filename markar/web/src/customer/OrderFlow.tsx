@@ -355,8 +355,8 @@ function PaymentStep({ vehicle, serviceId, addons, two = false, spot, addressTex
   const onAccount = !!vehicle.company_id; // a company car is always charged to the company
 
   const eligibleSubs = useMemo(() => two ? [] : (home.data?.subscriptions ?? []).filter((s: any) =>
-    (!s.plan_snapshot.vehicle_type_ids?.length || s.plan_snapshot.vehicle_type_ids.includes(vehicle.vehicle_type_id)) &&
-    [serviceId, ...addons].every((id: number) => s.plan_snapshot.service_ids.includes(id))), [home.data, serviceId, addons, two]);
+    s.remaining > 0 && (!s.vehicle_id || s.vehicle_id === vehicle.id) && (!s.plan_snapshot.vehicle_type_ids?.length || s.plan_snapshot.vehicle_type_ids.includes(vehicle.vehicle_type_id)) &&
+    [serviceId, ...addons].every((id: number) => s.plan_snapshot.service_ids.includes(id))), [home.data, serviceId, addons, two, vehicle.id]);
   const eligibleCredits = two ? [] : (credits.data ?? []).filter((c: any) => c.service_id === serviceId && !addons.length && (!c.vehicle_type_id || c.vehicle_type_id === vehicle.vehicle_type_id));
 
   // Default payment method: subscription > free wash > wallet (if enough) > cash.

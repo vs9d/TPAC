@@ -12,6 +12,8 @@ export type QuoteInput = {
   promoCode?: string | null;
   pointsToUse?: number;
   subscriptionId?: string | null;
+  /** The customer's car being washed: a subscription tied to a car covers that car only. */
+  vehicleId?: string | null;
   creditId?: string | null;
   /** VIP: a second captain for the service's extra fee. */
   secondCaptain?: boolean;
@@ -89,6 +91,7 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
     if (sub.washes_used >= sub.washes_total) throw bad("subscription_exhausted", "لا توجد غسلات متبقية في الاشتراك");
     const plan = sub.plan_snapshot;
     if (plan.vehicle_type_ids?.length && !plan.vehicle_type_ids.includes(input.vehicleTypeId)) throw bad("subscription_vehicle", "نوع السيارة غير مشمول بالاشتراك");
+    if (sub.vehicle_id && input.vehicleId && sub.vehicle_id !== input.vehicleId) throw bad("subscription_car", "هذا الاشتراك مربوط بسيارة ثانية من سياراتك");
     const covered: number[] = plan.service_ids ?? [];
     if (!items.every((i) => covered.includes(i.serviceId))) throw bad("subscription_service", "الخدمة أو الإضافات المختارة غير مشمولة بالاشتراك");
     return { ...base, total: 0, grossValue: sub.unit_value, coveredBy: "subscription" };

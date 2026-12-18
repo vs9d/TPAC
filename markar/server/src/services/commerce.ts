@@ -34,9 +34,22 @@ export function planPrice(plan: any, vehicleTypeId?: number | null) {
   return { price: Number(plan.price), vehicle_type_ids: plan.vehicle_type_ids as number[], vehicle_type_id: null as number | null };
 }
 
+/**
+ * The car a subscription is bought for: one of the customer's own registered cars. Its size sets the price, so the
+ * size sent by the app must agree with the car (or is taken from it).
+ */
+export async function subscriptionCar(db: Db, userId: string, vehicleId?: string | null, vehicleTypeId?: number | null) {
+  if (!vehicleId) return { vehicleId: null as string | null, vehicleTypeId: vehicleTypeId ?? null };
+  const v = await one<{ id: string; vehicle_type_id: number }>(
+    "SELECT id, vehicle_type_id FROM customer_vehicles WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND company_id IS NULL", [vehicleId, userId], db);
+  if (!v) throw bad("vehicle_not_found", "اختار سيارة من سياراتك");
+  if (vehicleTypeId != null && vehicleTypeId !== v.vehicle_type_id) throw bad("vehicle_type_mismatch", "حجم السيارة ما يطابق السيارة المختارة");
+  return { vehicleId: v.id, vehicleTypeId: v.vehicle_type_id };
+}
+
 /** Creates the subscription and moves its price into deferred revenue (released wash by wash). */
 export async function grantSubscription(c: pg.PoolClient, userId: string, planId: number, source: "purchase" | "gift" | "admin" | "renewal",
-  fundingAccount: string, key: string, giftId?: string, vehicleTypeId?: number | null, paid?: number) {
+  fundingAccount: string, key: string, giftId?: string, vehicleTypeId?: number | null, paid?: number, vehicleId?: string | null) {
   const plan = await one("SELECT * FROM subscription_plans WHERE id=$1 AND deleted_at IS NULL", [planId], c);
   if (!plan) throw notFound("الباقة غير موجودة");
   const pp = planPrice(plan, vehicleTypeId);
@@ -45,11 +58,12 @@ export async function grantSubscription(c: pg.PoolClient, userId: string, planId
   const unit = Math.floor(price / plan.washes);
   const breakage = price - unit * plan.washes; // rounding remainder is recognised immediately
   const sub = await one(
-    `INSERT INTO customer_subscriptions(user_id, plan_id, plan_snapshot, washes_total, unit_value, expires_at, source, gift_id)
-     VALUES ($1,$2,$3,$4,$5, now() + make_interval(days => $6), $7, $8) RETURNING *`,
+    `INSERT INTO customer_subscriptions(user_id, plan_id, plan_snapshot, washes_total, unit_value, expires_at, source, gift_id, vehicle_id, code)
+     VALUES ($1,$2,$3,$4,$5, now() + make_interval(days => $6), $7, $8, $9, $10) RETURNING *`,
     [userId, plan.id, JSON.stringify({ name_ar: plan.name_ar, name_en: plan.name_en, price, washes: plan.washes,
-      duration_days: plan.duration_days, vehicle_type_ids: pp.vehicle_type_ids, vehicle_type_id: pp.vehicle_type_id, service_ids: plan.service_ids, is_renewable: plan.is_renewable }),
-      plan.washes, unit, plan.duration_days, source, giftId ?? null], c);
+      duration_days: plan.duration_days, vehicle_type_ids: pp.vehicle_type_ids, vehicle_type_id: pp.vehicle_type_id, service_ids: plan.service_ids, is_renewable: plan.is_renewable,
+      tier: plan.tier ?? null, features: plan.features ?? [] }),
+      plan.washes, unit, plan.duration_days, source, giftId ?? null, vehicleId ?? null, `SUB-${humanCode(8)}`], c);
   if (price > 0) {
     await post(c, { kind: "subscription_purchase", key, description: `اشتراك ${plan.name_ar}`, meta: { subscription_id: sub.id },
       entries: [{ account: fundingAccount, amount: -price }, { account: await sys(c, "deferred_revenue"), amount: unit * plan.washes },
@@ -58,7 +72,7 @@ export async function grantSubscription(c: pg.PoolClient, userId: string, planId
   return { sub, plan, price };
 }
 
-export async function buySubscriptionWithWallet(userId: string, planId: number, requestKey: string, vehicleTypeId?: number | null) {
+export async function buySubscriptionWithWallet(userId: string, planId: number, requestKey: string, vehicleTypeId?: number | null, vehicleId?: string | null) {
   const s = await getSettings();
   const fx = new Effects();
   const sub = await tx(async (c) => {
@@ -66,16 +80,57 @@ export async function buySubscriptionWithWallet(userId: string, planId: number, 
     if (!plan) throw bad("plan_unavailable", "الباقة غير متاحة");
     const done = await one("SELECT meta->>'subscription_id' AS id FROM ledger_transactions WHERE idempotency_key=$1", [`sub:${userId}:${requestKey}`], c);
     if (done) return one("SELECT * FROM customer_subscriptions WHERE id=$1", [done.id], c);
-    const { sub } = await grantSubscription(c, userId, planId, "purchase", await walletOf(c, userId), `sub:${userId}:${requestKey}`, undefined, vehicleTypeId);
+    const car = await subscriptionCar(c, userId, vehicleId, vehicleTypeId);
+    const { sub } = await grantSubscription(c, userId, planId, "purchase", await walletOf(c, userId), `sub:${userId}:${requestKey}`, undefined, car.vehicleTypeId, undefined, car.vehicleId);
     if (s.loyalty.enabled && s.loyalty.subscription_bonus > 0) {
       await addPoints(c, userId, s.loyalty.subscription_bonus, "subscription", sub.id, `مكافأة اشتراك ${plan.name_ar}`);
     }
     fx.add(() => notify({ to: { type: "customer", id: userId }, kind: "subscription", title: "تم تفعيل اشتراكك 🎉",
-      body: `${plan.name_ar}: ${plan.washes} غسلات حتى ${new Date(sub.expires_at).toLocaleDateString("ar-IQ")}`, data: { subscription_id: sub.id } }));
+      body: `${plan.name_ar}: ${plan.washes} غسلة حتى ${new Date(sub.expires_at).toLocaleDateString("ar-IQ")}. رقم الاشتراك ${sub.code}`, data: { subscription_id: sub.id, url: "/subscriptions" } }));
     return sub;
   });
   await fx.flush();
   return sub;
+}
+
+/**
+ * A subscription wash is finished: it now counts as used. Sends the "10 left" / "5 left" reminder once each.
+ * Runs inside the order's completion transaction; notifications go out after it commits.
+ */
+export async function subscriptionWashDone(c: pg.PoolClient, fx: Effects, orderId: string) {
+  const u = await one<{ subscription_id: string }>(
+    "UPDATE subscription_usages SET completed_at=now() WHERE order_id=$1 AND reversed_at IS NULL AND completed_at IS NULL RETURNING subscription_id", [orderId], c);
+  if (!u) return;
+  const sub = await one("SELECT * FROM customer_subscriptions WHERE id=$1 FOR UPDATE", [u.subscription_id], c);
+  if (!sub) return;
+  const left = sub.washes_total - sub.washes_used;
+  const marks = [10, 5].filter((n) => left <= n && !sub.notified.includes(`left${n}`));
+  if (!marks.length || left <= 0) return;
+  await q("UPDATE customer_subscriptions SET notified = notified || $2::text[] WHERE id=$1", [sub.id, marks.map((n) => `left${n}`)], c);
+  fx.add(() => notify({ to: { type: "customer", id: sub.user_id }, kind: "subscription", title: `باقي ${left} غسلات باشتراكك`,
+    body: `${sub.plan_snapshot.name_ar}: ينتهي ${new Date(sub.expires_at).toLocaleDateString("ar-IQ")}`, data: { subscription_id: sub.id, url: "/subscriptions" } }));
+}
+
+/** Used = finished washes; held = booked and not finished yet; remaining = what can still be booked. */
+export const SUB_COUNTS = `
+  (SELECT count(*)::int FROM subscription_usages su WHERE su.subscription_id=s.id AND su.reversed_at IS NULL AND su.completed_at IS NOT NULL) AS washes_done,
+  (SELECT count(*)::int FROM subscription_usages su WHERE su.subscription_id=s.id AND su.reversed_at IS NULL AND su.completed_at IS NULL) AS washes_held,
+  s.washes_total - s.washes_used AS remaining`;
+
+/** The admin pauses a subscription or brings it back (an exhausted or expired one stays as it is). */
+export async function setSubscriptionStatus(subId: string, to: "active" | "suspended") {
+  return tx(async (c) => {
+    const sub = await one("SELECT * FROM customer_subscriptions WHERE id=$1 FOR UPDATE", [subId], c);
+    if (!sub) throw notFound("الاشتراك غير موجود");
+    if (to === "suspended" && sub.status !== "active") throw conflict("invalid_status", "الاشتراك مو فعّال حتى يتوقف");
+    if (to === "active") {
+      if (sub.status !== "suspended") throw conflict("invalid_status", "الاشتراك مو موقوف");
+      if (new Date(sub.expires_at) <= new Date()) throw conflict("subscription_expired", "الاشتراك منتهي");
+    }
+    const status = to === "active" && sub.washes_used >= sub.washes_total ? "exhausted" : to;
+    const r = await one("UPDATE customer_subscriptions SET status=$2 WHERE id=$1 RETURNING *", [subId, status], c);
+    return { before: sub.status, after: r };
+  });
 }
 
 export async function setAutoRenew(userId: string, subId: string, on: boolean) {
@@ -86,23 +141,25 @@ export async function setAutoRenew(userId: string, subId: string, on: boolean) {
 /** Expiry, breakage recognition, reminders and auto-renewal. */
 export async function subscriptionHousekeeping() {
   const s = await getSettings();
-  // Reminders: close to expiry or nearly used up.
-  const remind = await q(
-    `UPDATE customer_subscriptions SET reminder_sent_at=now()
-      WHERE status='active' AND reminder_sent_at IS NULL
-        AND (expires_at < now() + make_interval(days => $1) OR washes_total - washes_used <= $2)
-      RETURNING id, user_id, plan_snapshot, expires_at, washes_total - washes_used AS remaining`,
-    [s.subscriptions.reminder_days, s.subscriptions.reminder_remaining_washes]);
-  for (const r of remind) {
-    await notify({ to: { type: "customer", id: r.user_id }, kind: "subscription_expiring", title: "اشتراكك يقترب من الانتهاء",
-      body: `${r.plan_snapshot.name_ar}: متبقي ${r.remaining} غسلة، ينتهي ${new Date(r.expires_at).toLocaleDateString("ar-IQ")}. جدّده الآن لتستمر بالتوفير`,
-      data: { subscription_id: r.id } });
+  // Reminders 30 and 7 days before the end, each sent once.
+  for (const days of [30, 7]) {
+    const due = await q(
+      `UPDATE customer_subscriptions SET notified = array_append(notified, $2)
+        WHERE status='active' AND NOT ($2 = ANY(notified)) AND expires_at > now() AND expires_at < now() + make_interval(days => $1)
+          AND created_at < now() - interval '1 day'
+        RETURNING id, user_id, plan_snapshot, expires_at, washes_total - washes_used AS remaining`, [days, `days${days}`]);
+    for (const r of due) {
+      await notify({ to: { type: "customer", id: r.user_id }, kind: "subscription_expiring",
+        title: days === 7 ? "باقي أسبوع على اشتراكك ⏳" : "باقي شهر على اشتراكك",
+        body: `${r.plan_snapshot.name_ar}: ينتهي ${new Date(r.expires_at).toLocaleDateString("ar-IQ")}${r.remaining > 0 ? `، وعندك ${r.remaining} غسلة. احجزها قبل لا تنتهي` : ""}`,
+        data: { subscription_id: r.id, url: "/subscriptions" } });
+    }
   }
   // Expire, recognise unused washes as revenue, then try auto-renew.
-  const expired = await q(`SELECT * FROM customer_subscriptions WHERE status IN ('active','exhausted') AND expires_at <= now() LIMIT 200`);
+  const expired = await q(`SELECT * FROM customer_subscriptions WHERE status IN ('active','exhausted','suspended') AND expires_at <= now() LIMIT 200`);
   for (const sub of expired) {
     await tx(async (c) => {
-      const locked = await one("SELECT * FROM customer_subscriptions WHERE id=$1 AND status IN ('active','exhausted') FOR UPDATE", [sub.id], c);
+      const locked = await one("SELECT * FROM customer_subscriptions WHERE id=$1 AND status IN ('active','exhausted','suspended') FOR UPDATE", [sub.id], c);
       if (!locked) return;
       await q("UPDATE customer_subscriptions SET status='expired' WHERE id=$1", [sub.id], c);
       const unused = (locked.washes_total - locked.washes_used) * locked.unit_value;
@@ -111,12 +168,12 @@ export async function subscriptionHousekeeping() {
           entries: [{ account: await sys(c, "deferred_revenue"), amount: -unused }, { account: await sys(c, "company_revenue"), amount: unused }] });
       }
     });
-    if (sub.auto_renew && sub.plan_snapshot.is_renewable) {
+    if (sub.auto_renew && sub.plan_snapshot.is_renewable && sub.status !== "suspended") {
       try {
         await tx(async (c) => {
           const plan = await one("SELECT * FROM subscription_plans WHERE id=$1 AND is_active AND is_renewable AND deleted_at IS NULL", [sub.plan_id], c);
           if (!plan) throw bad("plan_unavailable", "الباقة لم تعد متاحة");
-          const { sub: n } = await grantSubscription(c, sub.user_id, sub.plan_id, "renewal", await walletOf(c, sub.user_id), `sub:${sub.id}:renewal`, undefined, sub.plan_snapshot.vehicle_type_id ?? null);
+          const { sub: n } = await grantSubscription(c, sub.user_id, sub.plan_id, "renewal", await walletOf(c, sub.user_id), `sub:${sub.id}:renewal`, undefined, sub.plan_snapshot.vehicle_type_id ?? null, undefined, sub.vehicle_id ?? null);
           await q("UPDATE customer_subscriptions SET auto_renew=true WHERE id=$1", [n.id], c);
         });
         await notify({ to: { type: "customer", id: sub.user_id }, kind: "subscription", title: "تم تجديد اشتراكك تلقائياً", body: sub.plan_snapshot.name_ar, data: {} });

@@ -91,12 +91,13 @@ export async function confirmPayment(v: Verified) {
       const live = await markOrderPaid(c, p.ref_id, p.id, p.amount);
       if (live) fx.add(() => afterPlaced(p.ref_id));
     } else if (p.purpose === "subscription") {
-      // ref "planId" or "planId:vehicleTypeId" for a plan priced by car size; the paid amount is what the plan costs.
-      const [planId, vt] = String(p.ref_id).split(":").map(Number);
-      const { sub, plan } = await grantSubscription(c, p.user_id, planId, "purchase", clearing, `payment:${p.id}`, undefined, vt || null, p.amount);
+      // ref "planId", "planId:vehicleTypeId" (plan priced by car size) or "planId:vehicleTypeId:carId" (tied to one car).
+      const [planRef, vtRef, carRef] = String(p.ref_id).split(":");
+      const { sub, plan } = await grantSubscription(c, p.user_id, Number(planRef), "purchase", clearing, `payment:${p.id}`, undefined,
+        Number(vtRef) || null, p.amount, carRef || null);
       const s = await getSettings(c);
       if (s.loyalty.enabled && s.loyalty.subscription_bonus > 0) await addPoints(c, p.user_id, s.loyalty.subscription_bonus, "subscription", sub.id, `مكافأة اشتراك ${plan.name_ar}`);
-      fx.add(() => notify({ to: { type: "customer", id: p.user_id }, kind: "subscription", title: "تم تفعيل اشتراكك 🎉", body: plan.name_ar, data: { subscription_id: sub.id } }));
+      fx.add(() => notify({ to: { type: "customer", id: p.user_id }, kind: "subscription", title: "تم تفعيل اشتراكك 🎉", body: `${plan.name_ar}: ${plan.washes} غسلة. رقم الاشتراك ${sub.code}`, data: { subscription_id: sub.id, url: "/subscriptions" } }));
     }
     return { ...p, status: "succeeded" };
   });

@@ -1428,3 +1428,66 @@ html.app-ui input, html.app-ui textarea, html.app-ui [contenteditable="true"], h
 .svc-pick button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px; border-radius: 14px; font-size: 14px; font-weight: 800; color: var(--text-3); text-align: center; }
 .svc-pick button.on { background: #1F2A30; color: #FECA02; box-shadow: 0 4px 10px rgba(0,0,0,.15); }
 .plan2-cta:disabled { opacity: .5; cursor: default; }
+
+/* ---------- annual plans: silver / gold / platinum ---------- */
+.plan2.tier-silver .plan2-head { background: linear-gradient(135deg, #EEF1F4 0%, #C9D0D7 55%, #F7F9FA 100%); color: #1F2A30; }
+.plan2.tier-silver .plan2-washes { background: #fff; color: #44525B; box-shadow: inset 0 0 0 2px #B7C0C8; }
+.plan2.tier-gold .plan2-head { background: linear-gradient(135deg, #F6D365 0%, #E2A93B 50%, #FBE7A1 100%); color: #3A2A05; }
+.plan2.tier-gold .plan2-washes { background: #3A2A05; color: #F6D365; }
+.plan2.tier-gold { box-shadow: 0 0 0 2px #E2A93B, 0 14px 34px rgba(226,169,59,.28); }
+.plan2.tier-gold .plan2-cta { background: linear-gradient(135deg, #F6D365, #E2A93B); color: #3A2A05; box-shadow: 0 4px 0 #B07D1C; }
+.plan2.tier-platinum { background: #12181C; color: #E8EDF0; box-shadow: 0 0 0 1.5px #9FB3BF, 0 16px 38px rgba(0,0,0,.35); }
+.plan2.tier-platinum .plan2-head { background: radial-gradient(120% 160% at 100% 0%, #3B4A52 0%, #1A2228 50%, #0C1013 100%); color: #fff; }
+.plan2.tier-platinum .plan2-head h3 { background: linear-gradient(90deg, #FFFFFF, #B9C7CF, #FFFFFF); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.plan2.tier-platinum .plan2-washes { background: linear-gradient(135deg, #E9EEF1, #9FB3BF); color: #12181C; }
+.plan2.tier-platinum .plan2-price > span, .plan2.tier-platinum .plan2-per { color: #9FB3BF; }
+.plan2.tier-platinum .plan2-per b { color: #fff; }
+.plan2.tier-platinum .plan2-perks { background: #1C252B; }
+.plan2.tier-platinum .plan2-perk .ic { background: #26323A; color: #CFE0E8; box-shadow: none; }
+.plan2.tier-platinum .plan2-feats span svg { background: #CFE0E8; color: #12181C; }
+.plan2.tier-platinum .plan2-cta { background: linear-gradient(135deg, #F4F7F9, #A9BCC7); color: #12181C; box-shadow: 0 4px 0 #6C808C; }
+.plan2.tier-platinum .plan2-save { background: #26323A; color: #CFE0E8; }
+.plan2.tier-platinum .plan2-per .was { background: #2A1F22; color: #FDA4AF; }
+.plan2-tier { position: absolute; top: 12px; inset-inline-end: 14px; font-size: 11px; font-weight: 900; letter-spacing: 2.5px; opacity: .75; }
+.plan2-feats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; font-size: 13.5px; }
+.plan2-feats span { display: flex; align-items: center; gap: 7px; line-height: 1.35; }
+.plan2-feats span svg { flex: none; width: 20px; height: 20px; padding: 3px; border-radius: 50%; background: #E6F8F5; color: #0F8A7E; }
+
+.member.tier-silver .member-card { background: linear-gradient(135deg, #DDE3E8 0%, #A9B4BD 50%, #EEF2F5 100%); color: #1F2A30; }
+.member.tier-gold .member-card { background: linear-gradient(135deg, #F6D365 0%, #D99A2B 55%, #F9E3A0 100%); color: #3A2A05; }
+.member.tier-platinum .member-card { background: radial-gradient(120% 160% at 100% 0%, #3B4A52 0%, #1A2228 50%, #0C1013 100%); }
+.member.tier-silver .member-card::after, .member.tier-gold .member-card::after { background: rgba(255,255,255,.28); }
+.member.tier-silver .member-ring .trk, .member.tier-gold .member-ring .trk { stroke: rgba(0,0,0,.12); }
+.member.tier-silver .member-ring .val { stroke: #44525B; }
+.member.tier-gold .member-ring .val { stroke: #3A2A05; }
+.member.tier-platinum .member-ring .val { stroke: #CFE0E8; }
+.member.tier-silver .member-badge { background: #1F2A30; color: #fff; }
+.member.tier-gold .member-badge { background: #3A2A05; color: #F6D365; }
+.member.tier-platinum .member-badge { background: #CFE0E8; color: #12181C; }
+.member.tier-silver .member-days, .member.tier-gold .member-days { background: rgba(0,0,0,.1); }
+.member-bar { position: relative; z-index: 1; display: flex; height: 8px; margin-top: 16px; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.22); }
+.member.tier-silver .member-bar, .member.tier-gold .member-bar { background: rgba(0,0,0,.12); }
+.member-bar i { display: block; height: 100%; background: #FECA02; transition: width .8s ease; }
+.member.tier-silver .member-bar i { background: #1F2A30; }
+.member.tier-gold .member-bar i { background: #3A2A05; }
+.member.tier-platinum .member-bar i { background: #CFE0E8; }
+.member-bar i.held { opacity: .45; }
+.member-code { position: relative; z-index: 1; margin-top: 10px; font-size: 12px; letter-spacing: 1.5px; opacity: .75; direction: ltr; text-align: end; }
+.member-stats { display: flex; gap: 8px; padding: 14px 18px 0; }
+.member-stats > div { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 10px 4px; border-radius: 14px; background: var(--surface-2, #f5f6f7); }
+.member-stats b { font-size: 20px; font-weight: 900; }
+.member-stats small { font-size: 11.5px; color: var(--text-3); }
+.member-stats .hl { background: #E6F8F5; }
+.member-stats .hl b { color: #0F8A7E; }
+.member-feats { display: flex; flex-wrap: wrap; gap: 6px; }
+.member-feats span { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; background: var(--surface-2, #f5f6f7); font-size: 12.5px; }
+.member-feats svg { color: #0F8A7E; }
+.sub-cars { display: grid; gap: 8px; }
+.tile.dashed { border-style: dashed; }
+.sub-summary { padding: 12px 14px; border-radius: 16px; background: var(--surface-2, #f5f6f7); }
+.tier-chip { display: inline-block; padding: 1px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; vertical-align: middle; }
+.tier-chip.silver { background: #E3E8EC; color: #44525B; }
+.tier-chip.gold { background: #F6D365; color: #3A2A05; }
+.tier-chip.platinum { background: #12181C; color: #CFE0E8; }
+.mini-bar { height: 4px; margin-top: 4px; border-radius: 3px; background: var(--surface-2, #eef0f2); overflow: hidden; min-width: 60px; }
+.mini-bar i { display: block; height: 100%; background: #0FA597; }

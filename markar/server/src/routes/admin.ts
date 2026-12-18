@@ -19,7 +19,7 @@ import { audit } from "../services/audit.js";
 import { countAudience, sendCampaign } from "../services/campaigns.js";
 import { grantReward, processWithdrawal, settleCash } from "../services/captainFinance.js";
 import { mapCaptain, setOnline } from "../services/captains.js";
-import { adminAdjustWallet, grantSubscription } from "../services/commerce.js";
+import { adminAdjustWallet, grantSubscription, setSubscriptionStatus, SUB_COUNTS } from "../services/commerce.js";
 import { captainAcc, captainBalances, statement, sys, walletBalance, walletOf } from "../services/ledger.js";
 import { addPoints } from "../services/loyalty.js";
 import { notify } from "../services/notify.js";
@@ -629,7 +629,9 @@ crud("plans", "subscription_plans", "subscriptions.manage", [
   { name: "service_ids", schema: z.array(z.coerce.number().int()).min(1) }, { name: "terms_ar", schema: opt(t(0, 2000)) }, { name: "terms_en", schema: opt(t(0, 2000)) },
   { name: "is_featured", schema: z.boolean() }, { name: "is_active", schema: z.boolean() }, { name: "is_renewable", schema: z.boolean() },
   { name: "is_giftable", schema: z.boolean() }, { name: "sort", schema: z.coerce.number().int() },
-  { name: "prices", schema: z.record(z.string().regex(/^\d+$/), z.coerce.number().int().min(0).max(100_000_000)).default({}), json: true }], { orderBy: "sort, id", softDelete: true });
+  { name: "prices", schema: z.record(z.string().regex(/^\d+$/), z.coerce.number().int().min(0).max(100_000_000)).default({}), json: true },
+  { name: "tier", schema: z.enum(["silver", "gold", "platinum"]).nullable().optional() },
+  { name: "features", schema: z.array(z.tuple([z.string().trim().min(1).max(80), z.string().trim().max(80)])).max(12).default([]), json: true }], { orderBy: "sort, id", softDelete: true });
 crud("loyalty-tiers", "loyalty_tiers", "loyalty.manage", [
   { name: "key", schema: t(2, 30) }, { name: "name_ar", schema: t() }, { name: "name_en", schema: t() }, { name: "min_points", schema: z.coerce.number().int().min(0) },
   { name: "discount_percent", schema: z.coerce.number().min(0).max(50) }, { name: "points_multiplier", schema: z.coerce.number().min(1).max(5) },
@@ -709,10 +711,60 @@ adminRouter.put("/content-pages/:key", requirePerm("content.manage"), async (req
 });
 
 // --------------------------------------------------------- subscriptions sold
+const SUBS_SELECT = `SELECT s.*, ${SUB_COUNTS}, u.name AS customer_name, u.phone AS customer_phone,
+    v.make AS car_make, v.model AS car_model, v.plate AS car_plate, vt.name_ar AS vehicle_type_ar, vt.name_en AS vehicle_type_en
+  FROM customer_subscriptions s JOIN users u ON u.id=s.user_id
+  LEFT JOIN customer_vehicles v ON v.id=s.vehicle_id
+  LEFT JOIN vehicle_types vt ON vt.id = COALESCE(v.vehicle_type_id, (s.plan_snapshot->>'vehicle_type_id')::int)`;
 adminRouter.get("/subscriptions", requirePerm("subscriptions.manage"), async (req, res) => {
   const st = req.query.status ? String(req.query.status) : null;
-  res.json(await q(`SELECT s.*, s.washes_total - s.washes_used AS remaining, u.name AS customer_name, u.phone AS customer_phone FROM customer_subscriptions s
-                     JOIN users u ON u.id=s.user_id WHERE ($1::text IS NULL OR s.status=$1) ORDER BY s.created_at DESC LIMIT 500`, [st]));
+  const term = req.query.q ? String(req.query.q).trim() : "";
+  const plan = req.query.plan ? Number(req.query.plan) : null;
+  const digits = term.replace(/\D/g, "");
+  const rows = await q(`${SUBS_SELECT}
+     WHERE ($1::text IS NULL OR s.status=$1) AND ($2::int IS NULL OR s.plan_id=$2)
+       AND ($3 = '' OR u.name ILIKE '%' || $3 || '%' OR s.code ILIKE '%' || $3 || '%' OR ($4 <> '' AND u.phone LIKE '%' || $4 || '%'))
+     ORDER BY s.created_at DESC LIMIT ${req.query.format === "csv" ? 20000 : 500}`,
+    [st, Number.isFinite(plan) ? plan : null, term, digits.length >= 3 ? digits.replace(/^0/, "") : ""]);
+  if (req.query.format !== "csv") return void res.json(rows);
+  const STATUS: Record<string, string> = { active: "فعّال", expired: "منتهي", exhausted: "مستنفد", cancelled: "ملغى", suspended: "موقوف" };
+  const cell = (v: unknown) => { const t = v == null ? "" : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const head = ["رقم الاشتراك", "الزبون", "الهاتف", "الباقة", "حجم السيارة", "السيارة", "السعر", "تاريخ الشراء", "تاريخ الانتهاء", "الغسلات", "المستخدمة", "المحجوزة", "المتبقية", "الحالة", "المصدر"];
+  const lines = rows.map((r: any) => [r.code, r.customer_name, r.customer_phone, r.plan_snapshot?.name_ar, r.vehicle_type_ar,
+    [r.car_make, r.car_model, r.car_plate].filter(Boolean).join(" "), r.plan_snapshot?.price, new Date(r.created_at).toISOString().slice(0, 10),
+    new Date(r.expires_at).toISOString().slice(0, 10), r.washes_total, r.washes_done, r.washes_held, r.remaining, STATUS[r.status] ?? r.status, r.source].map(cell).join(","));
+  res.type("text/csv; charset=utf-8").setHeader("content-disposition", `attachment; filename="subscriptions-${new Date().toISOString().slice(0, 10)}.csv"`);
+  res.send("\uFEFF" + [head.join(","), ...lines].join("\n"));
+});
+adminRouter.get("/subscriptions/summary", requirePerm("subscriptions.manage"), async (_req, res) => {
+  res.json(await one(`SELECT
+      count(*) FILTER (WHERE status='active' AND expires_at > now())::int AS active,
+      count(*) FILTER (WHERE status='expired')::int AS expired,
+      count(*) FILTER (WHERE status='exhausted')::int AS exhausted,
+      count(*) FILTER (WHERE status='suspended')::int AS suspended,
+      COALESCE(sum((plan_snapshot->>'price')::bigint) FILTER (WHERE source IN ('purchase','renewal')), 0)::bigint AS revenue,
+      COALESCE(sum((plan_snapshot->>'price')::bigint) FILTER (WHERE source IN ('purchase','renewal') AND created_at >= date_trunc('month', now())), 0)::bigint AS revenue_month,
+      (SELECT count(*)::int FROM subscription_usages WHERE reversed_at IS NULL AND completed_at IS NOT NULL) AS washes_done
+    FROM customer_subscriptions`));
+});
+adminRouter.get("/subscriptions/:id", requirePerm("subscriptions.manage"), async (req, res) => {
+  const sub = await one(`${SUBS_SELECT} WHERE s.id=$1`, [String(req.params.id)]);
+  if (!sub) throw notFound("الاشتراك غير موجود");
+  const usages = await q(`SELECT su.order_id, su.used_at, su.completed_at, su.reversed_at, o.order_no, o.status FROM subscription_usages su
+                           JOIN orders o ON o.id=su.order_id WHERE su.subscription_id=$1 ORDER BY su.used_at DESC`, [sub.id]);
+  const log = await q(`SELECT a.action, a.reason, a.before, a.after, a.created_at, ad.name AS admin_name FROM audit_log a LEFT JOIN admins ad ON ad.id=a.admin_id
+                        WHERE a.entity='customer_subscription' AND a.entity_id=$1 ORDER BY a.created_at DESC`, [sub.id]);
+  res.json({ subscription: sub, usages, log });
+});
+adminRouter.post("/subscriptions/:id/status", requirePerm("subscriptions.manage"), async (req, res) => {
+  const b = parse(z.object({ status: z.enum(["active", "suspended"]), reason: z.string().trim().min(3).max(300) }), req.body);
+  const r = await setSubscriptionStatus(String(req.params.id), b.status);
+  await audit(pool, req, b.status === "active" ? "subscription.activate" : "subscription.suspend", "customer_subscription", String(req.params.id),
+    { status: r.before }, { status: r.after.status }, b.reason);
+  await notify({ to: { type: "customer", id: r.after.user_id }, kind: "subscription",
+    title: b.status === "active" ? "رجع اشتراكك فعّال ✅" : "توقف اشتراكك مؤقتاً",
+    body: b.status === "active" ? r.after.plan_snapshot.name_ar : `${r.after.plan_snapshot.name_ar}. للاستفسار تواصل ويا الدعم`, data: { url: "/subscriptions" } });
+  res.json(r.after);
 });
 adminRouter.get("/gifts", requirePerm("customers.view"), async (_req, res) => {
   res.json(await q(`SELECT g.id, g.kind, g.amount, g.quantity, g.status, g.recipient_phone, g.created_at, g.claimed_at, g.expires_at, u.name AS sender_name

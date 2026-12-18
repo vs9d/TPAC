@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Download } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useLoad } from "../shared/hooks";
 import { date, dateTime, L, money, num, pick } from "../shared/i18n";
-import { Badge, Button, ErrorBox, Segmented, SkeletonCards, useToast } from "../shared/ui";
+import { Badge, Button, ErrorBox, Segmented, Sheet, SkeletonCards, useConfirm, useToast } from "../shared/ui";
 import { api, useAdmin } from "./ctx";
 import { CrudPage, OnOff, PageHead, Table } from "./kit";
 
@@ -20,26 +21,120 @@ export function Plans() {
       { name: "vehicle_type_ids", label: L("أنواع السيارات المشمولة (فارغ = الكل)", "Covered vehicle types (empty = all)"), type: "multi", options: types, hint: L("للسعر الواحد بس", "Only for the single price") },
       { name: "service_ids", label: L("الخدمات المشمولة", "Covered services"), type: "multi", options: services },
       { name: "terms_ar", label: L("الشروط بالعربية", "Terms (AR)"), type: "textarea", nullable: true }, { name: "terms_en", label: L("الشروط بالإنجليزية", "Terms (EN)"), type: "textarea", nullable: true },
+      { name: "tier", label: L("الشكل", "Look"), type: "select", nullable: true, options: [{ value: "silver", label: L("سيلفر (فضي)", "Silver") }, { value: "gold", label: L("گولد (ذهبي)", "Gold") }, { value: "platinum", label: L("بلاتينيوم (أسود فاخر)", "Platinum (dark)") }],
+        hint: L("فارغ = الشكل العادي", "Empty = the regular look") },
+      { name: "features", label: L("اللي تشمله كل غسلة", "Included in every wash"), type: "lines",
+        hint: L("كل سطر ميزة. تكدر تكتب الإنجليزي بعد |، مثل: معطر للسيارة | Car fragrance", "One per line. English after |, e.g. معطر للسيارة | Car fragrance") },
       { name: "is_featured", label: L("مميزة", "Featured"), type: "bool", default: false }, { name: "is_renewable", label: L("قابلة للتجديد", "Renewable"), type: "bool" },
       { name: "is_giftable", label: L("قابلة للإهداء", "Giftable"), type: "bool" }, { name: "is_active", label: L("متاحة للبيع", "On sale"), type: "bool" }]}
-    columns={[{ label: L("الباقة", "Plan"), render: (r) => <b>{pick(r, "name")} {r.is_featured && <Badge tone="aqua">★</Badge>}</b> }, { label: L("السعر", "Price"), render: (r) => { const ps = Object.values(r.prices ?? {}).map(Number); return <span className="num">{ps.length ? `${money(Math.min(...ps))} – ${money(Math.max(...ps))}` : money(r.price)}</span>; } },
+    columns={[{ label: L("الباقة", "Plan"), render: (r) => <b>{pick(r, "name")} {r.tier && <span className={`tier-chip ${r.tier}`}>{r.tier}</span>} {r.is_featured && <Badge tone="aqua">★</Badge>}</b> }, { label: L("السعر", "Price"), render: (r) => { const ps = Object.values(r.prices ?? {}).map(Number); return <span className="num">{ps.length ? `${money(Math.min(...ps))} – ${money(Math.max(...ps))}` : money(r.price)}</span>; } },
       { label: L("الغسلات", "Washes"), render: (r) => r.washes }, { label: L("المدة", "Duration"), render: (r) => r.duration_days >= 300 ? L("سنوي", "Yearly") : r.duration_days >= 28 && r.duration_days <= 31 ? L("شهري", "Monthly") : `${r.duration_days} ${L("يوم", "d")}` },
       { label: L("سعر الغسلة", "Per wash"), render: (r) => { const ps = Object.values(r.prices ?? {}).map(Number); return <span className="num">{money((ps.length ? Math.min(...ps) : r.price) / r.washes)}</span>; } }, { label: L("الحالة", "Status"), render: (r) => <OnOff on={r.is_active} /> }]} />;
 }
 
+const SUB_ST: Record<string, [string, string, string]> = { active: ["فعّال", "Active", "success"], expired: ["منتهي", "Expired", ""], exhausted: ["مستنفد", "Used up", ""],
+  cancelled: ["ملغى", "Cancelled", "danger"], suspended: ["موقوف", "Paused", "warning"] };
+const SUB_SRC: Record<string, [string, string]> = { purchase: ["شراء", "Purchase"], gift: ["هدية", "Gift"], admin: ["من الإدارة", "Admin"], renewal: ["تجديد", "Renewal"] };
+const subSt = (st: string) => { const x = SUB_ST[st] ?? [st, st, ""]; return <Badge tone={x[2]}>{L(x[0], x[1])}</Badge>; };
+
 export function SoldSubscriptions() {
+  const { catalog, can } = useAdmin();
   const [status, setStatus] = useState("active");
-  const { data, error, reload } = useLoad<any[]>(api, `/admin/subscriptions${status ? `?status=${status}` : ""}`, [status]);
+  const [term, setTerm] = useState("");
+  const [q, setQ] = useState("");
+  const [plan, setPlan] = useState("");
+  const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(q ? { q } : {}), ...(plan ? { plan } : {}) }).toString();
+  const { data, error, reload } = useLoad<any[]>(api, `/admin/subscriptions${qs ? `?${qs}` : ""}`, [qs]);
+  const sum = useLoad<any>(api, "/admin/subscriptions/summary");
+  const [open, setOpen] = useState<string | null>(null);
+  const toast = useToast();
+  useEffect(() => { const t = setTimeout(() => setQ(term.trim()), 350); return () => clearTimeout(t); }, [term]);
+  const exportCsv = async () => {
+    try {
+      const r = await fetch(`/api/admin/subscriptions?${new URLSearchParams({ ...(status ? { status } : {}), ...(q ? { q } : {}), ...(plan ? { plan } : {}), format: "csv" })}`, { headers: { authorization: `Bearer ${api.accessToken}` } });
+      if (!r.ok) throw new Error(String(r.status));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(await r.blob()); a.download = `subscriptions-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch { toast.error(L("تعذر التصدير", "Export failed")); }
+  };
+  const k = sum.data;
   return (
     <>
-      <PageHead title={L("الاشتراكات المباعة", "Subscriptions sold")} actions={<Segmented value={status} onChange={setStatus} options={[{ value: "active", label: L("فعّالة", "Active") }, { value: "expired", label: L("منتهية", "Expired") }, { value: "exhausted", label: L("مستنفدة", "Used up") }, { value: "", label: L("الكل", "All") }]} />} />
+      <PageHead title={L("الاشتراكات المباعة", "Subscriptions sold")} actions={<Button variant="secondary" icon={<Download size={15} />} onClick={exportCsv}>{L("تصدير Excel", "Export CSV")}</Button>} />
+      {k && <div className="kpis" style={{ marginBottom: 14 }}>
+        <div className="card"><div className="stat"><span className="label">{L("فعّالة", "Active")}</span><span className="value num">{num(k.active)}</span></div></div>
+        <div className="card"><div className="stat"><span className="label">{L("منتهية / مستنفدة", "Expired / used up")}</span><span className="value num">{num(k.expired)} / {num(k.exhausted)}</span></div></div>
+        <div className="card"><div className="stat"><span className="label">{L("إيراد الاشتراكات", "Subscription revenue")}</span><span className="value num">{money(k.revenue)}</span><span className="xs muted">{L("هالشهر", "This month")}: {money(k.revenue_month)}</span></div></div>
+        <div className="card"><div className="stat"><span className="label">{L("غسلات مستخدمة", "Washes used")}</span><span className="value num">{num(k.washes_done)}</span>{k.suspended > 0 && <span className="xs muted">{L("موقوفة", "Paused")}: {num(k.suspended)}</span>}</div></div>
+      </div>}
+      <div className="row wrap" style={{ gap: 10, marginBottom: 12 }}>
+        <input className="input" style={{ flex: "1 1 220px" }} placeholder={L("ابحث بالاسم أو الهاتف أو رقم الاشتراك", "Search name, phone or code")} value={term} onChange={(e) => setTerm(e.target.value)} />
+        <select className="input" style={{ flex: "0 1 180px" }} value={plan} onChange={(e) => setPlan(e.target.value)}>
+          <option value="">{L("كل الباقات", "All plans")}</option>{(catalog?.plans ?? []).map((p: any) => <option key={p.id} value={p.id}>{pick(p, "name")}</option>)}</select>
+        <Segmented value={status} onChange={setStatus} options={[{ value: "active", label: L("فعّالة", "Active") }, { value: "suspended", label: L("موقوفة", "Paused") }, { value: "expired", label: L("منتهية", "Expired") }, { value: "exhausted", label: L("مستنفدة", "Used up") }, { value: "", label: L("الكل", "All") }]} />
+      </div>
       {error ? <ErrorBox message={error} onRetry={reload} /> : !data ? <SkeletonCards n={5} h={44} /> : (
-        <Table head={[L("الزبون", "Customer"), L("الباقة", "Plan"), L("المتبقي", "Left"), L("يبدأ", "Starts"), L("ينتهي", "Expires"), L("المصدر", "Source"), L("تجديد", "Renew"), L("الحالة", "Status")]} empty={!data.length}>
-          {data.map((s) => <tr key={s.id}><td><Link className="link" to={`/customers/${s.user_id}`}>{s.customer_name || s.customer_phone}</Link></td><td>{s.plan_snapshot.name_ar}</td><td className="num">{s.remaining} / {s.washes_total}</td>
-            <td className="xs">{date(s.starts_at)}</td><td className="xs">{date(s.expires_at)}</td><td>{s.source}</td><td>{s.auto_renew ? "✓" : "—"}</td><td><Badge tone={s.status === "active" ? "success" : ""}>{s.status}</Badge></td></tr>)}
+        <Table head={[L("الزبون", "Customer"), L("الباقة", "Plan"), L("السيارة", "Car"), L("المستخدم / المتبقي", "Used / left"), L("الشراء", "Bought"), L("ينتهي", "Expires"), L("الحالة", "Status")]} empty={!data.length}>
+          {data.map((s) => <tr key={s.id} className="tap" onClick={() => setOpen(s.id)}>
+            <td><b>{s.customer_name || "—"}</b><div className="xs muted ltr" style={{ textAlign: "start" }}>{s.customer_phone}</div></td>
+            <td>{s.plan_snapshot.name_ar} {s.plan_snapshot.tier && <span className={`tier-chip ${s.plan_snapshot.tier}`}>{s.plan_snapshot.tier}</span>}<div className="xs muted num">{s.code}</div></td>
+            <td className="small">{s.vehicle_type_ar ?? "—"}{s.car_make ? <div className="xs muted">{[s.car_make, s.car_model, s.car_plate].filter(Boolean).join(" ")}</div> : null}</td>
+            <td><div className="num small">{s.washes_done} / {s.remaining}{s.washes_held ? <span className="muted"> (+{s.washes_held} {L("محجوزة", "booked")})</span> : null}</div>
+              <div className="mini-bar"><i style={{ width: `${(s.washes_done / Math.max(1, s.washes_total)) * 100}%` }} /></div></td>
+            <td className="xs">{date(s.created_at)}</td><td className="xs">{date(s.expires_at)}</td><td>{subSt(s.status)}</td></tr>)}
         </Table>
       )}
+      <SubscriptionSheet id={open} onClose={() => setOpen(null)} onChanged={() => { void reload(); void sum.reload(); }} canManage={can("subscriptions.manage")} />
     </>
+  );
+}
+
+function SubscriptionSheet({ id, onClose, onChanged, canManage }: { id: string | null; onClose: () => void; onChanged: () => void; canManage: boolean }) {
+  const d = useLoad<any>(api, id ? `/admin/subscriptions/${id}` : null, [id]);
+  const confirm = useConfirm();
+  const toast = useToast();
+  const s = d.data?.subscription;
+  const change = async (to: "active" | "suspended") => {
+    const reason = await confirm.ask({ title: to === "active" ? L("تفعيل الاشتراك؟", "Reactivate subscription?") : L("إيقاف الاشتراك مؤقتاً؟", "Pause subscription?"),
+      text: to === "active" ? L("يرجع الزبون يكدر يحجز من الاشتراك.", "The customer can book with it again.") : L("الزبون ما يكدر يحجز منه لحد ما ترجعه. الحجوزات الحالية تبقى. ينكتب السبب بالسجل.", "The customer can't book with it until you bring it back. Existing bookings stay. The reason is logged."),
+      reason: true, danger: to === "suspended" });
+    if (!reason) return;
+    try { await api.post(`/admin/subscriptions/${id}/status`, { status: to, reason }); toast.success(L("تم", "Done")); void d.reload(); onChanged(); } catch (e: any) { toast.error(e.message); }
+  };
+  return (
+    <Sheet open={!!id} onClose={onClose} title={s ? `${s.plan_snapshot.name_ar} • ${s.code}` : ""} wide>
+      {!s ? <SkeletonCards n={3} h={44} /> : <div className="stack">
+        <div className="row between wrap" style={{ gap: 8 }}>
+          <div><Link className="link bold" to={`/customers/${s.user_id}`}>{s.customer_name || s.customer_phone}</Link> <span className="xs muted ltr">{s.customer_phone}</span></div>
+          {subSt(s.status)}
+        </div>
+        <div className="grid-2">
+          {[[L("حجم السيارة", "Car size"), s.vehicle_type_ar ?? "—"], [L("السيارة", "Car"), [s.car_make, s.car_model, s.car_plate].filter(Boolean).join(" ") || "—"],
+            [L("السعر", "Price"), money(s.plan_snapshot.price)], [L("المصدر", "Source"), L(SUB_SRC[s.source]?.[0] ?? s.source, SUB_SRC[s.source]?.[1] ?? s.source)],
+            [L("تاريخ الشراء", "Bought"), date(s.created_at)], [L("ينتهي", "Expires"), date(s.expires_at)],
+            [L("الغسلات", "Washes"), `${s.washes_total}`], [L("مستخدمة / محجوزة / متبقية", "Used / booked / left"), `${s.washes_done} / ${s.washes_held} / ${s.remaining}`],
+            [L("تجديد تلقائي", "Auto-renew"), s.auto_renew ? L("مفعّل", "On") : L("لا", "Off")]].map(([a, b], i) => (
+            <div key={i} className="card flat"><div className="xs muted">{a}</div><div className="bold small">{b}</div></div>))}
+        </div>
+        {canManage && <div className="row" style={{ gap: 8 }}>
+          {s.status === "active" && <Button variant="soft-danger" onClick={() => change("suspended")}>{L("إيقاف مؤقت", "Pause")}</Button>}
+          {s.status === "suspended" && <Button variant="primary" onClick={() => change("active")}>{L("تفعيل", "Reactivate")}</Button>}
+        </div>}
+        <h4 style={{ margin: "6px 0 0" }}>{L("سجل الغسلات", "Wash history")}</h4>
+        <Table head={[L("الطلب", "Order"), L("انحجزت", "Booked"), L("الحالة", "State")]} empty={!d.data.usages.length}>
+          {d.data.usages.map((u: any) => <tr key={u.order_id}><td><Link className="link num" to={`/orders/${u.order_id}`}>{u.order_no}</Link></td><td className="xs">{dateTime(u.used_at)}</td>
+            <td>{u.reversed_at ? <Badge>{L("رجعت (ملغى)", "Returned")}</Badge> : u.completed_at ? <Badge tone="success">{L("انحسبت", "Used")} • {date(u.completed_at)}</Badge> : <Badge tone="warning">{L("محجوزة", "Booked")}</Badge>}</td></tr>)}
+        </Table>
+        {d.data.log.length > 0 && <>
+          <h4 style={{ margin: "6px 0 0" }}>{L("سجل الإدارة", "Admin log")}</h4>
+          <div className="list">{d.data.log.map((l: any, i: number) => (
+            <div key={i} className="list-row"><div className="grow"><div className="small bold">{l.action === "subscription.suspend" ? L("إيقاف", "Paused") : L("تفعيل", "Reactivated")} — {l.admin_name ?? "—"}</div>
+              <div className="xs muted">{dateTime(l.created_at)} • {l.reason}</div></div></div>))}</div>
+        </>}
+      </div>}
+      {confirm.node}
+    </Sheet>
   );
 }
 
