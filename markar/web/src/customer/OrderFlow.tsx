@@ -471,7 +471,9 @@ function PaymentStep({ vehicle, serviceId, addons, two = false, spot, addressTex
         {quote.cashback > 0 && <div className="cashback-note">
           <span className="cb-ic">💸</span>
           <div className="grow"><b>{L(`كاش باك ${money(quote.cashback)}`, `${money(quote.cashback)} cashback`)}</b>
-            <div className="xs">{L("تدفع هسه المبلغ كامل، ومن تخلص الغسلة وتأكدها الإدارة يرجعلك بالمحفظة، وتكدر تستخدمه بغسلتك الجاية", "Pay in full now; once the wash is done and confirmed, it goes back to your wallet for your next wash")}</div></div>
+            <div className="xs">{method === "cash"
+              ? L("ادفع المبلغ من تكمل الغسلة، ومن تخلص الغسلة وتأكدها الإدارة يرجعلك بالمحفظة، وتكدر تستخدمه بغسلتك الجاية", "Pay when the wash is done; once it's confirmed, it goes back to your wallet for your next wash")
+              : L("تدفع هسه المبلغ كامل، ومن تخلص الغسلة وتأكدها الإدارة يرجعلك بالمحفظة، وتكدر تستخدمه بغسلتك الجاية", "Pay in full now; once the wash is done and confirmed, it goes back to your wallet for your next wash")}</div></div>
         </div>}
       </div>}
 
