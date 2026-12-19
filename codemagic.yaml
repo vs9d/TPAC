@@ -1,0 +1,48 @@
+# Codemagic (codemagic.io) builds the mrcar iPhone app in the cloud and uploads it to TestFlight.
+# One-time setup and the full steps: markar/docs/06-deployment.md → «نسخة الآيفون».
+workflows:
+  mrcar-ios:
+    name: mrcar iOS → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: mrcar          # the App Store Connect API key's name in Codemagic (Team → Integrations)
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: iq.mrcar.app
+      vars:
+        # The mrcar server the app opens (baked in so the store app never asks for an address).
+        MRCAR_URL: https://mrcariq.app
+        XCODE_PROJECT: markar/mobile/ios/App/App.xcodeproj
+        XCODE_SCHEME: App
+      node: 24
+      xcode: latest
+    scripts:
+      - name: Install Capacitor
+        working_directory: markar/mobile
+        script: npm ci
+      - name: Bake in the server address
+        working_directory: markar/mobile
+        script: |
+          URL="${MRCAR_URL:-}"; URL="${URL%/}"
+          if [ -z "$URL" ]; then echo "MRCAR_URL is empty: the app will ask for the server address on first launch"; fi
+          printf 'window.MRCAR = { app: "customer", path: "/", title: "مركار", url: "%s", locked: %s };\n' "$URL" "$([ -n "$URL" ] && echo true || echo false)" > www/flavor.js
+          cat www/flavor.js
+      - name: Copy web shell into the iOS project
+        working_directory: markar/mobile
+        script: npx cap sync ios
+      - name: Use the App Store signing profile
+        script: xcode-project use-profiles --project "$XCODE_PROJECT"
+      - name: Build number
+        script: |
+          perl -pi -e "s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = $((BUILD_NUMBER + 1));/g" "$XCODE_PROJECT/project.pbxproj"
+      - name: Build the .ipa
+        script: xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

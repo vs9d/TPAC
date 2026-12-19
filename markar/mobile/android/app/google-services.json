@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "355455974157",
+    "project_id": "mrcar-f75ff",
+    "storage_bucket": "mrcar-f75ff.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:355455974157:android:6c120d706f9be0c7298e44",
+        "android_client_info": {
+          "package_name": "iq.mrcar.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA_5soyy55sPoOMEIX9qBB06oy5rc-CO5E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:355455974157:android:b5828974a9ead82b298e44",
+        "android_client_info": {
+          "package_name": "iq.mrcar.captain"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA_5soyy55sPoOMEIX9qBB06oy5rc-CO5E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
