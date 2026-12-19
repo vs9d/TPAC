@@ -201,6 +201,14 @@ jobs:
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/$APP.xcarchive" \
             OTHER_CODE_SIGN_FLAGS="--keychain $KC" \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" archive
+          # 4a. SwiftUICore exists only on iOS 18+: an app that links it directly crashes at launch on iOS 16/17.
+          BIN="$RUNNER_TEMP/$APP.xcarchive/Products/Applications/App.app/App"
+          otool -L "$BIN" | sed 's/^/  /'
+          if otool -L "$BIN" | grep -q "SwiftUICore"; then echo "::error::App links SwiftUICore: it would crash at launch on iOS 16/17"; exit 1; fi
+          for x in "$RUNNER_TEMP/$APP.xcarchive"/Products/Applications/App.app/PlugIns/*.appex; do
+            [ -d "$x" ] || continue; n=$(basename "$x" .appex)
+            otool -L "$x/$n" | grep -q "SwiftUICore" && echo "::warning::$n links SwiftUICore: it will not load on iOS 16/17 (the app itself is fine)"
+          done
           cat > "$RUNNER_TEMP/export.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
