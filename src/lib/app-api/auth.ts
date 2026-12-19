@@ -22,13 +22,32 @@ async function confirmCreatorApplicant(email: string): Promise<boolean> {
   return !error;
 }
 
+/**
+ * The App Store review demo account (a plain customer, no staff rights). Apple signs in from a fresh device and
+ * cannot open a confirmation email, so this one address is confirmed on its first sign-in.
+ */
+const REVIEW_EMAIL = "appreview@thetpac.com";
+async function confirmReviewAccount(email: string): Promise<boolean> {
+  if (email.trim().toLowerCase() !== REVIEW_EMAIL) return false;
+  const db = createAdminClient();
+  const { data } = await db.from("profiles").select("id").eq("email", REVIEW_EMAIL).maybeSingle();
+  let id = (data as { id?: string } | null)?.id;
+  if (!id) {
+    const { data: list } = await db.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    id = list?.users.find((u) => u.email?.toLowerCase() === REVIEW_EMAIL)?.id;
+  }
+  if (!id) return false;
+  const { error } = await db.auth.admin.updateUserById(id, { email_confirm: true });
+  return !error;
+}
+
 export async function appSignIn(input: unknown): Promise<{ ok: true; session: Tokens } | { ok: false; error: string }> {
   const parsed = loginSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid_credentials" };
   if (!(await rateLimit("auth", parsed.data.email))) return { ok: false, error: "rate_limited" };
   const sb = anon();
   let { data, error } = await sb.auth.signInWithPassword(parsed.data);
-  if (error?.code === "email_not_confirmed" && (await confirmCreatorApplicant(parsed.data.email))) ({ data, error } = await sb.auth.signInWithPassword(parsed.data));
+  if (error?.code === "email_not_confirmed" && ((await confirmCreatorApplicant(parsed.data.email)) || (await confirmReviewAccount(parsed.data.email)))) ({ data, error } = await sb.auth.signInWithPassword(parsed.data));
   if (error || !data.session) return { ok: false, error: error?.code === "email_not_confirmed" ? "email_not_confirmed" : "invalid_credentials" };
   return { ok: true, session: tokens(data.session) };
 }
