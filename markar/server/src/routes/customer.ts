@@ -79,6 +79,7 @@ customerRouter.post("/me/delete", async (req, res) => {
     await q("DELETE FROM push_subscriptions WHERE subject_type='customer' AND subject_id=$1", [id], c);
     await q("UPDATE customer_subscriptions SET auto_renew=false WHERE user_id=$1", [id], c);
     await q("UPDATE sessions SET revoked_at=now() WHERE subject_type='customer' AND subject_id=$1 AND revoked_at IS NULL", [id], c);
+    await q("UPDATE app_events SET user_id=NULL, device=NULL, lat=NULL, lng=NULL WHERE user_id=$1", [id], c);
   });
   res.json({ ok: true });
 });

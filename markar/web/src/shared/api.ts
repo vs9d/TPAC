@@ -1,4 +1,5 @@
 import { shrinkForm } from "./shrink";
+import { trackHeaders } from "./track";
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
@@ -54,7 +55,7 @@ export class Api {
   async req<T = any>(method: string, path: string, body?: unknown, opts: { headers?: Record<string, string>; form?: FormData } = {}): Promise<T> {
     const send = () => fetch(`/api${path}`, {
       method,
-      headers: { ...(opts.form ? {} : { "content-type": "application/json" }), ...(this.tokens ? { authorization: `Bearer ${this.tokens.accessToken}` } : {}), ...opts.headers },
+      headers: { ...(opts.form ? {} : { "content-type": "application/json" }), ...trackHeaders(), ...(this.tokens ? { authorization: `Bearer ${this.tokens.accessToken}` } : {}), ...opts.headers },
       body: opts.form ?? (body === undefined ? undefined : JSON.stringify(body)),
     });
     let res: Response;

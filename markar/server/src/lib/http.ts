@@ -15,6 +15,8 @@ export function errorHandler(err: any, req: Request, res: Response, _next: NextF
   if (err instanceof AppError && SECURITY_CODES[err.code]) {
     void import("../services/security.js").then((m) => m.logSecurity(SECURITY_CODES[err.code], req, req.auth ? `${req.auth.type}:${req.auth.id}` : null, { code: err.code }));
   }
+  if (err instanceof AppError) void import("../services/analytics.js").then((m) => m.trackError(req, err.status, err.code, err.message, err.details));
+  else if (!(err instanceof multer.MulterError) && err?.type !== "entity.parse.failed") void import("../services/analytics.js").then((m) => m.trackError(req, 500, "server_error", String(err?.message ?? err)));
   if (err instanceof AppError) return res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
   if (err?.type === "entity.parse.failed") return res.status(400).json({ error: { code: "bad_json", message: "صيغة الطلب غير صحيحة" } });
   if (err instanceof multer.MulterError) return res.status(400).json({ error: { code: "upload", message: "الملف كبير جداً أو غير مدعوم" } });

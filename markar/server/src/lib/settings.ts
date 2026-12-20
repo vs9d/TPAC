@@ -33,6 +33,7 @@ export type Settings = {
     title_ar: string; body_ar: string; title_en: string; body_en: string };
   alerts?: { telegram_enabled: boolean; telegram_chats: string; email_enabled: boolean; email_to: string; rejects_count: number; rejects_window_min: number;
     events: Record<string, { telegram?: boolean; email?: boolean }> };
+  analytics?: { enabled: boolean; retention_days: number };
   store?: { ios_customer: string; android_customer: string; ios_captain: string; android_captain: string };
 };
 

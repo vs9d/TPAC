@@ -3,7 +3,7 @@ import { ScrollTop, SwipeBack } from "../shared/nav";
 import { ServiceDetail } from "./ServiceDetail";
 import { Component, lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Route, Routes, type Location } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation, type Location } from "react-router-dom";
 import "../shared/styles.css";
 import { I18nProvider, L } from "../shared/i18n";
 import { CalendarCheck, Gift, ReceiptText } from "lucide-react";
@@ -27,6 +27,7 @@ import { registerNativePush } from "../shared/nativePush";
 import { setupLiveActivity } from "../shared/liveActivity";
 import { GuestTab, NeedAccount, SignInPage, Splash } from "./Welcome";
 import { useNativeShortcuts } from "../shared/shortcuts";
+import { screenOf, setTrackToken, track, trackOpen } from "../shared/track";
 
 /** Opens straight on the home page — signed in or not. An account is asked for only when ordering or opening personal screens. */
 function App() {
@@ -35,6 +36,7 @@ function App() {
   // Inside the store app: ask for notification permission once signed in (booking reminders, captain on the way…).
   useEffect(() => { if (authed) { void registerNativePush(api, "/customer", "customer"); void setupLiveActivity(api); } }, [authed]);
   useNativeShortcuts();
+  useEffect(() => { setTrackToken(() => api.accessToken); trackOpen(); }, []);
   return <><Splash /><Main authed={authed} /></>;
 }
 
@@ -42,6 +44,8 @@ function App() {
 function Main({ authed }: { authed: boolean }) {
   const tab = (el: React.ReactNode, title: string, text: string, icon: React.ReactNode) => (authed ? el : <GuestTab title={title} text={text} icon={icon} />);
   const need = (el: React.ReactNode, note?: string) => <NeedAccount note={note}>{el}</NeedAccount>;
+  const here = useLocation().pathname;
+  useEffect(() => { track("screen", { path: screenOf(here), guest: !authed }); }, [here]);
   // The screens, at the current address or (for the swipe-back preview) at a given one.
   const routesAt = (location?: Location) => (
     <Routes location={location}>

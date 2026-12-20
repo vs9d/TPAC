@@ -16,6 +16,7 @@ import { pushPublicKey } from "../services/notify.js";
 import { requestOtp, verifyOtp } from "../services/otp.js";
 import { enabledGateways } from "../services/payments/index.js";
 import { branchAt, coverageAt } from "../services/zones.js";
+import { CLIENT_EVENTS, cleanProps, ctxOf, track, trackCoverage } from "../services/analytics.js";
 import { verifyMessagePhoto, verifyPhoto } from "../services/media.js";
 import { apnsReady, fcmReady } from "../services/nativePush.js";
 import { dropDeviceKey, saveToken } from "../services/liveActivity.js";
@@ -133,10 +134,23 @@ publicRouter.get("/content/:key", async (req, res) => {
 publicRouter.post("/coverage", async (req, res) => {
   const b = parse(z.object({ lat: zLat, lng: zLng }), req.body);
   const c = await coverageAt(pool, b.lat, b.lng);
+  if (!c.ok) trackCoverage(req, b.lat, b.lng, { code: c.code, reason: c.reason, zone: c.zone ?? null, branch: c.branch ?? null });
   const bid = c.zone?.branch_id ?? null;
   const branch = bid ? await one(`SELECT id, name_ar, name_en, status, support_phone, support_whatsapp FROM branches WHERE id=$1`, [bid]) : null;
   res.json(c.ok ? { ok: true, zone: c.zone ? { id: c.zone.id, name_ar: c.zone.name_ar, name_en: c.zone.name_en } : null, branch }
     : { ok: false, code: c.code, message: c.message, branch });
+});
+
+// What the customer app reports for «الإحصائيات» (app opened, screens, order steps). Up to 20 at a time.
+publicRouter.post("/events", async (req, res) => {
+  const b = parse(z.object({ events: z.array(z.object({ name: z.string().max(30), props: z.record(z.string(), z.unknown()).optional() })).max(20) }), req.body);
+  const ctx = ctxOf(req);
+  for (const e of b.events) {
+    if (!CLIENT_EVENTS.has(e.name)) continue;
+    const props = cleanProps(e.props);
+    await track(ctx, { name: e.name, props }, e.name === "app_open" ? { key: "", minutes: 20 } : e.name === "screen" ? { key: String(props.path), minutes: 0.2 } : undefined);
+  }
+  res.status(204).end();
 });
 
 // ------------------------------------------------------------------- auth

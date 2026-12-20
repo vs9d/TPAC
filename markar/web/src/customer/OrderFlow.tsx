@@ -13,6 +13,7 @@ import { getPlace, setPlace } from "./Home";
 import { Page } from "./Shell";
 import { slotLabel, WhenStep } from "./Schedule";
 import { CaptainsStep, FamilyPayment } from "./Family";
+import { track } from "../shared/track";
 
 type Step = "vehicle" | "service" | "captains" | "location" | "when" | "payment";
 
@@ -57,6 +58,8 @@ export function OrderFlow() {
   }, [vehicles.data]);
 
   const idx = STEPS.indexOf(step);
+  // «الإحصائيات»: how far each customer gets.
+  useEffect(() => { track("order_step", { step, family: !!family }); }, [step]);
   const titles: Record<Step, string> = { vehicle: fleet ? L("سيارات الشركة", "Company cars") : family ? L("سيارات العائلة", "Family cars") : L("اختر السيارة", "Choose your car"), service: L("اختر الخدمة", "Choose the service"),
     captains: L("كم كابتن تريد؟", "How many captains?"),
     location: L("حدد الموقع", "Set the location"), when: L("متى نغسلها؟", "When should we wash it?"), payment: L("الدفع والتأكيد", "Pay & confirm") };

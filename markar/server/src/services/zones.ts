@@ -17,20 +17,21 @@ export async function zonesAt(db: Db, lat: number, lng: number): Promise<Zone[]>
   return rows.filter((z) => pointInPolygon({ lat, lng }, z.polygon));
 }
 
-export type Coverage = { ok: true; zone: Zone | null } | { ok: false; code: string; message: string; zone?: Zone;
+/** `reason` tells the statistics page why («الإحصائيات»): blocked, no_zone, branch_soon, branch_paused, not_accepting, hours. */
+export type Coverage = { ok: true; zone: Zone | null } | { ok: false; code: string; reason: string; message: string; zone?: Zone;
   branch?: { id: number; name_ar: string; name_en: string } };
 
 /** Decides whether a location can be served right now (or at `at`, for an appointment). */
 export async function coverageAt(db: Db, lat: number, lng: number, at?: Date): Promise<Coverage> {
   const zones = await zonesAt(db, lat, lng);
   if (zones.some((z) => z.kind === "blocked")) {
-    return { ok: false, code: "out_of_coverage", message: "الخدمة غير متوفرة حالياً في منطقتك" };
+    return { ok: false, code: "out_of_coverage", reason: "blocked", message: "الخدمة غير متوفرة حالياً في منطقتك" };
   }
   const service = zones.filter((z) => z.kind === "service");
   const s = await getSettings(db);
   if (service.length === 0) {
     return s.coverage.require_zone
-      ? { ok: false, code: "out_of_coverage", message: "الخدمة غير متوفرة حالياً في منطقتك، نعمل على التوسع قريباً" }
+      ? { ok: false, code: "out_of_coverage", reason: "no_zone", message: "الخدمة غير متوفرة حالياً في منطقتك، نعمل على التوسع قريباً" }
       : { ok: true, zone: null };
   }
   // A branch that hasn't opened yet (or is paused) serves nobody; customers can ask to be told when it opens.
@@ -39,13 +40,13 @@ export async function coverageAt(db: Db, lat: number, lng: number, at?: Date): P
     const z = service[0];
     const branch = { id: z.branch_id!, name_ar: z.branch_name_ar ?? "", name_en: z.branch_name_en ?? "" };
     return z.branch_status === "soon"
-      ? { ok: false, code: "branch_soon", zone: z, branch, message: `مركار قريباً بـ${branch.name_ar}! سجّل حتى يوصلك إشعار أول ما نفتح` }
-      : { ok: false, code: "zone_closed", zone: z, branch, message: "الخدمة متوقفة مؤقتاً في منطقتك" };
+      ? { ok: false, code: "branch_soon", reason: "branch_soon", zone: z, branch, message: `مركار قريباً بـ${branch.name_ar}! سجّل حتى يوصلك إشعار أول ما نفتح` }
+      : { ok: false, code: "zone_closed", reason: "branch_paused", zone: z, branch, message: "الخدمة متوقفة مؤقتاً في منطقتك" };
   }
   const open = ready.find((z) => z.accepting_orders && withinHours(z.hours, at));
   if (!open) {
     const z = ready[0];
-    return { ok: false, code: "zone_closed", zone: z,
+    return { ok: false, code: "zone_closed", zone: z, reason: !z.accepting_orders ? "not_accepting" : "hours",
       message: !z.accepting_orders ? "استقبال الطلبات متوقف مؤقتاً في منطقتك"
         : at ? "هذا الموعد خارج أوقات العمل في منطقتك" : "الخدمة متوقفة الآن في منطقتك خارج أوقات العمل" };
   }
@@ -54,7 +55,7 @@ export async function coverageAt(db: Db, lat: number, lng: number, at?: Date): P
 
 export async function assertCoverage(db: Db, lat: number, lng: number, at?: Date) {
   const c = await coverageAt(db, lat, lng, at);
-  if (!c.ok) throw new AppError(422, c.code, c.message);
+  if (!c.ok) throw new AppError(422, c.code, c.message, { reason: c.reason });
   return c.zone;
 }
 

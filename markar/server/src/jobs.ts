@@ -13,6 +13,7 @@ import { autoInvoice } from "./services/company.js";
 import { autoStatements } from "./services/branches.js";
 import { sendWashReminders } from "./services/reminders.js";
 import { purgeOldPhotos } from "./services/media.js";
+import { purgeOldEvents } from "./services/analytics.js";
 
 /**
  * Background work. Only the instance holding the Postgres advisory lock runs it, so any number of API
@@ -64,6 +65,7 @@ export function startJobs() {
   every(30 * 60_000, "company-invoices", autoInvoice);
   every(30 * 60_000, "branch-statements", autoStatements);
   every(60 * 60_000, "location-purge", purgeLocationHistory);
+  every(60 * 60_000, "events-purge", () => purgeOldEvents());
   every(60 * 60_000, "photo-purge", purgeOldPhotos);
   every(10 * 60_000, "wash-reminders", sendWashReminders);
 

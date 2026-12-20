@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Award, Building2, GitBranch, Store, FerrisWheel, BarChart3, Bell, CalendarClock, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
+import { Award, Building2, GitBranch, Store, FerrisWheel, BarChart3, LineChart, Bell, CalendarClock, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
 import "../shared/styles.css";
 import { I18nProvider, isRtl, L, useI18n } from "../shared/i18n";
 import { chime } from "../shared/push";
@@ -26,12 +26,14 @@ import { Campaigns } from "./Campaigns";
 import { CaptainShare } from "./CaptainShare";
 import { Audit, ContentPages, SecurityLog, Settings, Staff } from "./System";
 import { SectionTitle } from "./kit";
+import { Analytics } from "./Analytics";
 
 type Item = { to: string; icon: any; ar: string; en: string; perm: string };
 const NAV: { group: [string, string]; items: Item[] }[] = [
   { group: ["العمليات", "Operations"], items: [
     { to: "/", icon: LayoutDashboard, ar: "لوحة المعلومات", en: "Dashboard", perm: "dashboard.view" },
     { to: "/map", icon: Map, ar: "الخريطة الحية", en: "Live map", perm: "map.view" },
+    { to: "/analytics", icon: LineChart, ar: "الإحصائيات", en: "Analytics", perm: "dashboard.view" },
     { to: "/orders", icon: ClipboardList, ar: "الطلبات", en: "Orders", perm: "orders.view" },
     { to: "/availability", icon: CalendarClock, ar: "التوفر والمواعيد", en: "Availability", perm: "orders.view" },
     { to: "/customers", icon: Users, ar: "الزبائن", en: "Customers", perm: "customers.view" },
@@ -227,6 +229,7 @@ function App() {
         <Route element={<Shell />}>
           <Route index element={<Home />} />
           <Route path="map" element={g("map.view", <LiveMap />)} />
+          <Route path="analytics" element={g("dashboard.view", <Analytics />)} />
           <Route path="orders" element={g("orders.view", <Orders />)} />
           <Route path="orders/:id" element={g("orders.view", <OrderDetail />)} />
           <Route path="availability" element={g("orders.view", <Availability />)} />

@@ -36,6 +36,7 @@ import { adminDashboard, captainStats, salesSeries } from "../services/stats.js"
 import { emit, emitStaff, rooms } from "../realtime/bus.js";
 import { wheelStats } from "../services/wheel.js";
 import { decideCashback, listCashbacks } from "../services/cashback.js";
+import { analyticsSummary, outsidePoints, reasonList, recentEvents } from "../services/analytics.js";
 import { adminCompanyRouter, adminInvoiceRouter } from "../services/company.js";
 import { branchGate, branchOf, hqBranchRouter, myBranchRouter, scopeCaptain, scopeCustomer, scopeDocument, scopeOrder, scopeWithdrawal, scopeZone,
   scopeZoneIds, syncCaptainBranch } from "../services/branches.js";
@@ -61,6 +62,25 @@ adminRouter.get("/me", async (req, res) => {
 
 // --------------------------------------------------------------- dashboard
 adminRouter.get("/dashboard", requirePerm("dashboard.view"), async (req, res) => res.json(await adminDashboard(bid(req))));
+// «الإحصائيات»: where customers stop on the way to an order (head office only: branchGate refuses branches).
+const analyticsRange = (req: Request) => {
+  const r = String(req.query.range ?? "7");
+  const days = r === "today" ? 1 : Math.min(365, Math.max(1, Number(r) || 7));
+  const DAY = 86_400_000, B = 3 * 3600_000; // Baghdad is UTC+3 all year
+  const today = Math.floor((Date.now() + B) / DAY) * DAY - B;
+  return { from: new Date(today - (days - 1) * DAY), to: new Date() };
+};
+// Names and phone numbers only for staff who may see customers.
+const hideContacts = (req: Request, rows: any[]) => (can(req.auth, "customers.view") ? rows
+  : rows.map((r) => ({ ...r, customer_name: r.customer_name ? "•••" : r.customer_name, customer_phone: r.customer_phone ? "•••" : r.customer_phone })));
+adminRouter.get("/analytics", requirePerm("dashboard.view"), async (req, res) => res.json(await analyticsSummary(analyticsRange(req))));
+adminRouter.get("/analytics/reasons/:key", requirePerm("dashboard.view"), async (req, res) => {
+  const key = parse(z.string().max(40).regex(/^[a-z_:]+$/), req.params.key);
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+  res.json(hideContacts(req, await reasonList(key, analyticsRange(req), offset, 50)));
+});
+adminRouter.get("/analytics/outside", requirePerm("dashboard.view"), async (req, res) => res.json(hideContacts(req, await outsidePoints(analyticsRange(req)))));
+adminRouter.get("/analytics/live", requirePerm("dashboard.view"), async (req, res) => res.json(hideContacts(req, await recentEvents(60))));
 adminRouter.get("/dashboard/series", requirePerm("dashboard.view"), async (req, res) => {
   const p = parse(z.enum(["daily", "weekly", "monthly"]), req.query.period ?? "daily");
   res.json(await salesSeries(p, bid(req)));
