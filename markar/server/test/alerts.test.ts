@@ -41,6 +41,23 @@ describe("staff alerts on Telegram and email", () => {
     await admin.post(`/admin/orders/${o.id}/cancel`, { reason: "تجربة التنبيهات" });
   });
 
+  it("announces a booking for later on Telegram («حجز جديد»)", async () => {
+    await setSetting("booking", { enabled: true, days_ahead: 7, slot_min: 30, lead_min: 60, buffer_min: 15, start_lead_min: 45, break_from: "", break_to: "",
+      hours: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [["08:00", "20:00"]]])) });
+    await resetCaptains();
+    await onlineCaptain(ctx.base, admin, "كابتن الحجز", near(150, 0).lat, near(150, 0).lng);
+    const c = await loginCustomer(ctx.base, "زبون الحجز");
+    const car = await addVehicle(c.api);
+    const day = new Date(Date.now() + 3 * 3600_000 + 86400_000).toISOString().slice(0, 10);
+    const r = await c.api.req("POST", "/customer/orders", { vehicleId: car.id, serviceId: await serviceId("exterior"), paymentMethod: "cash", ...BAGHDAD,
+      scheduledAt: new Date(`${day}T10:00:00+03:00`).toISOString() });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const o = r.body.order;
+    expect(o.status).toBe("scheduled");
+    const m = await waitFor(() => sentTg(`حجز جديد ${o.order_no}`)[0], 3000, "booking alert");
+    expect(m.html).toContain(`/admin/orders/${o.id}`);
+  });
+
   it("follows the per-event switches and emails what's switched on", async () => {
     await setSetting("alerts", { events: { order_new: { telegram: false, email: true } } });
     const c = await loginCustomer(ctx.base);
