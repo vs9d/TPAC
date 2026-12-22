@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { activateDueBookings } from "../src/services/booking.js";
 import { closeExpiredPools, dispatchOrder, expireOffers, sweepSearching } from "../src/services/dispatch.js";
 import { notify } from "../src/services/notify.js";
+import { sendCampaign } from "../src/services/campaigns.js";
 import {
   addVehicle, adminLogin, Api, BAGHDAD, loginCustomer, near, one, onlineCaptain, q, resetCaptains, serviceId, setSetting, socket, startServer, waitFor, type Ctx,
 } from "./helpers.js";
@@ -261,6 +262,18 @@ describe("zone pool and notifications", () => {
       const [h, p, sig] = String(r.headers.authorization).slice(7).split(".");
       expect(JSON.parse(Buffer.from(h, "base64url").toString()).kid).toBe("KEY1234567");
       expect(verify("sha256", Buffer.from(`${h}.${p}`), { key: createPublicKey(privateKey), dsaEncoding: "ieee-p1363" }, Buffer.from(sig, "base64url"))).toBe(true);
+
+      // An announcement from the control panel reaches the customer app on the phone too, with the normal sound.
+      const cust = await loginCustomer(ctx.base, "زبون إعلان");
+      const ctoken = "b".repeat(64);
+      await cust.api.ok("POST", "/customer/push/native", { token: ctoken, platform: "ios", app: "customer" });
+      const camp = await one("INSERT INTO notification_campaigns(audience, target_ids, title, body) VALUES ('customers', ARRAY[$1]::uuid[], 'خصم العيد', 'استخدم الكود XMAS') RETURNING id", [cust.id]);
+      expect(await sendCampaign(camp.id)).toBe(1);
+      const cr = await waitFor(() => got.find((g) => g.headers[":path"] === `/3/device/${ctoken}`), 5000, "campaign APNs request");
+      expect(cr.headers["apns-topic"]).toBe("iq.mrcar.app");
+      expect(cr.body.aps.alert).toEqual({ title: "خصم العيد", body: "استخدم الكود XMAS" });
+      expect(cr.body.aps.sound).toBe("default");
+      expect(cr.body.campaign_id).toBe(camp.id);
     } finally {
       for (const k of ["APNS_KEY", "APNS_KEY_ID", "APNS_TEAM_ID", "APNS_HOST"]) delete process.env[k];
       await setSetting("sounds", { new_order: "chime" });

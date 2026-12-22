@@ -92,7 +92,8 @@ export async function sendNative(to: { type: string; id: string | null }, n: { t
   const tokens = await q<{ id: number; token: string; platform: string; app: "customer" | "captain" }>(
     "SELECT id, token, platform, app FROM native_push_tokens WHERE subject_type=$1 AND subject_id=$2", [to.type, to.id]);
   if (!tokens.length) return;
-  const tone = await toneFor(n.kind);
+  // Announcements play the phone's normal sound, so they show and sound like any app notification.
+  const tone = (await toneFor(n.kind)) ?? (n.kind === "campaign" ? "default" : null);
   const urgent = URGENT.has(n.kind);
   const data = Object.fromEntries(Object.entries({ ...(n.data ?? {}), kind: n.kind }).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]));
   await Promise.all(tokens.map(async (t) => {

@@ -1,6 +1,7 @@
 import { one, q } from "../db/pool.js";
 import { emit } from "../realtime/bus.js";
 import { sendPush } from "./notify.js";
+import { sendNative } from "./nativePush.js";
 
 export type Segment = { tier?: string; has_subscription?: boolean; inactive_days?: number; min_orders?: number };
 
@@ -37,10 +38,16 @@ export async function sendCampaign(id: string) {
   await q("UPDATE notification_campaigns SET status='sent', sent_at=now(), recipients_count=$2 WHERE id=$1", [c.id, inserted.length]);
   const payload = { kind: "campaign", title: c.title, body: c.body, data: c.data, created_at: new Date().toISOString(), campaign_id: c.id };
   for (const r of inserted) emit(`${a.type === "customer" ? "c" : "k"}:${r.recipient_id}`, "notification", { ...payload, recipient_id: r.recipient_id });
-  // Web push in the background, in small batches.
+  // Phone notifications in the background, in small batches: the store apps (APNs / FCM) and web push in a browser.
   (async () => {
     for (let i = 0; i < inserted.length; i += 50) {
-      await Promise.all(inserted.slice(i, i + 50).map((r) => sendPush({ type: a.type, id: r.recipient_id }, { title: c.title, body: c.body, data: c.data })));
+      await Promise.all(inserted.slice(i, i + 50).flatMap((r) => {
+        const to = { type: a.type, id: r.recipient_id };
+        return [
+          sendPush(to, { title: c.title, body: c.body, data: c.data }),
+          sendNative(to, { title: c.title, body: c.body, kind: "campaign", data: { ...(c.data ?? {}), campaign_id: c.id } }).catch((e) => console.error("campaign native push", e)),
+        ];
+      }));
     }
   })().catch((e) => console.error("campaign push", e));
   return inserted.length;
