@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, CalendarClock, RefreshCw, Search, Users } from "lucide-react";
+import { AlertTriangle, CalendarClock, RefreshCw, Search, UserCheck, Users } from "lucide-react";
 import { localDay, slotLabel } from "../shared/when";
 import { useLoad, useNow } from "../shared/hooks";
 import { ago, dateTime, km, L, mins, money, num, pick, time } from "../shared/i18n";
@@ -11,6 +11,7 @@ import { Badge, Button, ErrorBox, Field, Sheet, Skeleton, SkeletonCards, Stars, 
 import { api, sock, useAdmin } from "./ctx";
 import { PageHead, Pager, Table } from "./kit";
 import { AlertRow, alertReason } from "./alertLog";
+import { ASSIGNABLE, AssignSheet } from "./AssignSheet";
 
 const LIMIT = 30;
 export function Orders() {
@@ -27,6 +28,8 @@ export function Orders() {
   const nav = useNavigate();
   const set = (k: string, v: string) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); p.delete("offset"); setParams(p); };
   const [stale, setStale] = useState(false);
+  const { can } = useAdmin();
+  const [assign, setAssign] = useState<string | null>(null);
   useSocketEvent(sock, "admin:order", () => setStale(true));
   useEffect(() => { if (!stale) return; const t = setTimeout(() => { setStale(false); void reload(); }, 1500); return () => clearTimeout(t); }, [stale]);
 
@@ -59,7 +62,9 @@ export function Orders() {
                 <td className="num bold">{o.order_no} {o.issue_flag && <AlertTriangle size={14} color="var(--danger)" style={{ verticalAlign: -2 }} />}</td>
                 <td><StatusBadge status={o.status} /></td>
                 <td>{o.customer_name || "—"}<div className="xs faint ltr" style={{ textAlign: "start" }}>{o.customer_phone}</div></td>
-                <td>{o.captain_name || "—"}</td>
+                <td>{o.captain_name || (can("orders.manage") && ASSIGNABLE.includes(o.status) ? null : "—")}
+                  {can("orders.manage") && ASSIGNABLE.includes(o.status) && <div style={o.captain_name ? { marginTop: 4 } : undefined}>
+                    <Button size="sm" variant={o.captain_id ? "secondary" : "primary"} icon={<UserCheck size={14} />} onClick={(e: any) => { e.stopPropagation(); setAssign(o.id); }}>{o.captain_id ? L("تغيير", "Change") : L("توجيه لكابتن", "Assign")}</Button></div>}</td>
                 <td>{o.service_name_ar}<div className="xs faint">{o.vehicle_snapshot?.make} {o.vehicle_snapshot?.model}</div></td>
                 <td>{paymentLabel(o.payment_method)}<div className="xs faint">{payStatusLabel(o.payment_status)}</div></td>
                 <td className="num">{money(o.total)}</td>
@@ -70,6 +75,7 @@ export function Orders() {
           {data && <Pager offset={offset} limit={LIMIT} total={data.total} onChange={(o) => { const p = new URLSearchParams(params); p.set("offset", String(o)); setParams(p); }} />}
         </>
       )}
+      <AssignSheet orderId={assign} onClose={() => setAssign(null)} onDone={() => { setAssign(null); void reload(); }} />
     </>
   );
 }
@@ -117,7 +123,7 @@ export function OrderDetail() {
       <PageHead title={`${L("طلب", "Order")} ${o.order_no}`} sub={<><StatusBadge status={o.status} /> <span className="muted">• {dateTime(o.created_at)}</span></>}
         actions={<>
           {can("orders.manage") && ["searching", "no_captain", "received"].includes(o.status) && <Button size="sm" variant="secondary" icon={<RefreshCw size={14} />} onClick={() => act(() => api.post(`/admin/orders/${id}/retry`), L("أُعيد البحث", "Search restarted"))}>{L("إعادة البحث", "Retry search")}</Button>}
-          {can("orders.manage") && (["scheduled", "searching", "no_captain", "received", ...ACTIVE].includes(o.status)) && o.status !== "washing" && <Button size="sm" variant="secondary" onClick={() => setReassign(true)}>{L("إعادة الإسناد", "Reassign")}</Button>}
+          {can("orders.manage") && ASSIGNABLE.includes(o.status) && <Button size="sm" variant={o.captain_id ? "secondary" : "primary"} icon={<UserCheck size={14} />} onClick={() => setReassign(true)}>{o.captain_id ? L("تغيير الكابتن", "Change captain") : L("توجيه لكابتن", "Send to a captain")}</Button>}
           {can("orders.manage") && o.scheduled_at && ["scheduled", "awaiting_payment"].includes(o.status) && <Button size="sm" variant="secondary" icon={<CalendarClock size={14} />}
             onClick={() => setResched({ date: localDay(new Date(o.scheduled_at)), time: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Baghdad", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(o.scheduled_at)) })}>{L("تغيير الموعد", "Reschedule")}</Button>}
           {can("orders.manage") && o.issue_flag && <Button size="sm" variant="secondary" onClick={() => act(() => api.post(`/admin/orders/${id}/resolve-issue`, { note: "resolved" }), L("أُغلق البلاغ", "Issue resolved"))}>{L("إغلاق البلاغ", "Resolve issue")}</Button>}
@@ -255,7 +261,7 @@ export function OrderDetail() {
         </div>
       </div>
       <RefundSheet open={refund} onClose={() => setRefund(false)} order={o} onDone={() => { setRefund(false); void reload(); }} />
-      <ReassignSheet open={reassign} onClose={() => setReassign(false)} order={o} onDone={() => { setReassign(false); void reload(); }} />
+      <AssignSheet orderId={reassign ? o.id : null} onClose={() => setReassign(false)} onDone={() => { setReassign(false); void reload(); }} />
       <HelperSheet open={helperPick} onClose={() => setHelperPick(false)} order={o} onDone={() => { setHelperPick(false); void reload(); }} />
       {confirm.node}
     </div>
@@ -316,35 +322,3 @@ function HelperSheet({ open, onClose, order, onDone }: any) {
     </Sheet>
   );
 }
-
-function ReassignSheet({ open, onClose, order, onDone }: any) {
-  const { data } = useLoad<any>(api, open ? "/admin/map" : null, [open]);
-  const [captainId, setCaptainId] = useState<string>("");
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const toast = useToast();
-  const dist = (c: any) => { const R = 6371, dLat = ((c.lat - order.lat) * Math.PI) / 180, dLng = ((c.lng - order.lng) * Math.PI) / 180;
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos((order.lat * Math.PI) / 180) * Math.cos((c.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
-  const free = (data?.captains ?? []).filter((c: any) => c.is_online && c.status === "active" && !c.order_id && c.id !== order.captain_id).sort((a: any, b: any) => dist(a) - dist(b));
-  return (
-    <Sheet open={open} onClose={onClose} title={L("إعادة إسناد الطلب", "Reassign order")}>
-      <div className="stack">
-        <div className="stack-sm" style={{ maxHeight: 300, overflowY: "auto" }}>
-          <button className={`tile ${captainId === "" ? "on" : ""}`} style={{ width: "100%" }} onClick={() => setCaptainId("")}><span className="grow" style={{ textAlign: "start" }}><b>{L("تلقائي: أقرب كابتن مؤهل", "Automatic: nearest eligible captain")}</b><div className="xs muted">{L("يعيد تشغيل نظام الإسناد الذكي مع استبعاد الكابتن الحالي", "Restarts smart dispatch excluding the current captain")}</div></span><span className="tick" /></button>
-          {free.map((c: any) => (
-            <button key={c.id} className={`tile ${captainId === c.id ? "on" : ""}`} style={{ width: "100%" }} onClick={() => setCaptainId(c.id)}>
-              <span className="grow" style={{ textAlign: "start" }}><b>{c.name}</b><div className="xs muted num">{dist(c).toFixed(1)} {L("كم", "km")} • {L("آخر موقع", "last fix")} {ago(c.location_at)}</div></span><span className="tick" />
-            </button>))}
-          {data && !free.length && <div className="small muted">{L("لا يوجد كباتن متاحون الآن", "No free captains right now")}</div>}
-        </div>
-        <Field label={L("السبب (إلزامي)", "Reason (required)")}><textarea className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-        <Button variant="primary" loading={busy} disabled={reason.trim().length < 3} onClick={async () => {
-          setBusy(true);
-          try { await api.post(`/admin/orders/${order.id}/reassign`, { captainId: captainId || null, reason }); toast.success(L("تمت إعادة الإسناد", "Reassigned")); onDone(); } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
-        }}>{L("تأكيد", "Confirm")}</Button>
-      </div>
-    </Sheet>
-  );
-}
-
-

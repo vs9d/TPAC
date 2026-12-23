@@ -101,6 +101,35 @@ describe("scheduled booking & captain availability", () => {
     expect(n.n).toBe(4);
   });
 
+  it("staff give an appointment to a chosen captain: offline is fine, already booked then is not", async () => {
+    const c = await customer(), c2 = await customer();
+    const o = (await book(c, slotAt(TOMORROW, "18:00"))).body.order, other = (await book(c2, slotAt(TOMORROW, "18:00"))).body.order;
+    const holder = async (id: string) => (await one("SELECT captain_id FROM orders WHERE id=$1", [id])).captain_id;
+    const was = await holder(o.id), taken = await holder(other.id);
+    const free = caps.find((k) => ![was, taken].includes(k.id))!;
+    await free.api.ok("POST", "/captain/availability", { online: false });
+    try {
+      const l = await admin.ok("GET", `/admin/orders/${o.id}/captains`);
+      const st = (id: string) => l.captains.find((x: any) => x.id === id);
+      expect(st(was).blocked).toBe("current");
+      expect(st(taken)).toMatchObject({ blocked: "booked", booking_no: other.order_no });
+      expect(st(free.id).blocked).toBeNull();
+      const no = await admin.post(`/admin/orders/${o.id}/reassign`, { captainId: taken });
+      expect(no.body.error.code).toBe("captain_busy");
+      expect(await holder(o.id)).toBe(was); // the refusal changed nothing
+      expect(await one("SELECT 1 FROM captain_bookings WHERE order_id=$1 AND captain_id=$2", [o.id, was])).toBeTruthy();
+      await admin.ok("POST", `/admin/orders/${o.id}/reassign`, { captainId: free.id });
+      expect(await holder(o.id)).toBe(free.id);
+      expect((await q("SELECT captain_id FROM captain_bookings WHERE order_id=$1", [o.id])).map((r: any) => r.captain_id)).toEqual([free.id]);
+      // Automatic never hands it back to the captain it is being taken from.
+      await admin.ok("POST", `/admin/orders/${o.id}/reassign`, { captainId: null });
+      expect(await holder(o.id)).not.toBe(free.id);
+    } finally {
+      await free.api.ok("POST", "/captain/availability", { online: true, location: { ...near(300, 0), accuracy: 8 } });
+      for (const [k, id] of [[c, o.id], [c2, other.id]] as const) await k.api.post(`/customer/orders/${id}/cancel`, { reason: "تجربة" });
+    }
+  });
+
   it("validates times: closed hours, admin blocks, reschedule and cancellation", async () => {
     const c = await customer();
     expect((await book(c, slotAt(TOMORROW, "22:00"))).body.error.code).toBe("slot_invalid");

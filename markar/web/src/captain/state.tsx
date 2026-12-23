@@ -66,7 +66,8 @@ export function CaptainProvider({ children }: { children: ReactNode }) {
   useSocketEvent(sock, "offer:cancelled", (p: any) => {
     setOffer((cur) => {
       if (cur?.offer.order_id !== p.order_id) return cur;
-      toast.info(p.reason === "expired" ? L("انتهت مهلة العرض وتم تحويله لكابتن آخر", "Offer timed out and went to another captain") : L("أُلغي الطلب من قبل الزبون", "The customer cancelled"));
+      if (p.reason === "assigned") return null; // staff gave it to this captain: the job itself opens
+      toast.info(p.reason === "reassigned" ? L("الإدارة وجّهت الطلب لكابتن آخر", "Operations gave this order to another captain") : p.reason === "expired" ? L("انتهت مهلة العرض وتم تحويله لكابتن آخر", "Offer timed out and went to another captain") : L("أُلغي الطلب من قبل الزبون", "The customer cancelled"));
       return null;
     });
   });

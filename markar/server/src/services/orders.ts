@@ -13,8 +13,9 @@ import { quote, type PaymentMethod } from "./pricing.js";
 import { assertCoverage } from "./zones.js";
 import { emitHelperGone, requestHelper } from "./helpers.js";
 import { assertCompanyCredit, companyRefund, MY_VEHICLE } from "./company.js";
+import { estimate } from "./routing.js";
 import { chainNextCar, promoteNextCar } from "./family.js";
-import { assertBookable, emitScheduleChange, holdOnDemand, jobMinutes, releaseBooking, reserveCaptain, reserveHelper } from "./booking.js";
+import { assertBookable, emitScheduleChange, holdOnDemand, jobMinutes, releaseBooking, reserveCaptain, reserveExact, reserveHelper } from "./booking.js";
 
 export type CreateOrderInput = {
   vehicleId: string;
@@ -557,14 +558,12 @@ export async function adminReassign(orderId: string, adminId: string, targetCapt
     if (!o) throw notFound();
     if (!["scheduled", "searching", "no_captain", "accepted", "en_route"].includes(o.status)) throw conflict("not_reassignable", "لا يمكن تغيير الكابتن في هذه المرحلة");
     const prev = o.captain_id as string | null;
+    if (targetCaptainId && targetCaptainId === prev) throw bad("same_captain", "الطلب أصلاً عند هذا الكابتن");
     if (o.status === "scheduled") {
       await releaseBooking(c, orderId, "drop");
       const cap = targetCaptainId
-        ? await reserveCaptain(c, orderId, new Date(o.scheduled_at), o.duration_min ?? 45, null, targetCaptainId).then((k) => {
-            if (k.id !== targetCaptainId) throw conflict("captain_busy", "الكابتن المختار مشغول في هذا الموعد");
-            return k;
-          })
-        : await reserveCaptain(c, orderId, new Date(o.scheduled_at), o.duration_min ?? 45, o.zone_id, null);
+        ? await reserveExact(c, orderId, targetCaptainId, new Date(o.scheduled_at), o.duration_min ?? 45)
+        : await reserveCaptain(c, orderId, new Date(o.scheduled_at), o.duration_min ?? 45, o.zone_id, null, "main", [prev]);
       await q("UPDATE orders SET captain_id=$2, updated_at=now() WHERE id=$1", [orderId, cap.id], c);
       if (o.captains_needed === 2) await reserveHelper(c, orderId, new Date(o.scheduled_at), o.duration_min ?? 45, o.zone_id, cap.id, o.helper_id === cap.id ? null : o.helper_id);
       await addEvent(c, orderId, "reassigned", "admin", adminId, reason, { from: prev, to: cap.id });
@@ -576,26 +575,38 @@ export async function adminReassign(orderId: string, adminId: string, targetCapt
       return;
     }
     await releaseBooking(c, orderId, "drop");
-    await q("UPDATE dispatch_offers SET status='cancelled', responded_at=now() WHERE order_id=$1 AND status='pending'", [orderId], c);
+    // Whoever is looking at this order's offer right now must see it go away.
+    const offered = await q<{ captain_id: string }>("UPDATE dispatch_offers SET status='cancelled', responded_at=now() WHERE order_id=$1 AND status='pending' RETURNING captain_id", [orderId], c);
+    fx.add(() => { for (const f of offered) emit(rooms.captain(f.captain_id), "offer:cancelled", { order_id: orderId, reason: f.captain_id === targetCaptainId ? "assigned" : "reassigned" }); });
+    if (o.pool_until) fx.add(() => emitPoolGone(orderId, targetCaptainId ? "taken" : "gone"));
     const restarted = await restartSearch(c, orderId, prev);
     await addEvent(c, orderId, "reassigned", "admin", adminId, reason, { from: prev, to: targetCaptainId });
     if (targetCaptainId) {
       const cap = await one("SELECT * FROM captains WHERE id=$1", [targetCaptainId], c);
       if (!cap || cap.status !== "active") throw bad("captain_unavailable", "الكابتن غير متاح");
+      // A first arrival estimate, only from a recent position (the previous captain's must not linger).
+      const near = cap.lat != null && cap.location_at && Date.now() - new Date(cap.location_at).getTime() < 10 * 60_000
+        ? { distanceM: Math.round(haversine(cap, o)), durationS: estimate(cap, o).durationS } : null;
+      // An offer for another order he hadn't answered moves on to the next captain.
+      const others = await q<{ order_id: string }>("UPDATE dispatch_offers SET status='cancelled', responded_at=now() WHERE captain_id=$1 AND status='pending' RETURNING order_id", [targetCaptainId], c);
+      for (const x of others) fx.add(async () => { emit(rooms.captain(targetCaptainId), "offer:cancelled", { order_id: x.order_id, reason: "assigned" }); await dispatchOrder(x.order_id); });
       try {
         await q(`INSERT INTO dispatch_offers(order_id, captain_id, attempt, round, distance_m, status, expires_at, responded_at)
                  VALUES ($1,$2,0,$3,$4,'accepted', now(), now())`,
           [orderId, targetCaptainId, restarted.dispatch_round, cap.lat ? Math.round(haversine(cap, o)) : 0], c);
-        await q(`UPDATE orders SET status='accepted', captain_id=$2, accepted_at=now(), updated_at=now() WHERE id=$1`, [orderId, targetCaptainId], c);
+        await q(`UPDATE orders SET status='accepted', captain_id=$2, accepted_at=now(), distance_m=$3, eta_seconds=$4, updated_at=now() WHERE id=$1`,
+          [orderId, targetCaptainId, near?.distanceM ?? null, near?.durationS ?? null], c);
         await holdOnDemand(c, orderId, targetCaptainId, (o.duration_min ?? 45) + 30);
         if (o.helper_id === targetCaptainId) await q("UPDATE orders SET helper_id=NULL, helper_joined_at=NULL WHERE id=$1", [orderId], c);
       } catch (e: any) {
-        if (e?.code === "23505") throw conflict("captain_busy", "الكابتن لديه طلب نشط أو عرض قيد الانتظار");
+        if (e?.code === "23505") throw conflict("captain_busy", `الكابتن ${cap.name} عنده طلب شغّال هسه`);
         throw e;
       }
       await addEvent(c, orderId, "accepted", "admin", adminId, `تعيين يدوي: ${cap.name}`);
       fx.add(() => notify({ to: { type: "captain", id: targetCaptainId }, kind: "assigned", title: "تم إسناد طلب إليك",
-        body: `أُسند إليك الطلب ${o.order_no}`, data: { order_id: orderId } }));
+        body: `الإدارة وجّهت لك الطلب ${o.order_no}${o.address_text ? ` • ${o.address_text}` : ""}`, data: { order_id: orderId } }));
+      fx.add(() => notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: prev ? "تغيّر كابتن طلبك" : "تم تعيين كابتن لطلبك",
+        body: `الكابتن ${cap.name} راح يتوجه إليك قريباً`, data: { order_id: orderId } }));
       if (o.captains_needed === 2) fx.add(() => requestHelper(orderId));
     }
     if (prev) fx.add(async () => {

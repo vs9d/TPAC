@@ -134,6 +134,53 @@ describe("dispatch", () => {
   });
 });
 
+describe("staff choose the captain", () => {
+  const list = async (id: string) => admin.ok("GET", `/admin/orders/${id}/captains`);
+  const of = (l: any, id: string) => l.captains.find((x: any) => x.id === id);
+
+  it("sends a searching order straight to a chosen captain, even one who is offline", async () => {
+    const a = await onlineCaptain(ctx.base, admin, "عنده العرض", near(100, 0).lat, near(100, 0).lng);
+    const b = await onlineCaptain(ctx.base, admin, "غير متصل", near(900, 0).lat, near(900, 0).lng);
+    await b.api.ok("POST", "/captain/availability", { online: false });
+    const aSock = await socket(ctx.base, a.socketToken);
+    const c = await customerWithMoney();
+    const o = (await order(c)).body.order;
+    await waitFor(() => one("SELECT 1 FROM dispatch_offers WHERE order_id=$1 AND captain_id=$2 AND status='pending'", [o.id, a.id]), 3000, "offer");
+    const l = await list(o.id);
+    expect(l.assignable).toBe(true);
+    expect(of(l, a.id)).toMatchObject({ blocked: null, is_online: true });
+    expect(of(l, b.id)).toMatchObject({ blocked: null, warn: ["offline"] });
+    expect(l.captains[0].id).toBe(a.id); // online ones first
+    await admin.ok("POST", `/admin/orders/${o.id}/reassign`, { captainId: b.id }); // no reason needed
+    expect(await one("SELECT status, captain_id FROM orders WHERE id=$1", [o.id])).toMatchObject({ status: "accepted", captain_id: b.id });
+    // The captain who was being asked sees the offer go; the chosen one and the customer are told.
+    await waitFor(() => aSock.events.find((x) => x.e === "offer:cancelled" && x.d.reason === "reassigned"), 3000, "offer withdrawn");
+    await waitFor(() => one("SELECT 1 FROM notifications WHERE recipient_id=$1 AND kind='assigned' AND data->>'order_id'=$2", [b.id, o.id]), 3000, "captain told");
+    await waitFor(() => one("SELECT 1 FROM notifications WHERE recipient_type='customer' AND title='تم تعيين كابتن لطلبك' AND data->>'order_id'=$1", [o.id]), 3000, "customer told");
+    // He's on that job now: not available for the next order, and the same captain can't be chosen twice.
+    expect((await admin.post(`/admin/orders/${o.id}/reassign`, { captainId: b.id })).body.error.code).toBe("same_captain");
+    const c2 = await customerWithMoney();
+    const o2 = (await order(c2)).body.order;
+    expect(of(await list(o2.id), b.id)).toMatchObject({ blocked: "busy", job_no: o.order_no });
+    expect((await admin.post(`/admin/orders/${o2.id}/reassign`, { captainId: b.id })).body.error.code).toBe("captain_busy");
+    expect((await one("SELECT status FROM orders WHERE id=$1", [o2.id])).status).toBe("searching"); // untouched by the refusal
+    expect((await c.api.get(`/admin/orders/${o.id}/captains`)).status).toBeGreaterThanOrEqual(401);
+    aSock.close();
+  });
+
+  it("gives another order's waiting offer to the next captain when its captain is chosen", async () => {
+    const a = await onlineCaptain(ctx.base, admin, "المختار", near(100, 0).lat, near(100, 0).lng);
+    const c1 = await customerWithMoney(), c2 = await customerWithMoney();
+    const o1 = (await order(c1)).body.order;
+    await waitFor(() => one("SELECT 1 FROM dispatch_offers WHERE order_id=$1 AND captain_id=$2 AND status='pending'", [o1.id, a.id]), 3000, "offer");
+    const o2 = (await order(c2)).body.order;
+    const b = await onlineCaptain(ctx.base, admin, "التالي", near(400, 0).lat, near(400, 0).lng);
+    await q("UPDATE dispatch_offers SET status='cancelled' WHERE order_id=$1 AND status='pending'", [o2.id]);
+    await admin.ok("POST", `/admin/orders/${o2.id}/reassign`, { captainId: a.id });
+    await waitFor(() => one("SELECT 1 FROM dispatch_offers WHERE order_id=$1 AND captain_id=$2 AND status='pending'", [o1.id, b.id]), 3000, "moved on");
+  });
+});
+
 describe("money", () => {
   it("cannot spend the same wallet balance twice under concurrency", async () => {
     const c = await customerWithMoney(10000);

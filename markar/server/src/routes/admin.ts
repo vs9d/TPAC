@@ -1,5 +1,6 @@
 import { familySummary } from "../services/family.js";
 import { reminderStats } from "../services/reminders.js";
+import { captainsForOrder } from "../services/assign.js";
 import { ALERT_EVENTS, alertChannels, alertStatus, forwardAlert, orderAlerts, recentAlerts, telegramToken } from "../services/alerts.js";
 import { Router, type Request } from "express";
 import { join, resolve } from "node:path";
@@ -150,7 +151,7 @@ adminRouter.get("/orders", requirePerm("orders.view"), async (req, res) => {
   const sql = `FROM orders o JOIN users u ON u.id=o.user_id LEFT JOIN captains c ON c.id=o.captain_id JOIN services s ON s.id=o.service_id WHERE ${where.join(" AND ")}`;
   const [rows, total] = await Promise.all([
     q(`SELECT o.id, o.order_no, o.status, o.payment_method, o.payment_status, o.total, o.created_at, o.issue_flag, o.rating,
-              u.name AS customer_name, u.phone AS customer_phone, c.name AS captain_name, s.name_ar AS service_name_ar, o.vehicle_snapshot
+              u.name AS customer_name, u.phone AS customer_phone, o.captain_id, c.name AS captain_name, s.name_ar AS service_name_ar, o.vehicle_snapshot, o.scheduled_at
          ${sql} ORDER BY o.created_at DESC LIMIT ${limit} OFFSET ${offset}`, params),
     one(`SELECT count(*)::int n ${sql}`, params),
   ]);
@@ -257,8 +258,13 @@ adminRouter.post("/orders/:id/refund", requirePerm("orders.refund"), async (req,
   await audit(pool, req, "order.refund", "order", String(req.params.id), null, { amount: b.amount }, b.reason);
   res.json(r);
 });
+// «توجيه لكابتن»: who can take this order, and what to know about each captain.
+adminRouter.get("/orders/:id/captains", requirePerm("orders.manage"), async (req, res) => {
+  res.json(await captainsForOrder(String(req.params.id)));
+});
 adminRouter.post("/orders/:id/reassign", requirePerm("orders.manage"), async (req, res) => {
-  const b = parse(z.object({ captainId: zId.nullable().optional(), reason: z.string().trim().min(3).max(300) }), req.body);
+  const b = parse(z.object({ captainId: zId.nullable().optional(), reason: z.string().trim().max(300).optional() }), req.body);
+  b.reason ||= "توجيه من الإدارة";
   if (b.captainId) await scopeCaptain(req, b.captainId);
   await adminReassign(String(req.params.id), aid(req), b.captainId ?? null, b.reason);
   await audit(pool, req, "order.reassign", "order", String(req.params.id), null, { captainId: b.captainId ?? null }, b.reason);

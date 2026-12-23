@@ -66,7 +66,7 @@ async function busyBetween(db: Db, ids: string[], from: Date, to: Date, exceptOr
 }
 
 /** A captain with a weekly schedule must be on shift for the whole job. */
-function onShift(c: Captain, s: Settings, start: Date, end: Date) {
+export function onShift(c: Pick<Captain, "schedule">, s: Settings, start: Date, end: Date) {
   if (!s.captain.enforce_schedule || !c.schedule) return true;
   return withinHours(c.schedule, start) && withinHours(c.schedule, new Date(end.getTime() - 60_000));
 }
@@ -151,6 +151,21 @@ export async function reserveCaptain(c: Db, orderId: string, start: Date, minute
     }
   }
   throw conflict("slot_full", "هذا الموعد لم يعد متاحاً، اختر وقتاً آخر");
+}
+
+/** Reserves exactly this captain (staff's own choice: working hours and zones only warn), or says what he is busy with. */
+export async function reserveExact(c: Db, orderId: string, captainId: string, start: Date, minutes: number) {
+  const st = await getSettings(c);
+  const until = new Date(start.getTime() + (minutes + st.booking.buffer_min) * 60_000);
+  const k = await one<{ id: string; name: string }>("SELECT id, name FROM captains WHERE id=$1 AND status='active'", [captainId], c);
+  if (!k) throw bad("captain_unavailable", "الكابتن غير متاح");
+  try {
+    await q("INSERT INTO captain_bookings(order_id, captain_id, during, kind, role) VALUES ($1, $2, tstzrange($3, $4, '[)'), 'scheduled', 'main')", [orderId, k.id, start, until], c);
+  } catch (e: any) {
+    if (e?.code === "23P01") throw conflict("captain_busy", `الكابتن ${k.name} عنده شغل ثاني بهذا الموعد`);
+    throw e;
+  }
+  return k;
 }
 
 /** Reserves the second captain of a two-captain appointment (never the main captain) and records them on the order. */
