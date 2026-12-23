@@ -6,6 +6,7 @@ import { dateTime, L, pick } from "../shared/i18n";
 import { Badge, Button, ErrorBox, Field, Sheet, SkeletonCards, Switch, Tabs, useToast } from "../shared/ui";
 import { api, useAdmin } from "./ctx";
 import { PageHead, Table } from "./kit";
+import { AlertRow } from "./alertLog";
 
 // Human labels for every setting the server knows. Unknown keys still render with their raw name.
 const LABELS: Record<string, Record<string, [string, string, string?]>> = {
@@ -539,6 +540,11 @@ function AlertsEditor({ draft, setDraft, saved }: { draft: any; setDraft: (d: an
         <Field label={L("خلال (دقيقة)", "Within (minutes)")}>
           <input className="input ltr num" type="number" min={5} max={1440} value={String(draft.rejects_window_min ?? 60)} onChange={(e) => setDraft({ ...draft, rejects_window_min: Number(e.target.value) || 0 })} /></Field>
       </div>
+
+      {st.data?.recent?.length ? <div>
+        <div className="small bold" style={{ marginBottom: 6 }}>{L("آخر الإشعارات", "Latest alerts")}</div>
+        <div className="list">{st.data.recent.map((a: any) => <AlertRow key={a.id} a={a} />)}</div>
+      </div> : null}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { checkCaptainRejects, setAlertSenders } from "../src/services/alerts.js";
+import { checkCaptainRejects, retryAlerts, setAlertSenders } from "../src/services/alerts.js";
 import { Api, BAGHDAD, addVehicle, adminLogin, loginCustomer, near, one, onlineCaptain, q, resetCaptains, serviceId, setSetting, startServer, waitFor, type Ctx } from "./helpers.js";
 
 let ctx: Ctx;
@@ -56,6 +56,46 @@ describe("staff alerts on Telegram and email", () => {
     expect(o.status).toBe("scheduled");
     const m = await waitFor(() => sentTg(`حجز جديد ${o.order_no}`)[0], 3000, "booking alert");
     expect(m.html).toContain(`/admin/orders/${o.id}`);
+  });
+
+  it("tries again when Telegram fails, once per chat, and the order page says what happened", async () => {
+    await resetCaptains();
+    const c = await loginCustomer(ctx.base, "زبون الإعادة");
+    const car = await addVehicle(c.api);
+    const place = async () => (await c.api.ok("POST", "/customer/orders", { vehicleId: car.id, serviceId: await serviceId("exterior"), paymentMethod: "cash", ...BAGHDAD })).order;
+    const alerts = async (id: string) => (await admin.ok("GET", `/admin/orders/${id}`)).alerts;
+    const ok = async (chat: string, html: string) => { tg.push({ chat, html }); };
+    let o: any;
+    try {
+      setAlertSenders({ telegram: async (chat, html) => { if (chat === "111222333") throw new Error("Telegram 502: Bad Gateway"); await ok(chat, html); } });
+      o = await place();
+      const bad = await waitFor(async () => (await alerts(o.id)).items.find((x: any) => x.kind === "order_new" && x.reason), 3000, "logged failure");
+      expect(bad).toMatchObject({ status: "pending", attempts: 1, channel: "telegram" });
+      expect(bad.reason).toContain("502");
+      expect(await retryAlerts()).toBe(0); // not before its time
+    } finally { setAlertSenders({ telegram: ok }); }
+    await q("UPDATE alert_deliveries SET next_at=now() WHERE order_id=$1 AND status='pending'", [o.id]);
+    await Promise.all([retryAlerts(), retryAlerts()]);
+    const got = sentTg(`طلب جديد ${o.order_no}`).map((m) => m.chat).sort();
+    expect(got).toEqual(["-100444555", "111222333"]);
+    expect((await alerts(o.id)).items.filter((x: any) => x.kind === "order_new").map((x: any) => x.status)).toEqual(["sent", "sent"]);
+    await c.api.post(`/customer/orders/${o.id}/cancel`, { reason: "تجربة" });
+
+    // Switched off: nothing is sent, and the page says that is why.
+    await setSetting("alerts", { events: { order_new: { telegram: false, email: false } } });
+    const o2 = await place();
+    const off = await waitFor(async () => (await alerts(o2.id)).items.find((x: any) => x.kind === "order_new"), 3000, "logged skip");
+    expect(off).toMatchObject({ status: "skipped", reason: "event_off" });
+    expect((await alerts(o2.id)).now).toBe("event_off");
+    await c.api.post(`/customer/orders/${o2.id}/cancel`, { reason: "تجربة" });
+    await setSetting("alerts", { events: {} });
+
+    // Given up after the last try.
+    await q("UPDATE alert_deliveries SET status='pending', attempts=5, next_at=now() WHERE id=(SELECT max(id) FROM alert_deliveries WHERE order_id=$1 AND status='sent')", [o.id]);
+    setAlertSenders({ telegram: async () => { throw new Error("chat not found"); } });
+    await retryAlerts();
+    setAlertSenders({ telegram: ok });
+    expect((await alerts(o.id)).items.some((x: any) => x.status === "failed")).toBe(true);
   });
 
   it("follows the per-event switches and emails what's switched on", async () => {

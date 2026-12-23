@@ -10,6 +10,7 @@ import { ledgerKind, paymentLabel, payStatusLabel, STATUS, statusLabel, StatusBa
 import { Badge, Button, ErrorBox, Field, Sheet, Skeleton, SkeletonCards, Stars, useConfirm, useToast } from "../shared/ui";
 import { api, sock, useAdmin } from "./ctx";
 import { PageHead, Pager, Table } from "./kit";
+import { AlertRow, alertReason } from "./alertLog";
 
 const LIMIT = 30;
 export function Orders() {
@@ -180,6 +181,13 @@ export function OrderDetail() {
                 <Badge>{actorLabel(e.actor_type)}</Badge>
               </div>))}</div>
           </div>
+          {data.alerts && <div className="card">
+            <h3 style={{ marginBottom: 10 }}>{L("إشعارات الإدارة", "Staff alerts")}</h3>
+            {data.alerts.items.length ? <div className="list">{data.alerts.items.map((a: any) => <AlertRow key={a.id} a={a} />)}</div>
+              : <p className="small muted">{data.alerts.now
+                ? L(`ماكو سجل لهذا الطلب. وحسب الإعدادات هسه، إشعاره ما يروح لتيليكرام: ${alertReason(data.alerts.now)}`, `No record for this order. With today's settings its alert wouldn't go to Telegram: ${alertReason(data.alerts.now)}`)
+                : L("ماكو سجل لهذا الطلب (انطلب قبل ما يبدي السجل). الإعدادات هسه صحيحة، وإشعار الطلبات الجديدة يروح لتيليكرام.", "No record for this order (placed before the log started). Settings are fine now: new orders go to Telegram.")}</p>}
+          </div>}
         </div>
         <div className="stack">
           <div className="card">

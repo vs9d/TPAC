@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 import { config } from "../config.js";
-import { one } from "../db/pool.js";
+import { one, q } from "../db/pool.js";
 import { getSettings } from "../lib/settings.js";
 
 /**
@@ -102,34 +102,91 @@ function linkFor(data?: Record<string, unknown>) {
   return base;
 }
 
-async function send(ch: Channel, fn: () => Promise<void>) {
-  try { await fn(); lastResult[ch] = { at: new Date().toISOString(), ok: true }; }
-  catch (e: any) { lastResult[ch] = { at: new Date().toISOString(), ok: false, error: String(e?.message ?? e).slice(0, 300) }; console.error(`[alerts ${ch}]`, e?.message ?? e); }
+/** One send now. Returns null when it went out, otherwise what went wrong. */
+async function send(ch: Channel, fn: () => Promise<void>): Promise<string | null> {
+  try { await fn(); lastResult[ch] = { at: new Date().toISOString(), ok: true }; return null; }
+  catch (e: any) {
+    const error = String(e?.message ?? e).slice(0, 300) || "خطأ غير معروف";
+    lastResult[ch] = { at: new Date().toISOString(), ok: false, error }; console.error(`[alerts ${ch}]`, error);
+    return error;
+  }
 }
 
-/** Sends one staff event to the channels it's switched on for. Never throws. */
+/** Why an event would not go out on a channel with today's settings (null: it would). */
+export async function alertBlockedBy(kind: string, ch: Channel): Promise<string | null> {
+  const a = (await getSettings()).alerts as AlertsSettings | undefined;
+  kind = KIND_ALIAS[kind] ?? kind;
+  if (!alertChannels()[ch]) return "no_key";
+  if (!a || !(ch === "telegram" ? a.telegram_enabled : a.email_enabled)) return "channel_off";
+  if (!list(ch === "telegram" ? a.telegram_chats : a.email_to).length) return "no_target";
+  return enabledFor(a, kind, ch) ? null : "event_off";
+}
+
+type Delivery = { id: number; channel: Channel; target: string; subject: string; html: string; body_text: string; attempts: number };
+const RETRY_MIN = [1, 3, 10, 30, 120]; // minutes to wait after the 1st, 2nd, … failure; then it's given up as failed
+const COLS = "id, channel, target, subject, html, body_text, attempts";
+
+async function deliver(d: Delivery) {
+  const error = await send(d.channel, () => d.channel === "telegram" ? senders.telegram(d.target, d.html) : senders.email(list(d.target), d.subject,
+    `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.7">${d.html.replace(/\n/g, "<br>")}</div>`, d.body_text));
+  if (!error) { await q("UPDATE alert_deliveries SET status='sent', attempts=attempts+1, sent_at=now(), next_at=NULL, reason=NULL WHERE id=$1", [d.id]); return; }
+  const wait = RETRY_MIN[d.attempts];
+  await q(`UPDATE alert_deliveries SET attempts=attempts+1, reason=$2, status=CASE WHEN $3::int IS NULL THEN 'failed' ELSE 'pending' END,
+                  next_at=now() + make_interval(mins => $3::int) WHERE id=$1`, [d.id, error, wait ?? null]);
+}
+
+/** Sends again what didn't go out: a failed try, or one cut off by a restart. Claimed rows are pushed ahead past the send's own timeout so nothing goes twice. */
+export async function retryAlerts() {
+  const due = await q<Delivery>(
+    `UPDATE alert_deliveries SET next_at = now() + CASE WHEN channel='email' THEN interval '4 minutes' ELSE interval '1 minute' END
+      WHERE id IN (SELECT id FROM alert_deliveries WHERE status='pending' AND next_at <= now() ORDER BY id LIMIT 20 FOR UPDATE SKIP LOCKED) RETURNING ${COLS}`);
+  for (const d of due) await deliver(d);
+  return due.length;
+}
+
+export const purgeAlerts = () => q("DELETE FROM alert_deliveries WHERE created_at < now() - interval '60 days'");
+
+/** Sends one staff event to the channels it's switched on for. Never throws. `force`: a test message, sent once and not logged. */
 export async function forwardAlert(kind: string, title: string, body: string, data?: Record<string, unknown>, force?: Channel[]) {
   try {
     kind = KIND_ALIAS[kind] ?? kind;
     const a = (await getSettings()).alerts as AlertsSettings | undefined;
     if (!a) return;
-    const ready = alertChannels();
-    const tg = ready.telegram && a.telegram_enabled && (force ? force.includes("telegram") : enabledFor(a, kind, "telegram")) ? list(a.telegram_chats) : [];
-    const mail = ready.email && a.email_enabled && (force ? force.includes("email") : enabledFor(a, kind, "email")) ? list(a.email_to) : [];
-    if (!tg.length && !mail.length) return;
-    const branch = typeof data?.branch_id === "number" ? (await one<{ name: string }>("SELECT name FROM branches WHERE id=$1", [data.branch_id]).catch(() => null))?.name : null;
+    const targets = (ch: Channel) => ch === "telegram" ? list(a.telegram_chats) : list(a.email_to).length ? [list(a.email_to).join(", ")] : [];
+    const branch = typeof data?.branch_id === "number" ? (await one<{ name: string }>("SELECT name_ar AS name FROM branches WHERE id=$1", [data.branch_id]).catch(() => null))?.name : null;
     const icon = ICON[kind] ?? "🔔";
     const when = new Intl.DateTimeFormat("ar-IQ", { timeZone: "Asia/Baghdad", hour: "numeric", minute: "2-digit", day: "numeric", month: "short" }).format(new Date());
     const link = linkFor(data);
     const html = `${icon} <b>${esc(title)}</b>${body ? `\n${esc(body)}` : ""}${branch ? `\n🏢 ${esc(branch)}` : ""}\n🕒 ${esc(when)}\n<a href="${esc(link)}">افتح بلوحة التحكم</a>`;
-    await Promise.all([
-      ...tg.map((chat) => send("telegram", () => senders.telegram(chat, html))),
-      ...(mail.length ? [send("email", () => senders.email(mail, `${icon} ${title} — mrcar`,
-        `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.7">${html.replace(/\n/g, "<br>")}</div>`,
-        `${title}\n${body}${branch ? `\n${branch}` : ""}\n${when}\n${link}`))] : []),
-    ]);
+    const subject = `${icon} ${title} — mrcar`, text = `${title}\n${body}${branch ? `\n${branch}` : ""}\n${when}\n${link}`;
+    if (force) {
+      for (const ch of force) if (alertChannels()[ch] && (ch === "telegram" ? a.telegram_enabled : a.email_enabled)) for (const t of targets(ch))
+        await send(ch, () => ch === "telegram" ? senders.telegram(t, html) : senders.email(list(t), subject, html.replace(/\n/g, "<br>"), text));
+      return;
+    }
+    const orderId = typeof data?.order_id === "string" && /^[0-9a-f-]{36}$/i.test(data.order_id) ? data.order_id : null;
+    const rows: Delivery[] = [];
+    for (const ch of ["telegram", "email"] as Channel[]) {
+      const why = await alertBlockedBy(kind, ch);
+      // An order's Telegram alert that is switched off is written down too, so its page can say so.
+      if (why) {
+        if (ch === "telegram" && orderId) await q("INSERT INTO alert_deliveries(kind, title, order_id, channel, status, reason) VALUES ($1,$2,$3,$4,'skipped',$5)", [kind, title, orderId, ch, why]);
+        continue;
+      }
+      for (const t of targets(ch)) rows.push((await one<Delivery>(
+        `INSERT INTO alert_deliveries(kind, title, order_id, channel, target, subject, html, body_text, status, next_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending', now() + CASE WHEN $4='email' THEN interval '4 minutes' ELSE interval '1 minute' END) RETURNING ${COLS}`, [kind, title, orderId, ch, t, subject, html, text]))!);
+    }
+    await Promise.all(rows.map(deliver));
   } catch (e) { console.error("[alerts]", e); }
 }
+
+/** What happened to an order's alerts, for its page. `now`: what stops «new order» on Telegram with today's settings. */
+export async function orderAlerts(orderId: string, scheduled: boolean) {
+  const items = await q("SELECT id, created_at, kind, title, channel, status, reason, attempts, sent_at FROM alert_deliveries WHERE order_id=$1 ORDER BY id", [orderId]);
+  return { items, now: await alertBlockedBy(scheduled ? "booking_new" : "order_new", "telegram") };
+}
+export const recentAlerts = () => q("SELECT id, created_at, kind, title, order_id, channel, status, reason, attempts, sent_at FROM alert_deliveries ORDER BY id DESC LIMIT 15");
 
 /** Captain declined/ignored many offers recently: one alert per captain per window. */
 export async function checkCaptainRejects(captainId: string) {

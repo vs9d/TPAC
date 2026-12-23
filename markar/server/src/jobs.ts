@@ -14,6 +14,7 @@ import { autoStatements } from "./services/branches.js";
 import { sendWashReminders } from "./services/reminders.js";
 import { purgeOldPhotos } from "./services/media.js";
 import { purgeOldEvents } from "./services/analytics.js";
+import { purgeAlerts, retryAlerts } from "./services/alerts.js";
 
 /**
  * Background work. Only the instance holding the Postgres advisory lock runs it, so any number of API
@@ -67,6 +68,8 @@ export function startJobs() {
   every(60 * 60_000, "location-purge", purgeLocationHistory);
   every(60 * 60_000, "events-purge", () => purgeOldEvents());
   every(60 * 60_000, "photo-purge", purgeOldPhotos);
+  every(20_000, "alert-retry", retryAlerts);
+  every(60 * 60_000, "alert-purge", purgeAlerts);
   every(10 * 60_000, "wash-reminders", sendWashReminders);
 
   return async () => {

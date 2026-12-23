@@ -1,6 +1,6 @@
 import { familySummary } from "../services/family.js";
 import { reminderStats } from "../services/reminders.js";
-import { ALERT_EVENTS, alertChannels, alertStatus, forwardAlert, telegramToken } from "../services/alerts.js";
+import { ALERT_EVENTS, alertChannels, alertStatus, forwardAlert, orderAlerts, recentAlerts, telegramToken } from "../services/alerts.js";
 import { Router, type Request } from "express";
 import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -171,7 +171,9 @@ adminRouter.get("/orders/:id", requirePerm("orders.view"), async (req, res) => {
                                         WHERE t.order_id=$1 GROUP BY t.id ORDER BY t.created_at`, [o.id]) : Promise.resolve([]),
   ]);
   res.json({ order: forAudience(o, "admin"), events, trail, offers, ledger, photos: await orderPhotos(pool, o, "admin"), messages: await listMessages(o.id),
-    family: o.group_id ? await familySummary(pool, o.group_id) : null });
+    family: o.group_id ? await familySummary(pool, o.group_id) : null,
+    // Where the alert went is head office's business: a branch doesn't run these settings.
+    alerts: can(req.auth, "settings.manage") && !bid(req) ? await orderAlerts(o.id, !!o.scheduled_at) : null });
 });
 adminRouter.post("/orders/:id/reschedule", requirePerm("orders.manage"), async (req, res) => {
   const b = parse(z.object({ scheduledAt: z.string().datetime({ offset: true }) }), req.body);
@@ -884,8 +886,8 @@ adminRouter.post("/campaigns/:id/cancel", requirePerm("notifications.send"), asy
 // ----------------------------------------------------------------- settings
 adminRouter.get("/settings", async (_req, res) => res.json(await getSettings(pool)));
 // Staff alerts on Telegram / email: what's set up, a test message, and finding the Telegram chats that wrote to the bot.
-adminRouter.get("/alerts/status", requirePerm("settings.manage"), (_req, res) => {
-  res.json({ ...alertStatus(), events: ALERT_EVENTS });
+adminRouter.get("/alerts/status", requirePerm("settings.manage"), async (_req, res) => {
+  res.json({ ...alertStatus(), events: ALERT_EVENTS, recent: await recentAlerts() });
 });
 adminRouter.post("/alerts/test", requirePerm("settings.manage"), async (req, res) => {
   const b = parse(z.object({ channel: z.enum(["telegram", "email"]) }), req.body);

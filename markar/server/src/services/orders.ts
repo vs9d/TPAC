@@ -174,23 +174,25 @@ export async function startSearch(c: Db, orderId: string) {
 export async function afterPlaced(orderId: string) {
   const o = await loadOrder(pool, orderId);
   if (!o) return;
-  await broadcastOrder(pool, orderId);
+  // Each step on its own: a problem telling the customer must not leave the staff (or the captain) without their alert.
+  const step = async (fn: () => unknown) => { try { await fn(); } catch (e) { console.error("after placed", o.order_no, e); } };
+  await step(() => broadcastOrder(pool, orderId));
   if (o.status === "awaiting_payment") return;
   if (o.status === "scheduled") {
     const when = new Intl.DateTimeFormat("ar-IQ", { timeZone: "Asia/Baghdad", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(o.scheduled_at));
-    await notify({ to: { type: "customer", id: o.user_id }, kind: "booking_confirmed", title: "تم تأكيد موعدك ✅",
-      body: `غسلتك ${o.service_name_ar} يوم ${when}. سنذكّرك قبل الموعد`, data: { order_id: o.id } });
-    if (o.captain_id) {
+    await step(() => notifyAdmins("booking_new", `حجز جديد ${o.order_no}`, `${o.service_name_ar} • ${when} • ${o.captain_name ?? ""}`, { order_id: o.id }));
+    await step(() => notify({ to: { type: "customer", id: o.user_id }, kind: "booking_confirmed", title: "تم تأكيد موعدك ✅",
+      body: `غسلتك ${o.service_name_ar} يوم ${when}. سنذكّرك قبل الموعد`, data: { order_id: o.id } }));
+    if (o.captain_id) await step(() => {
       emitScheduleChange(o.captain_id);
-      await notify({ to: { type: "captain", id: o.captain_id }, kind: "booking_new", title: "حجز جديد في جدولك",
+      return notify({ to: { type: "captain", id: o.captain_id }, kind: "booking_new", title: "حجز جديد في جدولك",
         body: `${o.service_name_ar} • ${when}${o.address_text ? ` • ${o.address_text}` : ""}`, data: { order_id: o.id } });
-    }
-    await notifyAdmins("booking_new", `حجز جديد ${o.order_no}`, `${o.service_name_ar} • ${when} • ${o.captain_name ?? ""}`, { order_id: o.id });
+    });
     return;
   }
-  await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "تم استلام طلبك",
-    body: `طلبك ${o.order_no} قيد المعالجة، نبحث الآن عن أقرب كابتن`, data: { order_id: o.id } });
-  await notifyAdmins("order_new", `طلب جديد ${o.order_no}`, `${o.service_name_ar} • ${o.vehicle_type_ar} • ${o.total.toLocaleString("en")} د.ع • ${o.customer_name ?? ""}`, { order_id: o.id });
+  await step(() => notifyAdmins("order_new", `طلب جديد ${o.order_no}`, `${o.service_name_ar} • ${o.vehicle_type_ar} • ${o.total.toLocaleString("en")} د.ع • ${o.customer_name ?? ""}`, { order_id: o.id }));
+  await step(() => notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "تم استلام طلبك",
+    body: `طلبك ${o.order_no} قيد المعالجة، نبحث الآن عن أقرب كابتن`, data: { order_id: o.id } }));
   await dispatchOrder(orderId);
 }
 
