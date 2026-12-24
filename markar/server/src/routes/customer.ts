@@ -17,7 +17,7 @@ import { activeSubscriptions, buySubscriptionWithWallet, claimGift, giftLabel, p
 import { statement, walletBalance, walletOf } from "../services/ledger.js";
 import { forAudience, loadOrder, orderEvents } from "../services/orderView.js";
 import { cancelOrder, createOrder, listOrderTrail, rateOrder, reportIssue, rescheduleOrder, retrySearch } from "../services/orders.js";
-import { bookableDays, daySlots, jobMinutes } from "../services/booking.js";
+import { bookingDays, daySlots, jobMinutes } from "../services/booking.js";
 import { orderPhotos } from "../services/media.js";
 import { chatRouter } from "../services/chat.js";
 import { customerSupportRouter, forgetSupport } from "../services/support.js";
@@ -317,7 +317,7 @@ customerRouter.post("/orders/:id/reschedule", async (req, res) => {
 
 /**
  * Bookable days and the free start times of one day for this job at this place.
- * Only open slots are returned — a full hour never shows up.
+ * `slots` are the ones to choose from; `taken` (full, or closed by staff) and `closedDays` are only shown, in grey.
  */
 customerRouter.get("/slots", async (req, res) => {
   const b = parse(z.object({ lat: z.coerce.number(), lng: z.coerce.number(), serviceId: z.coerce.number().int(),
@@ -329,11 +329,13 @@ customerRouter.get("/slots", async (req, res) => {
   const zone = cov.ok ? cov.zone : (cov as any).zone ?? null;
   if (!cov.ok && !zone) return res.json({ enabled: true, days: [], slots: [], message: cov.message });
   const minutes = await jobMinutes(pool, b.serviceId, (b.addonIds ?? "").split(",").filter(Boolean).map(Number));
-  const days = await bookableDays(pool, zone?.id ?? null);
+  const { open: days, closed: closedDays } = await bookingDays(pool, zone?.id ?? null);
   const date = b.date && days.includes(b.date) ? b.date : days[0];
-  if (!date) return res.json({ enabled: true, days, slots: [], minutes });
+  if (!date) return res.json({ enabled: true, days, closedDays, slots: [], taken: [], minutes });
   const grid = await daySlots(pool, date, zone?.id ?? null, minutes, { zoneHours: zone?.hours, exceptOrder: b.excludeOrder ?? null });
-  res.json({ enabled: true, days, date, minutes, slots: grid.slots.filter((x) => x.free >= (b.captains ?? 1)).map(({ start, time }) => ({ start, time })) });
+  const need = b.captains ?? 1;
+  res.json({ enabled: true, days, closedDays, date, minutes, slots: grid.slots.filter((x) => x.free >= need).map(({ start, time }) => ({ start, time })),
+    taken: grid.slots.filter((x) => x.free < need && !x.past && !x.off).map(({ start, time, blocked }) => ({ start, time, why: blocked ? "closed" : "full" })) });
 });
 customerRouter.post("/orders/:id/cancel", async (req, res) => {
   const o = await ownOrder(req);

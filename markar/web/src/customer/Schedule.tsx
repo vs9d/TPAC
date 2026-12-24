@@ -4,8 +4,8 @@ import { L, locale } from "../shared/i18n";
 import { Button, ErrorBox, Sheet, Skeleton, useToast } from "../shared/ui";
 import { api, instantMessage, instantOff, useData } from "./ctx";
 
-type Slot = { start: string; time: string };
-type SlotsResp = { enabled: boolean; days: string[]; date?: string; slots: Slot[]; minutes?: number; message?: string };
+type Slot = { start: string; time: string; why?: "full" | "closed" };
+type SlotsResp = { enabled: boolean; days: string[]; closedDays?: string[]; taken?: Slot[]; date?: string; slots: Slot[]; minutes?: number; message?: string };
 
 import * as W from "../shared/when";
 const { clock, dayName, dayNum, localDay, monthName } = W;
@@ -19,8 +19,8 @@ const PERIODS: { key: string; ar: string; en: string; icon: React.ReactNode; tes
 ];
 
 /**
- * Day strip + free start times. Only times with a free captain are listed (the server hides full ones),
- * so whatever the customer taps can be booked — the final check still happens on confirm.
+ * Day strip + start times. Full and closed times (and closed days) stay in their place in grey and can't be tapped;
+ * the rest have a free captain — the final check still happens on confirm.
  */
 export function SlotPicker({ lat, lng, serviceId, addonIds, value, onChange, excludeOrder, captains = 1, initialDay }: {
   lat: number; lng: number; serviceId: number; addonIds: number[]; value: string | null; onChange: (iso: string | null) => void; excludeOrder?: string; captains?: number; initialDay?: string | null;
@@ -40,16 +40,18 @@ export function SlotPicker({ lat, lng, serviceId, addonIds, value, onChange, exc
   // A chosen time that vanished (someone took the last captain) is cleared.
   useEffect(() => { if (value && data?.date === localDay(new Date(value)) && !data.slots.some((s) => s.start === value)) onChange(null); }, [data]);
 
-  const groups = useMemo(() => PERIODS.map((p) => ({ ...p, slots: (data?.slots ?? []).filter((s) => p.test(Number(s.time.slice(0, 2)))) })).filter((g) => g.slots.length), [data]);
+  const groups = useMemo(() => PERIODS.map((p) => ({ ...p, slots: [...(data?.slots ?? []), ...(data?.taken ?? [])].sort((a, b) => a.start.localeCompare(b.start)).filter((s) => p.test(Number(s.time.slice(0, 2)))) })).filter((g) => g.slots.length), [data]);
   if (err) return <ErrorBox message={err} onRetry={load} />;
   if (data && !data.enabled) return <div className="card flat small muted center">{L("الحجز المسبق غير متاح حالياً", "Booking ahead isn't available right now")}</div>;
   return (
     <div className="stack">
       <div className="day-strip" role="listbox" aria-label={L("اختر اليوم", "Choose a day")}>
-        {!data ? [1, 2, 3, 4, 5].map((i) => <Skeleton key={i} w={64} h={78} r={20} />) : data.days.map((d) => (
-          <button key={d} role="option" aria-selected={d === day} className={`day ${d === day ? "on" : ""}`} onClick={() => { setDay(d); }}>
-            <span className="dn">{dayName(d)}</span><b className="num">{dayNum(d)}</b><span className="mn">{monthName(d)}</span>
-          </button>))}
+        {!data ? [1, 2, 3, 4, 5].map((i) => <Skeleton key={i} w={64} h={78} r={20} />) : [...data.days, ...(data.closedDays ?? [])].sort().map((d) => {
+          const shut = !!data.closedDays?.includes(d);
+          return (
+          <button key={d} role="option" aria-selected={d === day} disabled={shut} className={`day ${d === day ? "on" : ""}`} onClick={() => { setDay(d); }}>
+            <span className="dn">{dayName(d)}</span><b className="num">{dayNum(d)}</b><span className="mn">{shut ? L("مغلق", "Closed") : monthName(d)}</span>
+          </button>); })}
       </div>
       {loading && !data?.slots?.length ? <div className="slot-grid">{[1, 2, 3, 4, 5, 6, 7, 8].map((i) => <Skeleton key={i} h={46} r={14} />)}</div>
         : !groups.length ? <div className="card flat center stack-sm" style={{ padding: 22 }}>
@@ -57,14 +59,17 @@ export function SlotPicker({ lat, lng, serviceId, addonIds, value, onChange, exc
             <b>{L("لا توجد أوقات متاحة في هذا اليوم", "No free times on this day")}</b>
             <span className="xs muted">{data?.message ?? L("جرّب يوماً آخر — كل الكباتن محجوزون", "Try another day — all captains are booked")}</span>
           </div>
-        : groups.map((g) => (
+        : <>
+          {!data?.slots.length && <div className="card flat small center">{L("كل مواعيد هذا اليوم محجوزة أو مغلقة، جرّب يوم ثاني", "Every time on this day is taken or closed, try another day")}</div>}
+          {groups.map((g) => (
           <div key={g.key} className="stack-sm rise">
             <div className="row xs muted" style={{ gap: 6 }}>{g.icon}{L(g.ar, g.en)}</div>
             <div className="slot-grid">
-              {g.slots.map((s) => <button key={s.start} className={`slot ${value === s.start ? "on" : ""}`} onClick={() => onChange(s.start)}><span className="num">{clock(s.start)}</span></button>)}
+              {g.slots.map((s) => <button key={s.start} disabled={!!s.why} className={`slot ${value === s.start && !s.why ? "on" : ""}`} onClick={() => onChange(s.start)}>
+                <span className="num">{clock(s.start)}</span>{s.why && <span className="slot-why">{s.why === "full" ? L("محجوز", "Booked") : L("مغلق", "Closed")}</span>}</button>)}
             </div>
           </div>
-        ))}
+        ))}</>}
     </div>
   );
 }

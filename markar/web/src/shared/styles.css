@@ -865,6 +865,9 @@ html, body { overflow-x: clip; max-width: 100%; }
 .slot { min-height: 46px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--surface); font: inherit; font-weight: 600; color: var(--text); cursor: pointer;
   transition: transform .12s var(--ease), background .2s, border-color .2s; }
 .slot:active { transform: scale(.95); }
+.slot:disabled, .day:disabled { background: #e6e6e4; border-color: #e6e6e4; color: #6f6f6b; cursor: not-allowed; transform: none; }
+.day:disabled .dn, .day:disabled .mn { color: inherit; }
+.slot-why { display: block; font-size: 10.5px; line-height: 1.2; font-weight: 500; }
 .slot.on { background: var(--sun-500); border-color: var(--sun-500); color: var(--ink-900); box-shadow: 0 6px 16px -8px rgba(254,202,2,.9); }
 .tile.when { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-height: 132px; }
 .tile.when .dot-ic { margin-bottom: 4px; }

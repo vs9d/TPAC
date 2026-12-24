@@ -84,6 +84,8 @@ describe("scheduled booking & captain availability", () => {
     expect(list).not.toContain("10:00");
     expect(list).not.toContain("10:30");          // overlaps the 10:00 jobs (35 min + 15 min break)
     expect(list).toContain("11:00");
+    // Shown in grey rather than gone.
+    expect((await slots(c)).taken).toEqual(expect.arrayContaining([{ start: slotAt(TOMORROW, "10:00"), time: "10:00", why: "full" }]));
     const r = await book(c, slotAt(TOMORROW, "10:00"));
     expect(r.status).toBe(409);
     expect(r.body.error.code).toBe("slot_full");
@@ -136,8 +138,15 @@ describe("scheduled booking & captain availability", () => {
     expect((await book(c, slotAt(TOMORROW, "10:10"))).body.error.code).toBe("slot_invalid");
     const block = await admin.ok("POST", "/admin/booking-blocks", { day: TOMORROW, startTime: "16:00", endTime: "17:00", reason: "صيانة" });
     expect((await slots(c)).slots.map((s: any) => s.time)).not.toContain("16:00");
+    const grey = (await slots(c)).taken;
+    expect(grey.find((s: any) => s.time === "16:00").why).toBe("closed");
+    expect(grey.some((s: any) => s.time === "22:00")).toBe(false); // outside working hours isn't listed at all
     expect((await book(c, slotAt(TOMORROW, "16:00"))).body.error.code).toBe("slot_closed");
     await admin.ok("DELETE", `/admin/booking-blocks/${block.id}`);
+    const whole = await admin.ok("POST", "/admin/booking-blocks", { day: TOMORROW, reason: "عطلة" });
+    const off = await slots(c);
+    expect(off.days).not.toContain(TOMORROW); expect(off.closedDays).toEqual([TOMORROW]);
+    await admin.ok("DELETE", `/admin/booking-blocks/${whole.id}`);
     const o = (await book(c, slotAt(TOMORROW, "16:00"))).body.order;
     const moved = await c.api.ok("POST", `/customer/orders/${o.id}/reschedule`, { scheduledAt: slotAt(TOMORROW, "17:00") });
     expect(new Date(moved.scheduled_at).toISOString()).toBe(slotAt(TOMORROW, "17:00"));

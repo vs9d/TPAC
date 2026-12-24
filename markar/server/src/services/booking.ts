@@ -32,8 +32,8 @@ export async function jobMinutes(db: Db, serviceId: number, addonIds: number[] =
   return Math.max(15, r?.m ?? 30);
 }
 
-/** Days a customer may book: today … today + days_ahead, minus whole-day closures. */
-export async function bookableDays(db: Db, zoneId: number | null) {
+/** Working days from today to today + days_ahead: the ones open for booking, and the ones staff closed. */
+export async function bookingDays(db: Db, zoneId: number | null) {
   const s = (await getSettings(db)).booking;
   const today = todayLocal();
   const days = Array.from({ length: s.days_ahead + 1 }, (_, i) => addDays(today, i));
@@ -41,8 +41,10 @@ export async function bookableDays(db: Db, zoneId: number | null) {
     `SELECT to_char(day,'YYYY-MM-DD') AS day FROM booking_blocks WHERE start_time IS NULL AND day BETWEEN $1 AND $2 AND (zone_id IS NULL OR zone_id = $3)`,
     [days[0], days.at(-1), zoneId], db);
   const shut = new Set(closed.map((c) => c.day));
-  return days.filter((d) => !shut.has(d) && (s.hours[String(dowOf(d))] ?? []).length > 0);
+  const working = days.filter((d) => (s.hours[String(dowOf(d))] ?? []).length > 0);
+  return { open: working.filter((d) => !shut.has(d)), closed: working.filter((d) => shut.has(d)) };
 }
+export const bookableDays = async (db: Db, zoneId: number | null) => (await bookingDays(db, zoneId)).open;
 
 type Captain = { id: string; name: string; schedule: any };
 type Busy = { captain_id: string; s: Date; e: Date };
@@ -71,11 +73,12 @@ export function onShift(c: Pick<Captain, "schedule">, s: Settings, start: Date, 
   return withinHours(c.schedule, start) && withinHours(c.schedule, new Date(end.getTime() - 60_000));
 }
 
-export type Slot = { start: string; time: string; free: number; total: number; blocked?: boolean; past?: boolean };
+export type Slot = { start: string; time: string; free: number; total: number; blocked?: boolean; past?: boolean; off?: boolean };
 
 /**
  * The day's slot grid with capacity. `free` = captains who could take a job of `minutes` starting then.
- * Customers only ever see slots with free > 0; the admin sees everything.
+ * Customers can only take slots with enough free captains; full and closed ones are shown to them in grey.
+ * `off`: outside the zone's hours, or no captain works then — not a time that was ever on offer.
  */
 export async function daySlots(db: Db, date: string, zoneId: number | null, minutes: number, opts: { zoneHours?: any; exceptOrder?: string | null } = {}) {
   const st = await getSettings(db);
@@ -98,10 +101,11 @@ export async function daySlots(db: Db, date: string, zoneId: number | null, minu
       const blocked = wholeDay || blocks.some((x) => x.start_time && m < toMin(x.end_time!) && m + minutes > toMin(x.start_time))
         || (!!brk && m < brk[1] && m + minutes > brk[0])
         || (opts.zoneHours ? !withinHours(opts.zoneHours, t0) : false);
+      const duty = captains.filter((c) => onShift(c, st, t0, t1));
+      const off = !duty.length || (opts.zoneHours ? !withinHours(opts.zoneHours, t0) : false);
       const past = t0.getTime() < earliest;
-      const free = blocked || past ? 0 : captains.filter((c) => onShift(c, st, t0, t1)
-        && !busy.some((x) => x.captain_id === c.id && new Date(x.s) < t1b && new Date(x.e) > t0)).length;
-      slots.push({ start: t0.toISOString(), time: hhmm(m), free, total: captains.length, ...(blocked ? { blocked } : {}), ...(past ? { past } : {}) });
+      const free = blocked || past ? 0 : duty.filter((c) => !busy.some((x) => x.captain_id === c.id && new Date(x.s) < t1b && new Date(x.e) > t0)).length;
+      slots.push({ start: t0.toISOString(), time: hhmm(m), free, total: captains.length, ...(blocked ? { blocked } : {}), ...(past ? { past } : {}), ...(off ? { off } : {}) });
     }
   }
   return { date, minutes, captains: captains.length, slots };
