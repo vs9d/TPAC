@@ -20,7 +20,7 @@ import { audit } from "../services/audit.js";
 import { countAudience, sendCampaign } from "../services/campaigns.js";
 import { grantReward, processWithdrawal, settleCash } from "../services/captainFinance.js";
 import { mapCaptain, setOnline } from "../services/captains.js";
-import { adminAdjustWallet, grantSubscription, setSubscriptionStatus, SUB_COUNTS } from "../services/commerce.js";
+import { adminAdjustWallet, grantSubscription, setSubscriptionStatus, SUB_COUNTS, syncPlanCoverage } from "../services/commerce.js";
 import { captainAcc, captainBalances, statement, sys, walletBalance, walletOf } from "../services/ledger.js";
 import { addPoints } from "../services/loyalty.js";
 import { notify } from "../services/notify.js";
@@ -594,7 +594,7 @@ adminRouter.delete("/zones/:id", requirePerm("zones.manage"), async (req, res) =
 
 // ------------------------------------------------- generic managed content
 type Field = { name: string; schema: z.ZodTypeAny; json?: boolean };
-function crud(path: string, table: string, perm: string, fields: Field[], opts: { orderBy?: string; softDelete?: boolean; where?: string; check?: (row: any) => void } = {}) {
+function crud(path: string, table: string, perm: string, fields: Field[], opts: { orderBy?: string; softDelete?: boolean; where?: string; check?: (row: any) => void; updated?: (row: any) => Promise<unknown> } = {}) {
   const shape = Object.fromEntries(fields.map((f) => [f.name, f.schema]));
   const schema = z.object(shape);
   const cols = fields.map((f) => f.name);
@@ -621,6 +621,7 @@ function crud(path: string, table: string, perm: string, fields: Field[], opts: 
     const r = await one(`UPDATE ${table} SET ${present.map((f, i) => `${f.name}=$${i + 2}`).join(",")} WHERE id=$1 RETURNING *`,
       [String(req.params.id), ...present.map((f) => val(f, b[f.name]))]);
     await audit(pool, req, `${path}.update`, table, String(req.params.id), before, b);
+    await opts.updated?.(r);
     res.json(r);
   });
   adminRouter.delete(`/${path}/:id`, requirePerm(perm), async (req, res) => {
@@ -678,7 +679,7 @@ crud("plans", "subscription_plans", "subscriptions.manage", [
   { name: "is_giftable", schema: z.boolean() }, { name: "sort", schema: z.coerce.number().int() },
   { name: "prices", schema: z.record(z.string().regex(/^\d+$/), z.coerce.number().int().min(0).max(100_000_000)).default({}), json: true },
   { name: "tier", schema: z.enum(["silver", "gold", "platinum"]).nullable().optional() },
-  { name: "features", schema: z.array(z.tuple([z.string().trim().min(1).max(80), z.string().trim().max(80)])).max(12).default([]), json: true }], { orderBy: "sort, id", softDelete: true });
+  { name: "features", schema: z.array(z.tuple([z.string().trim().min(1).max(80), z.string().trim().max(80)])).max(12).default([]), json: true }], { orderBy: "sort, id", softDelete: true, updated: (p) => syncPlanCoverage(p.id) });
 crud("loyalty-tiers", "loyalty_tiers", "loyalty.manage", [
   { name: "key", schema: t(2, 30) }, { name: "name_ar", schema: t() }, { name: "name_en", schema: t() }, { name: "min_points", schema: z.coerce.number().int().min(0) },
   { name: "discount_percent", schema: z.coerce.number().min(0).max(50) }, { name: "points_multiplier", schema: z.coerce.number().min(1).max(5) },

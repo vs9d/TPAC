@@ -126,6 +126,9 @@ publicRouter.get("/catalog", async (req, res) => {
     branchId ? q("SELECT service_id, vehicle_type_id, price FROM branch_prices WHERE branch_id=$1", [branchId]) : Promise.resolve([]),
     branchId ? q("SELECT service_id FROM branch_services_off WHERE branch_id=$1", [branchId]) : Promise.resolve([]),
   ]);
+  // The wash comes first in a plan's services: the app compares prices and filters by it, not by an add-on.
+  const main = new Set(services.filter((s: any) => s.kind === "main").map((s: any) => s.id));
+  for (const p of plans) p.service_ids = [...p.service_ids.filter((x: number) => main.has(x)), ...p.service_ids.filter((x: number) => !main.has(x))];
   const offIds = new Set(off.map((r: any) => r.service_id));
   const priceMap = (sid: number) => {
     const m: Record<number, number> = Object.fromEntries(prices.filter((p) => p.service_id === sid).map((p) => [p.vehicle_type_id, p.price]));

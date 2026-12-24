@@ -21,6 +21,26 @@ export async function activeSubscriptions(db: Db, userId: string) {
 }
 
 /**
+ * What was added to a plan (a service, a car type) also reaches its current subscribers. What was removed stays with
+ * the people who bought it. A plan priced by car size keeps covering only the size that was paid for.
+ */
+export async function syncPlanCoverage(planId: number) {
+  await tx(async (c) => {
+    const plan = await one("SELECT * FROM subscription_plans WHERE id=$1 AND deleted_at IS NULL", [planId], c);
+    if (!plan) return;
+    const perCar = Object.keys(plan.prices ?? {}).length > 0;
+    for (const s of await q("SELECT id, plan_snapshot FROM customer_subscriptions WHERE plan_id=$1 AND expires_at > now() FOR UPDATE", [planId], c)) {
+      const snap = s.plan_snapshot, services: number[] = snap.service_ids ?? [], cars: number[] = snap.vehicle_type_ids ?? [];
+      const service_ids = [...new Set([...services, ...plan.service_ids])];
+      const vehicle_type_ids = perCar || snap.vehicle_type_id != null || !cars.length ? cars
+        : plan.vehicle_type_ids.length ? [...new Set([...cars, ...plan.vehicle_type_ids])] : [];
+      if (service_ids.length === services.length && vehicle_type_ids.length === cars.length) continue;
+      await q("UPDATE customer_subscriptions SET plan_snapshot = plan_snapshot || $2::jsonb WHERE id=$1", [s.id, JSON.stringify({ service_ids, vehicle_type_ids })], c);
+    }
+  });
+}
+
+/**
  * A plan priced by car size costs the chosen car type's price and then covers that car type only.
  * A plan without per-car prices keeps its single price and its own list of car types.
  */

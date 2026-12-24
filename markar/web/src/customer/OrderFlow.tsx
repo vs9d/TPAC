@@ -357,9 +357,18 @@ function PaymentStep({ vehicle, serviceId, addons, two = false, spot, addressTex
   const service = catalog?.services.find((s: any) => s.id === serviceId);
   const onAccount = !!vehicle.company_id; // a company car is always charged to the company
 
-  const eligibleSubs = useMemo(() => two ? [] : (home.data?.subscriptions ?? []).filter((s: any) =>
-    s.remaining > 0 && (!s.vehicle_id || s.vehicle_id === vehicle.id) && (!s.plan_snapshot.vehicle_type_ids?.length || s.plan_snapshot.vehicle_type_ids.includes(vehicle.vehicle_type_id)) &&
-    [serviceId, ...addons].every((id: number) => s.plan_snapshot.service_ids.includes(id))), [home.data, serviceId, addons, two, vehicle.id]);
+  /** Why a subscription can't pay for this wash, so it never just goes missing. null: it can. */
+  const subBlocked = (s: any): string | null => {
+    const extra = [serviceId, ...addons].filter((id: number) => !s.plan_snapshot.service_ids.includes(id));
+    if (s.remaining <= 0) return L("خلصت غسلاته", "no washes left");
+    if (two) return L("الكابتن الثاني ما يشتغل ويا الاشتراك", "not available with a second captain");
+    if (extra.length) return L("ما يشمل: ", "doesn't cover: ") + extra.map((id: number) => pick(catalog?.services.find((x: any) => x.id === id) ?? {}, "name")).filter(Boolean).join("، ");
+    if (s.vehicle_id && s.vehicle_id !== vehicle.id) return L("مربوط بسيارة ثانية", "tied to another car");
+    if (s.plan_snapshot.vehicle_type_ids?.length && !s.plan_snapshot.vehicle_type_ids.includes(vehicle.vehicle_type_id)) return L("ما يشمل حجم هالسيارة", "doesn't cover this car size");
+    return null;
+  };
+  const mySubs: any[] = home.data?.subscriptions ?? [];
+  const eligibleSubs = useMemo(() => mySubs.filter((s) => !subBlocked(s)), [home.data, serviceId, addons, two, vehicle.id]);
   const eligibleCredits = two ? [] : (credits.data ?? []).filter((c: any) => c.service_id === serviceId && !addons.length && (!c.vehicle_type_id || c.vehicle_type_id === vehicle.vehicle_type_id));
 
   // Default payment method: subscription > free wash > wallet (if enough) > cash.
@@ -433,6 +442,11 @@ function PaymentStep({ vehicle, serviceId, addons, two = false, spot, addressTex
             <div className="row"><div className="icon-tile aqua"><Ticket size={20} /></div><div className="grow"><div className="bold small">{L("الدفع بالاشتراك", "Use subscription")} — {pick(s.plan_snapshot, "name")}</div>
               <div className="xs muted">{L(`متبقي ${s.remaining} غسلات`, `${s.remaining} washes left`)}</div></div><span className="tick">{method === "subscription" && subscriptionId === s.id && <Check size={14} />}</span></div>
           </button>))}
+        {!eligibleSubs.length && mySubs.map((s) => (
+          <div key={s.id} className="tile" style={{ opacity: .75, cursor: "default" }}>
+            <div className="row"><div className="icon-tile"><Ticket size={20} /></div><div className="grow"><div className="bold small">{L("اشتراكك", "Your subscription")} — {pick(s.plan_snapshot, "name")}</div>
+              <div className="xs muted">{subBlocked(s)}</div></div></div>
+          </div>))}
         {eligibleCredits.slice(0, 1).map((c: any) => (
           <button key={c.id} className={`tile ${method === "credit" ? "on" : ""}`} onClick={() => { setMethod("credit"); setCredit(c.id); }}>
             <div className="row"><div className="icon-tile gold"><Gift size={20} /></div><div className="grow"><div className="bold small">{L("غسلة مجانية", "Free wash")}</div>
