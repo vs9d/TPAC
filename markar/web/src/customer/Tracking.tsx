@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { AlertTriangle, CalendarClock, Camera, Car, Check, CheckCircle2, ChevronLeft, ChevronRight, Flag, Home as HomeIcon, MapPin, PackageCheck, Phone, Radio, RefreshCw, Search, Sparkles, Star, Timer, Users, WifiOff, X } from "lucide-react";
+import { AlertTriangle, CalendarClock, Camera, Car, Check, CheckCircle2, ChevronLeft, ChevronRight, Flag, Home as HomeIcon, MapPin, MessageCircle, PackageCheck, Phone, Radio, RefreshCw, Search, Sparkles, Star, Timer, Users, WifiOff, X } from "lucide-react";
 import { useNow } from "../shared/hooks";
 import { ago, isRtl, km, L, mins, money, pick, time } from "../shared/i18n";
 import { MapView, type MapMarker } from "../shared/map";
@@ -9,7 +9,7 @@ import { OrderChat } from "../shared/chat";
 import { syncLiveActivity } from "../shared/liveActivity";
 import { CUSTOMER_STEPS, paymentLabel, statusLabel, StatusBadge } from "../shared/status";
 import { Avatar, Button, ErrorBox, Field, Ring, Sheet, Skeleton, StarInput, Stars, useConfirm, useToast } from "../shared/ui";
-import { api, sock } from "./ctx";
+import { api, sock, useData } from "./ctx";
 import { Page } from "./Shell";
 import { countdown, RescheduleSheet, slotLabel } from "./Schedule";
 
@@ -20,6 +20,7 @@ const CB_TEXT = { pending: ["ترجعلك بالمحفظة بعد ما تخلص 
 
 export function Tracking() {
   const { id } = useParams();
+  const { config } = useData();
   const nav = useNavigate();
   const toast = useToast();
   const confirm = useConfirm();
@@ -218,6 +219,7 @@ export function Tracking() {
           }}>{booked ? L("إلغاء الحجز", "Cancel booking") : L("إلغاء الطلب", "Cancel order")}</Button>}
           {!["cancelled"].includes(order.status) && <Button className="grow" variant="secondary" icon={<AlertTriangle size={16} />} onClick={() => setIssueOpen(true)}>{L("الإبلاغ عن مشكلة", "Report a problem")}</Button>}
         </div>
+        {config?.support?.chat_enabled !== false && <Button variant="secondary" block icon={<MessageCircle size={17} />} onClick={() => nav(`/support?order=${order.id}&no=${encodeURIComponent(order.order_no)}`)}>{L("راسل الإدارة بخصوص هذا الطلب", "Message us about this order")}</Button>}
         {(order.branch_support_phone || order.branch_support_whatsapp) && <div className="row" style={{ gap: 8 }}>
           {order.branch_support_phone && <a className="btn secondary grow" href={`tel:${order.branch_support_phone}`}><Phone size={16} />{L(`دعم ${order.branch_name_ar ?? "الفرع"}`, "Branch support")}</a>}
           {order.branch_support_whatsapp && <a className="btn secondary grow" href={`https://wa.me/${String(order.branch_support_whatsapp).replace(/\D/g, "")}`} target="_blank" rel="noreferrer">{L("واتساب", "WhatsApp")}</a>}

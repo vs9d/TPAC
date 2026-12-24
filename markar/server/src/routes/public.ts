@@ -17,7 +17,8 @@ import { requestOtp, verifyOtp } from "../services/otp.js";
 import { enabledGateways } from "../services/payments/index.js";
 import { branchAt, coverageAt } from "../services/zones.js";
 import { CLIENT_EVENTS, cleanProps, ctxOf, track, trackCoverage } from "../services/analytics.js";
-import { verifyMessagePhoto, verifyPhoto } from "../services/media.js";
+import { verifyMessagePhoto, verifySupportPhoto, verifyPhoto } from "../services/media.js";
+import { supportPhoto } from "../services/support.js";
 import { apnsReady, fcmReady } from "../services/nativePush.js";
 import { dropDeviceKey, saveToken } from "../services/liveActivity.js";
 import { join, resolve } from "node:path";
@@ -88,6 +89,15 @@ publicRouter.get("/files/messages/:id", async (req, res) => {
   if (!/^[0-9a-f-]{36}$/.test(id) || !verifyMessagePhoto(id, String(req.query.exp ?? ""), String(req.query.sig ?? ""))) throw notFound();
   const p = await one("SELECT file_path, mime FROM order_messages WHERE id=$1 AND kind='photo'", [id]);
   if (!p?.file_path) throw notFound(); // removed after the retention period
+  res.setHeader("cache-control", "private, max-age=3600");
+  res.type(p.mime ?? "image/jpeg").sendFile(resolve(join(config.uploadDir, "private", p.file_path)));
+});
+
+publicRouter.get("/files/support/:id", async (req, res) => {
+  const id = String(req.params.id);
+  if (!/^[0-9a-f-]{36}$/.test(id) || !verifySupportPhoto(id, String(req.query.exp ?? ""), String(req.query.sig ?? ""))) throw notFound();
+  const p = await supportPhoto(id);
+  if (!p?.file_path) throw notFound();
   res.setHeader("cache-control", "private, max-age=3600");
   res.type(p.mime ?? "image/jpeg").sendFile(resolve(join(config.uploadDir, "private", p.file_path)));
 });

@@ -38,6 +38,21 @@ export function verifyMessagePhoto(id: string, exp: string, given: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+const supSig = (id: string, exp: number) => createHmac("sha256", config.jwtSecret).update(`sup:${id}:${exp}`).digest("base64url");
+
+/** Signed link to a photo in a customer's conversation with staff. */
+export function supportPhotoUrl(id: string, ttlSec = 6 * 3600) {
+  const exp = Math.floor(Date.now() / 1000) + ttlSec;
+  return `/api/files/support/${id}?exp=${exp}&sig=${supSig(id, exp)}`;
+}
+
+export function verifySupportPhoto(id: string, exp: string, given: string) {
+  const e = Number(exp);
+  if (!Number.isFinite(e) || e < Date.now() / 1000) return false;
+  const a = Buffer.from(supSig(id, e)), b = Buffer.from(String(given));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 /** Photos of an order for a given audience (customers only when the operator allows it, and once washed). */
 export async function orderPhotos(db: Db, order: { id: string; status: string }, audience: "customer" | "captain" | "admin") {
   if (audience === "customer") {
@@ -66,6 +81,10 @@ export async function purgeOldPhotos(batch = 500) {
     `UPDATE order_messages m SET file_path = NULL FROM (SELECT id, file_path FROM order_messages
        WHERE kind='photo' AND file_path IS NOT NULL AND created_at < now() - make_interval(days => $1) LIMIT $2) old
       WHERE m.id = old.id RETURNING old.file_path AS file`, [days, batch]);
-  for (const f of [...photos.map((p) => p.file_path), ...msgs.map((m) => m.file)]) await rm(f);
-  return photos.length + msgs.length;
+  const sup = await q<{ file: string }>(
+    `UPDATE support_messages m SET file_path = NULL FROM (SELECT id, file_path FROM support_messages
+       WHERE kind='photo' AND file_path IS NOT NULL AND created_at < now() - make_interval(days => $1) LIMIT $2) old
+      WHERE m.id = old.id RETURNING old.file_path AS file`, [days, batch]);
+  for (const f of [...photos.map((p) => p.file_path), ...msgs.map((m) => m.file), ...sup.map((m) => m.file)]) await rm(f);
+  return photos.length + msgs.length + sup.length;
 }

@@ -30,13 +30,14 @@ export const ALERT_EVENTS: { key: string; ar: string; en: string; telegram: bool
   { key: "captain_document", ar: "مستند كابتن جديد", en: "New captain document", telegram: false, email: false },
   { key: "cashback_ready", ar: "كاش باك ينتظر التأكيد", en: "Cashback waiting for approval", telegram: true, email: false },
   { key: "withdrawal", ar: "طلب سحب من كابتن", en: "Captain withdrawal request", telegram: true, email: true },
+  { key: "support_message", ar: "رسالة من زبون للإدارة", en: "Customer message to staff", telegram: true, email: false },
   { key: "chat_report", ar: "إبلاغ أو حظر بالمحادثة", en: "Chat report or block", telegram: true, email: true },
   { key: "security", ar: "تنبيه أمني", en: "Security alert", telegram: true, email: true },
 ];
 const KIND_ALIAS: Record<string, string> = { chat_block: "chat_report" };
 const ICON: Record<string, string> = { order_new: "🆕", booking_new: "📅", booking_changed: "📅", order_accepted: "✅", order_en_route: "🚗", order_arrived: "📍",
   order_completed: "✨", order_cancelled: "❌", order_unassigned: "⏳", order_late: "⏰", order_issue: "⚠️", offer_declined: "🙅", offer_expired: "⌛",
-  captain_rejects: "🚫", captain_online: "🟢", captain_offline: "🔴", captain_signup: "🧑‍🔧", captain_document: "📄", withdrawal: "💵", cashback_ready: "💸", chat_report: "💬", security: "🛡️" };
+  captain_rejects: "🚫", captain_online: "🟢", captain_offline: "🔴", captain_signup: "🧑‍🔧", captain_document: "📄", withdrawal: "💵", cashback_ready: "💸", chat_report: "🚩", support_message: "💬", security: "🛡️" };
 
 type Channel = "telegram" | "email";
 export type AlertsSettings = { telegram_enabled: boolean; telegram_chats: string; email_enabled: boolean; email_to: string;

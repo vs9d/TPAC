@@ -7,10 +7,12 @@ import { ago, isRtl, L, money, num, pick, useI18n } from "../shared/i18n";
 import { Badge, Button, Empty, ErrorBox, Field, Sheet, Skeleton, Switch, useConfirm, useToast } from "../shared/ui";
 import { enableNotifications, isNativeApp, nativeToken } from "../shared/nativePush";
 import { liveKeyForLogout } from "../shared/liveActivity";
-import { api, useData } from "./ctx";
+import { api, sock, useData } from "./ctx";
 import { VehicleForm } from "./OrderFlow";
 import { Page } from "./Shell";
 import { AvatarPicker } from "./Avatar";
+import { SupportCard } from "./Support";
+import { useSupportUnread } from "../shared/support";
 import { APP_ICONS, appIconAvailable, currentAppIcon, setAppIcon } from "../shared/appIcon";
 
 export function Profile() {
@@ -45,6 +47,7 @@ function GuestProfile() {
             <Link to="/page/contact" className="list-row tap"><div className="icon-tile"><MessageCircle size={18} /></div><span className="grow small bold">{L("تواصل معنا", "Contact us")}</span><Chevron size={16} className="faint" /></Link>
           </div>
         </div>
+        <SupportCard />
         {(support.phone || support.whatsapp) && (
           <div className="row">
             {support.phone && <a className="btn secondary grow" href={`tel:${support.phone}`}><Phone size={16} />{L("اتصل بالدعم", "Call support")}</a>}
@@ -68,6 +71,7 @@ function MemberProfile() {
   const vehicles = useLoad<any[]>(api, "/customer/vehicles");
   const addresses = useLoad<any[]>(api, "/customer/addresses");
   const company = useLoad<any>(api, "/customer/company");
+  const supportUnread = useSupportUnread(api, sock, "/customer/support/unread");
   const myCars = vehicles.data?.filter((v) => !v.company_id) ?? null;
   const { catalog, config } = useData();
   const { locale, setLocale } = useI18n();
@@ -117,6 +121,8 @@ function MemberProfile() {
             <Chevron size={18} className="faint" />
           </button>
         )}
+
+        <SupportCard unread={supportUnread} />
 
         {company.data && (
           <Link to="/company" className="card row tap">
@@ -356,11 +362,12 @@ export function ContentPage() {
         <div className="card pad-lg">
           <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.9 }}>{pick(data, "body") || (key === "contact" ? "" : L("لا يوجد محتوى بعد.", "No content yet."))}</div>
           {key === "contact" && <div className="stack-sm" style={{ marginTop: 10 }}>
+            <SupportCard />
             {support.phone && <a className="row" href={`tel:${support.phone}`}><Phone size={16} /><span className="ltr">{support.phone}</span></a>}
             {support.whatsapp && <a className="row" href={`https://wa.me/${String(support.whatsapp).replace(/\D/g, "")}`}><MessageCircle size={16} /><span className="ltr">{support.whatsapp}</span></a>}
             {support.email && <a className="row" href={`mailto:${support.email}`}><FileText size={16} /><span className="ltr">{support.email}</span></a>}
             {(support.hours_ar || support.hours_en) && <div className="small muted">{pick(support, "hours")}</div>}
-            {!support.phone && !support.whatsapp && !support.email && <div className="small muted">{L("لم تُضف بيانات التواصل بعد.", "Contact details haven't been set yet.")}</div>}
+            {!support.phone && !support.whatsapp && !support.email && support.chat_enabled === false && <div className="small muted">{L("لم تُضف بيانات التواصل بعد.", "Contact details haven't been set yet.")}</div>}
           </div>}
           <div className="xs faint" style={{ marginTop: 16 }}>{L("آخر تحديث", "Updated")} {ago(data.updated_at)}</div>
         </div>

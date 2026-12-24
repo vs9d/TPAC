@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Search } from "lucide-react";
+import { MessageCircle, Search } from "lucide-react";
 import { uid } from "../shared/api";
 import { useLoad } from "../shared/hooks";
 import { date, dateTime, L, money, num, pick } from "../shared/i18n";
@@ -43,7 +43,8 @@ export function Customers() {
 
 export function CustomerDetail() {
   const { id } = useParams();
-  const { can, catalog } = useAdmin();
+  const { can, catalog, me } = useAdmin();
+  const nav = useNavigate();
   const { data, error, reload } = useLoad<any>(api, `/admin/customers/${id}`, [id]);
   const [tab, setTab] = useState<"orders" | "wallet" | "subs" | "points" | "gifts" | "cars">("orders");
   const [adjust, setAdjust] = useState<"wallet" | "points" | "sub" | null>(null);
@@ -55,6 +56,7 @@ export function CustomerDetail() {
   return (
     <div className="stack">
       <PageHead title={u.status === "deleted" ? L("حساب محذوف", "Deleted account") : (u.name || u.phone)} sub={u.status === "deleted" ? undefined : <span className="ltr">{u.phone}</span>} actions={u.status === "deleted" ? undefined : <>
+        {can("orders.manage") && !me?.branch_id && <Button size="sm" variant="secondary" icon={<MessageCircle size={15} />} onClick={() => nav(`/support/${id}`)}>{L("مراسلة", "Message")}</Button>}
         {can("wallets.adjust") && <Button size="sm" variant="secondary" onClick={() => setAdjust("wallet")}>{L("تعديل المحفظة", "Adjust wallet")}</Button>}
         {can("customers.manage") && <Button size="sm" variant="secondary" onClick={() => setAdjust("points")}>{L("تعديل النقاط", "Adjust points")}</Button>}
         {can("customers.manage") && <Button size="sm" variant="secondary" onClick={() => setAdjust("sub")}>{L("منح اشتراك", "Grant plan")}</Button>}

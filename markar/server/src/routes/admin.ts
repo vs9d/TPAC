@@ -30,6 +30,7 @@ import { availabilityBoard, lateOrders, todayLocal } from "../services/booking.j
 import { adminSetHelper, dropSecondCaptain } from "../services/helpers.js";
 import { BUILTIN_SOUNDS, orderPhotos } from "../services/media.js";
 import { listMessages } from "../services/chat.js";
+import { adminSupportRouter } from "../services/support.js";
 import multer from "multer";
 import { mkdirSync } from "node:fs";
 import { extname } from "node:path";
@@ -50,6 +51,8 @@ adminRouter.use("/branches", hqBranchRouter());
 adminRouter.use("/branch", myBranchRouter());
 adminRouter.use("/companies", adminCompanyRouter());
 adminRouter.use("/company-invoices", adminInvoiceRouter());
+// «المحادثات»: customers writing to mrcar (operations and support roles; branch accounts are refused by branchGate).
+adminRouter.use("/support", requirePerm("orders.manage"), adminSupportRouter((req, action, userId) => audit(pool, req, action, "users", userId)));
 const aid = (req: Request) => req.auth!.id;
 const bid = (req: Request) => branchOf(req);
 

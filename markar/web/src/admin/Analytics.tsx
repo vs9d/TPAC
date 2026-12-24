@@ -14,7 +14,7 @@ type Range = "today" | "7" | "30" | "90";
 const S1 = "#257de0", S2 = "#f47230", S3 = "#00b894";
 
 const STEP: Record<string, string> = { vehicle: "اختيار السيارة", service: "الخدمة", captains: "عدد الكباتن", location: "الموقع", when: "الموعد", payment: "الدفع" };
-const SCREEN: Record<string, string> = { "/": "الرئيسية", "/order": "خطوات الطلب", "/orders": "طلباتي", "/orders/:id": "متابعة الطلب", "/subscriptions": "الاشتراكات",
+const SCREEN: Record<string, string> = { "/": "الرئيسية", "/order": "خطوات الطلب", "/orders": "طلباتي", "/orders/:id": "متابعة الطلب", "/support": "مراسلة الإدارة", "/subscriptions": "الاشتراكات",
   "/gifts": "الهدايا", "/profile": "حسابي", "/wallet": "المحفظة", "/service/:id": "تفاصيل خدمة", "/signin": "تسجيل الدخول", "/wheel": "عجلة الحظ",
   "/loyalty": "النقاط", "/pay/return": "الرجوع من الدفع", "/rebook/:id": "إعادة الطلب", "/family/:id": "طلب العائلة", "/company": "حساب الشركة" };
 const REASON: Record<string, string> = { no_zone: "خارج مناطق الخدمة", blocked: "منطقة محظورة", hours: "خارج أوقات العمل", not_accepting: "الطلبات متوقفة",

@@ -1499,3 +1499,40 @@ html.app-ui input, html.app-ui textarea, html.app-ui [contenteditable="true"], h
 .cashback-note .xs { margin-top: 2px; opacity: .8; }
 .cashback-note.approved { background: rgba(34, 197, 94, .12); border-color: rgba(34, 197, 94, .45); border-style: solid; }
 .cashback-note.rejected, .cashback-note.cancelled { background: rgba(148, 163, 184, .12); border-color: rgba(148, 163, 184, .45); }
+
+/* «تواصل مع الإدارة»: customer ↔ staff conversation (customer app and control panel) */
+.support-page { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+.support-thread { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.support-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; overscroll-behavior: contain; }
+.support-list > * { flex: none; }
+.support-day { align-self: center; padding: 4px 0; }
+.support-about { display: block; font-weight: 700; opacity: .75; margin-bottom: 3px; color: inherit; }
+.support-write { padding: 6px 12px calc(10px + var(--safe-b, 0px)); background: var(--surface); border-top: 1px solid var(--line, rgba(0,0,0,.07)); }
+.support-write .chat-input { align-items: flex-end; padding-bottom: 0; }
+.support-write textarea.input { resize: none; min-height: 44px; max-height: 130px; line-height: 1.5; padding-top: 10px; padding-bottom: 10px; }
+.support-for { display: flex; align-items: center; gap: 6px; background: var(--ink-100, #f1f1f4); border-radius: 12px; padding: 4px 12px; margin: 4px 0 8px; }
+.inbox { display: grid; grid-template-columns: 330px 1fr; gap: 14px; height: calc(100dvh - 170px); min-height: 420px; }
+.inbox-list { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
+.inbox-list > * { flex: none; }
+.inbox-find { position: relative; }
+.inbox-find svg { position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%); opacity: .5; }
+.inbox-find .input { padding-inline-start: 36px; }
+.inbox-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--surface); color: inherit; text-decoration: none; }
+.inbox-row.active { box-shadow: inset 0 0 0 2px var(--sun-500); }
+.inbox-row .grow { min-width: 0; }
+.inbox-row .avatar { overflow: hidden; } .inbox-row .avatar img { width: 100%; height: 100%; object-fit: cover; }
+.inbox-last { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.inbox-open { background: var(--surface); border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.inbox-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line, rgba(0,0,0,.07)); }
+.inbox-orders { display: flex; gap: 6px; overflow-x: auto; padding: 8px 14px; border-bottom: 1px solid var(--line, rgba(0,0,0,.07)); scrollbar-width: none; }
+.inbox-orders .chip { flex: none; }
+.nav-count { margin-inline-start: auto; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
+.admin-tabs button, .more-tile { position: relative; }
+.admin-tabs .nav-count, .more-tile .nav-count { position: absolute; top: 4px; inset-inline-end: 10px; }
+.show-phone { display: none; }
+@media (max-width: 860px) {
+  .show-phone { display: inline-flex; }
+  .inbox { display: block; height: auto; min-height: 0; }
+  .inbox:not(.has-open) .inbox-open, .inbox.has-open .inbox-list { display: none; }
+  .inbox.has-open .inbox-open { height: calc(100dvh - 190px - var(--safe-t, 0px) - var(--safe-b, 0px)); }
+}

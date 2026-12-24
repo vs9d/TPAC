@@ -5,7 +5,8 @@ import { isRtl, L } from "../shared/i18n";
 import { PillNav } from "../shared/nav";
 import { useOnline, useSocketEvent } from "../shared/socket";
 import { useToast } from "../shared/ui";
-import { sock } from "./ctx";
+import { useSupportUnread } from "../shared/support";
+import { api, sock } from "./ctx";
 
 /** True for screens rendered inside the tab shell (bottom navigation visible). */
 const InShell = createContext(false);
@@ -14,6 +15,7 @@ export function Shell() {
   const online = useOnline();
   const toast = useToast();
   const nav = useNavigate();
+  const supportUnread = useSupportUnread(api, sock, api.loggedIn ? "/customer/support/unread" : null);
   // Live notifications while the app is open.
   useSocketEvent(sock, "notification", (n: any) => {
     if (n.kind === "order_status" && location.pathname.startsWith("/orders/")) return;
@@ -29,7 +31,7 @@ export function Shell() {
         { to: "/orders", icon: <ReceiptText size={21} />, label: L("طلباتي", "Orders") },
         { to: "/subscriptions", icon: <CalendarCheck size={21} />, label: L("اشتراكات", "Plans") },
         { to: "/gifts", icon: <Gift size={21} />, label: L("هدايا", "Gifts") },
-        { to: "/profile", icon: <User size={21} />, label: L("حسابي", "Account") },
+        { to: "/profile", icon: <User size={21} />, label: L("حسابي", "Account"), dot: supportUnread > 0 },
       ]} />
     </div>
   );

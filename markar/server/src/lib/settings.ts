@@ -21,7 +21,7 @@ export type Settings = {
   sounds: { enabled: boolean; new_order: string; important: string; new_order_url: string; important_url: string };
   wheel: { enabled: boolean; expiry_days: number };
   companies: { auto_invoice: boolean };
-  support: { phone: string; whatsapp: string; email: string; hours_ar: string; hours_en: string };
+  support: { phone: string; whatsapp: string; email: string; hours_ar: string; hours_en: string; chat_enabled?: boolean; chat_welcome_ar?: string; chat_welcome_en?: string };
   order_note?: { enabled: boolean; text_ar: string; text_en: string };
   home_hero?: { image_url: string; title_ar: string; title_en: string; subtitle_ar: string; subtitle_en: string };
   two_captains?: { helper_share_percent: number };

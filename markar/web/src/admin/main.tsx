@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Award, Building2, GitBranch, Store, FerrisWheel, BarChart3, LineChart, Bell, CalendarClock, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
+import { Award, Building2, GitBranch, Store, FerrisWheel, BarChart3, LineChart, Bell, CalendarClock, Car, ClipboardList, Crown, FileText, Gift, Landmark, ArrowLeft, ArrowRight, LayoutDashboard, LogOut, Map, MapPinned, Megaphone, MessageCircle, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Tag, Ticket, Users, UserCog, Wallet } from "lucide-react";
 import "../shared/styles.css";
 import { I18nProvider, isRtl, L, useI18n } from "../shared/i18n";
 import { chime } from "../shared/push";
@@ -27,6 +27,8 @@ import { CaptainShare } from "./CaptainShare";
 import { Audit, ContentPages, SecurityLog, Settings, Staff } from "./System";
 import { SectionTitle } from "./kit";
 import { Analytics } from "./Analytics";
+import { SupportInbox } from "./Support";
+import { useSupportUnread } from "../shared/support";
 
 type Item = { to: string; icon: any; ar: string; en: string; perm: string };
 const NAV: { group: [string, string]; items: Item[] }[] = [
@@ -37,6 +39,7 @@ const NAV: { group: [string, string]; items: Item[] }[] = [
     { to: "/orders", icon: ClipboardList, ar: "الطلبات", en: "Orders", perm: "orders.view" },
     { to: "/availability", icon: CalendarClock, ar: "التوفر والمواعيد", en: "Availability", perm: "orders.view" },
     { to: "/customers", icon: Users, ar: "الزبائن", en: "Customers", perm: "customers.view" },
+    { to: "/support", icon: MessageCircle, ar: "محادثات الزبائن", en: "Customer messages", perm: "orders.manage" },
     { to: "/companies", icon: Building2, ar: "الشركات", en: "Companies", perm: "companies.manage" },
     { to: "/captains", icon: Car, ar: "الكباتن", en: "Captains", perm: "captains.view" },
     { to: "/zones", icon: MapPinned, ar: "المناطق", en: "Zones", perm: "zones.manage" },
@@ -106,10 +109,16 @@ function Shell() {
   const online = useOnline();
   const connected = useConnected(sock);
   const inApp = fromApp();
+  const waiting = useSupportUnread(api, sock, can("orders.manage", "/support") ? "/admin/support/count" : null);
+  const badge = (to: string) => (to === "/support" && waiting > 0 ? <span className="nav-count num">{waiting > 99 ? "99+" : waiting}</span> : null);
   useEffect(() => { setOpen(false); setMore(false); }, [loc.pathname]);
   useEffect(() => { api.get("/admin/notifications").then((r) => setUnread(r.unread)).catch(() => {}); }, []);
   useSocketEvent(sock, "notification", (n: any) => {
     setUnread((u) => u + 1);
+    if (n.kind === "support_message") {
+      if (location.pathname.endsWith(`/support/${n.data?.customer_id}`)) return; // already reading it
+      toast.info(n.body, n.title); chime(); return;
+    }
     const tone = ALERT_KINDS[n.kind] ?? "info";
     if (tone === "error") { toast.error(`${n.title} — ${n.body}`); chime(); } else toast.info(n.body, n.title);
   });
@@ -128,7 +137,7 @@ function Shell() {
           const items = g.items.filter((i) => can(i.perm, i.to));
           if (!items.length) return null;
           return <div key={g.group[0]}><div className="group">{L(g.group[0], g.group[1])}</div>
-            {items.map((i) => <NavLink key={i.to} to={i.to} end={i.to === "/"}><i.icon size={18} />{L(i.ar, i.en)}</NavLink>)}</div>;
+            {items.map((i) => <NavLink key={i.to} to={i.to} end={i.to === "/"}><i.icon size={18} />{L(i.ar, i.en)}{badge(i.to)}</NavLink>)}</div>;
         })}
         <div style={{ marginTop: "auto", padding: "16px 10px 4px", fontSize: 12 }}>
           <div style={{ color: "#fff" }}>{me!.name}</div><div>{L(me!.role_name_ar, me!.role_name_en)}</div>
@@ -153,7 +162,7 @@ function Shell() {
       </div>
       <nav className="admin-tabs" aria-label={L("الأقسام", "Sections")}>
         {tabs.map((t) => <NavLink key={t.to} to={t.to} end={t.to === "/"}><t.icon size={22} /><span>{L(TAB_LABEL[t.to]?.[0] ?? t.ar, TAB_LABEL[t.to]?.[1] ?? t.en)}</span></NavLink>)}
-        <button className={more || !inTabs ? "active" : ""} onClick={() => setMore(true)}><MoreHorizontal size={22} /><span>{L("المزيد", "More")}</span></button>
+        <button className={more || !inTabs ? "active" : ""} onClick={() => setMore(true)}><MoreHorizontal size={22} /><span>{L("المزيد", "More")}</span>{badge("/support")}</button>
       </nav>
       <Sheet open={more} onClose={() => setMore(false)} title={L("كل الأقسام", "All sections")}>
         <div className="stack admin-more">
@@ -166,7 +175,7 @@ function Shell() {
             if (!items.length) return null;
             return <div key={g.group[0]}>
               <div className="xs muted" style={{ fontWeight: 700, margin: "4px 2px 8px" }}>{L(g.group[0], g.group[1])}</div>
-              <div className="more-grid">{items.map((i) => <NavLink key={i.to} to={i.to} end={i.to === "/"} className="more-tile"><i.icon size={22} /><span>{L(i.ar, i.en)}</span></NavLink>)}</div>
+              <div className="more-grid">{items.map((i) => <NavLink key={i.to} to={i.to} end={i.to === "/"} className="more-tile"><i.icon size={22} /><span>{L(i.ar, i.en)}</span>{badge(i.to)}</NavLink>)}</div>
             </div>;
           })}
           <div className="row" style={{ gap: 10 }}>
@@ -177,7 +186,7 @@ function Shell() {
         </div>
       </Sheet>
       <NotificationsSheet api={api} base="/admin" open={notif} onClose={() => { setNotif(false); setUnread(0); }}
-        onOpenItem={(n) => { setNotif(false); if (n.data?.order_id) nav(`/orders/${n.data.order_id}`); else if (n.data?.captain_id) nav(`/captains/${n.data.captain_id}`); }} />
+        onOpenItem={(n) => { setNotif(false); if (n.data?.order_id) nav(`/orders/${n.data.order_id}`); else if (n.data?.captain_id) nav(`/captains/${n.data.captain_id}`); else if (n.kind === "support_message" && n.data?.customer_id) nav(`/support/${n.data.customer_id}`); }} />
     </div>
   );
 }
@@ -235,6 +244,8 @@ function App() {
           <Route path="availability" element={g("orders.view", <Availability />)} />
           <Route path="customers" element={g("customers.view", <Customers />)} />
           <Route path="customers/:id" element={g("customers.view", <CustomerDetail />)} />
+          <Route path="support" element={g("orders.manage", <SupportInbox />)} />
+          <Route path="support/:userId" element={g("orders.manage", <SupportInbox />)} />
           <Route path="companies" element={g("companies.manage", <Companies />)} />
           <Route path="companies/:id" element={g("companies.manage", <CompanyDetail />)} />
           <Route path="captains" element={g("captains.view", <Captains />)} />

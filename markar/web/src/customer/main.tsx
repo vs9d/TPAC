@@ -19,6 +19,7 @@ import { Wallet } from "./Wallet";
 import { Subscriptions } from "./Subscriptions";
 import { Gifts } from "./Gifts";
 import { Loyalty } from "./Loyalty";
+import { Support } from "./Support";
 import { Wheel } from "./Wheel";
 import { CompanyInvoice, CompanyPage } from "./Company";
 import { Profile, ContentPage } from "./Profile";
@@ -67,6 +68,7 @@ function Main({ authed }: { authed: boolean }) {
       <Route path="company" element={need(<CompanyPage />, L("سجّل دخولك لحساب شركتك.", "Sign in to your company account."))} />
       <Route path="company/invoices/:id" element={need(<CompanyInvoice />)} />
       <Route path="loyalty" element={need(<Loyalty />, L("سجّل دخولك لعرض نقاطك ومكافآتك.", "Sign in to see your points and rewards."))} />
+      <Route path="support" element={need(<Support />, L("سجّل دخولك حتى تراسل إدارة مركار ونرد عليك.", "Sign in to message the mrcar team."))} />
       <Route path="page/:key" element={<ContentPage />} />
       <Route path="pay/return" element={need(<PayReturn />)} />
       <Route path="*" element={<Home />} />

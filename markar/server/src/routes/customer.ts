@@ -20,6 +20,7 @@ import { cancelOrder, createOrder, listOrderTrail, rateOrder, reportIssue, resch
 import { bookableDays, daySlots, jobMinutes } from "../services/booking.js";
 import { orderPhotos } from "../services/media.js";
 import { chatRouter } from "../services/chat.js";
+import { customerSupportRouter, forgetSupport } from "../services/support.js";
 import { spin, wheelState } from "../services/wheel.js";
 import { customerCompanyRouter, MY_VEHICLE } from "../services/company.js";
 import { branchAt, coverageAt } from "../services/zones.js";
@@ -67,7 +68,7 @@ customerRouter.post("/ctl/unlock", ctlLimiter, async (req, res) => {
 /** Deletes the account: personal data is erased and the phone number is freed; past orders stay for accounting, unnamed. */
 customerRouter.post("/me/delete", async (req, res) => {
   const id = uid(req);
-  await tx(async (c) => {
+  const removeFiles = await tx(async (c) => {
     const u = await one("SELECT id FROM users WHERE id=$1 AND status<>'deleted' FOR UPDATE", [id], c);
     if (!u) throw notFound();
     const busy = await one("SELECT 1 FROM orders WHERE user_id=$1 AND status NOT IN ('closed','cancelled') LIMIT 1", [id], c);
@@ -80,7 +81,9 @@ customerRouter.post("/me/delete", async (req, res) => {
     await q("UPDATE customer_subscriptions SET auto_renew=false WHERE user_id=$1", [id], c);
     await q("UPDATE sessions SET revoked_at=now() WHERE subject_type='customer' AND subject_id=$1 AND revoked_at IS NULL", [id], c);
     await q("UPDATE app_events SET user_id=NULL, device=NULL, lat=NULL, lng=NULL WHERE user_id=$1", [id], c);
+    return forgetSupport(c, id);
   });
+  await removeFiles();
   res.json({ ok: true });
 });
 
@@ -281,6 +284,7 @@ async function ownOrder(req: any) {
 }
 
 customerRouter.use("/orders/:id/messages", chatRouter("customer"));
+customerRouter.use("/support", customerSupportRouter());
 customerRouter.use("/company", customerCompanyRouter());
 
 // One-tap rebook (from the wash reminder or «اطلب نفس الطلب»): what the last wash was, so the order screen can start filled in.
