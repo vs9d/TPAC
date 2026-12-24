@@ -1505,6 +1505,7 @@ html.app-ui input, html.app-ui textarea, html.app-ui [contenteditable="true"], h
 
 /* «تواصل مع الإدارة»: customer ↔ staff conversation (customer app and control panel) */
 .support-page { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+.support-page.kb .support-write { padding-bottom: 8px; }
 .support-thread { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .support-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; overscroll-behavior: contain; }
 .support-list > * { flex: none; }

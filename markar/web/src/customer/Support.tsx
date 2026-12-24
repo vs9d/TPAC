@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Headset, MessageCircle, Phone } from "lucide-react";
 import { isRtl, L, pick } from "../shared/i18n";
+import { useAboveKeyboard } from "../shared/keyboard";
 import { SupportThread } from "../shared/support";
 import { api, sock, useData } from "./ctx";
 
@@ -14,19 +15,8 @@ export function Support() {
   const { config } = useData();
   const s = config?.support ?? {};
   const [about, setAbout] = useState(params.get("order") && params.get("no") ? { id: params.get("order")!, no: params.get("no")! } : null);
-  // iPhone: the keyboard covers the page instead of shrinking it, so follow the visible part to keep the writing box in view.
   const page = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const fit = () => {
-      const up = window.innerHeight - vv.height > 120 && vv.scale === 1;
-      if (page.current) page.current.style.height = up ? `${vv.height}px` : "";
-      if (up) { window.scrollTo(0, 0); const l = page.current?.querySelector(".support-list"); l?.scrollTo({ top: l.scrollHeight }); }
-    };
-    vv.addEventListener("resize", fit);
-    return () => vv.removeEventListener("resize", fit);
-  }, []);
+  useAboveKeyboard(page, () => { const l = page.current?.querySelector(".support-list"); l?.scrollTo({ top: l.scrollHeight }); });
   return (
     <div className="app support-page" ref={page}>
       <div className="topbar">
