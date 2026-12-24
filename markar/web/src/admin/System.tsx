@@ -505,6 +505,13 @@ function AlertsEditor({ draft, setDraft, saved }: { draft: any; setDraft: (d: an
           }}>{L("دوّر على المحادثات", "Find chats")}</Button>
           <Button size="sm" variant="secondary" loading={busy === "telegram"} disabled={!ok.telegram} onClick={() => test("telegram")}>{L("إرسال تجربة", "Send a test")}</Button>
         </div>
+        <div className="row between">
+          <div><div className="small bold">{L("الرد على الزبائن من التيليكرام", "Answer customers from Telegram")}</div>
+            <div className="xs muted">{L("سوي رد (Reply) على رسالة الزبون بالتيليكرام، وجوابك يوصله داخل التطبيق. أي شخص بالمحادثات المضافة هنا يكدر يرد", "Reply to a customer's message in Telegram and it reaches them in the app. Anyone in the chats listed here can answer")}</div>
+            {draft.telegram_replies !== false && ok.telegram && st.data && <div className="xs" style={{ marginTop: 4 }}>{st.data.replies?.ok ? <span style={{ color: "var(--success, #16a34a)" }}>● {L("شغّال", "Working")}</span>
+              : <span style={{ color: "var(--danger)" }}>● {L("بعده ما اشتغل", "Not connected yet")}{st.data.replies?.error ? `: ${st.data.replies.error}` : ""}</span>}</div>}</div>
+          <Switch on={draft.telegram_replies !== false} onChange={(x) => setDraft({ ...draft, telegram_replies: x })} />
+        </div>
         {chats?.length ? <div className="list">{chats.map((c) => (
           <div key={c.id} className="list-row"><div className="grow"><div className="small bold">{c.title || c.id}</div><div className="xs muted ltr">{c.type === "private" ? L("محادثة خاصة", "Private chat") : L("مجموعة", "Group")} · {c.id}</div></div>
             <Button size="sm" variant="primary" disabled={String(draft.telegram_chats ?? "").includes(c.id)} onClick={() => addChat(c.id)}>{L("إضافة", "Add")}</Button></div>))}</div> : null}

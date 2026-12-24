@@ -10,13 +10,14 @@ import { parse, z } from "../lib/validate.js";
 import { emit, rooms } from "../realtime/bus.js";
 import { supportPhotoUrl } from "./media.js";
 import { sendNative } from "./nativePush.js";
-import { notify, notifyAdmins, sendPush } from "./notify.js";
+import { forwardAlert } from "./alerts.js";
+import { notify, sendPush } from "./notify.js";
 
 /*
  * «تواصل مع الإدارة»: one ongoing conversation per customer with the mrcar team. Staff answer from the control
  * panel («المحادثات»). A customer's message reopens a closed conversation. A message may be about one of their orders.
  */
-type Sender = { type: "customer"; id: string } | { type: "admin"; id: string };
+type Sender = { type: "customer"; id: string } | { type: "admin"; id: string | null; name?: string };
 
 const LIST = `SELECT m.*, o.order_no, a.name AS admin_name FROM support_messages m
                 LEFT JOIN orders o ON o.id=m.order_id LEFT JOIN admins a ON a.id=m.admin_id`;
@@ -24,7 +25,7 @@ const LIST = `SELECT m.*, o.order_no, a.name AS admin_name FROM support_messages
 function serialize(m: any, staff: boolean) {
   return { id: m.id, user_id: m.user_id, sender_type: m.sender_type, kind: m.kind, body: m.body, order_id: m.order_id, order_no: m.order_no ?? null,
     url: m.kind === "photo" && m.file_path ? supportPhotoUrl(m.id) : null, created_at: m.created_at, read_at: m.read_at,
-    ...(staff ? { admin_name: m.admin_name ?? null } : {}) };
+    ...(staff ? { admin_name: m.admin_name ?? m.staff_name ?? null } : {}) };
 }
 const messages = async (userId: string, staff: boolean) =>
   (await q(`SELECT * FROM (${LIST} WHERE m.user_id=$1 ORDER BY m.created_at DESC, m.id LIMIT 300) x ORDER BY created_at, id`, [userId])).map((m) => serialize(m, staff));
@@ -39,12 +40,12 @@ async function insert(userId: string, by: Sender, v: { kind: "text" | "photo"; b
   await q(`INSERT INTO support_threads(user_id) VALUES ($1) ON CONFLICT (user_id) DO UPDATE SET status='open', closed_at=NULL, last_at=now()`, [userId]);
   // Was the other side already told about an unread message? Then this one doesn't ring the bell again.
   const waiting = await one(`SELECT 1 FROM support_messages WHERE user_id=$1 AND sender_type=$2 AND read_at IS NULL AND created_at > now() - interval '10 minutes' LIMIT 1`, [userId, by.type]);
-  const row = await one(`INSERT INTO support_messages(user_id, sender_type, admin_id, kind, body, order_id, file_path, mime) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-    [userId, by.type, by.type === "admin" ? by.id : null, v.kind, v.body ?? null, v.orderId ?? null, v.file ?? null, v.mime ?? null]);
+  const row = await one(`INSERT INTO support_messages(user_id, sender_type, admin_id, kind, body, order_id, file_path, mime, staff_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+    [userId, by.type, by.type === "admin" ? by.id : null, v.kind, v.body ?? null, v.orderId ?? null, v.file ?? null, v.mime ?? null, by.type === "admin" ? by.name ?? null : null]);
   const m = await one(`${LIST} WHERE m.id=$1`, [row!.id]);
   emit(rooms.customer(userId), "support:message", serialize(m, false));
   emit(rooms.admins, "support:update", { user_id: userId }); // only a hint: who may read it is checked when it's fetched
-  const text = v.kind === "photo" ? "📷 صورة" : String(v.body).slice(0, 140);
+  const full = v.kind === "photo" ? `📷 صورة${v.body ? `: ${v.body}` : ""}` : String(v.body), text = full.slice(0, 140);
   if (by.type === "admin") {
     const to = { type: "customer" as const, id: userId }, title = "رسالة من إدارة مركار 💬", data = { url: "/support", link: "/support", kind: "support" };
     if (!waiting) await notify({ to, kind: "support", title, body: text, data });
@@ -52,10 +53,13 @@ async function insert(userId: string, by: Sender, v: { kind: "text" | "photo"; b
       void sendPush(to, { title, body: text, data }).catch(() => {});
       void sendNative(to, { title, body: text, kind: "support", data }).catch(() => {});
     }
-  } else if (!waiting) {
+  } else {
     const u = await one("SELECT name, phone FROM users WHERE id=$1", [userId]);
-    await notifyAdmins("support_message", `رسالة من الزبون ${u?.name || u?.phone || ""}`, `${m!.order_no ? `بخصوص الطلب ${m!.order_no}: ` : ""}${text}`,
-      { url: `/admin/support/${userId}`, customer_id: userId });
+    const title = `رسالة من الزبون ${u?.name || u?.phone || ""}`, about = m!.order_no ? `بخصوص الطلب ${m!.order_no}: ` : "";
+    const data = { url: `/admin/support/${userId}`, customer_id: userId };
+    if (!waiting) await notify({ to: { type: "admin", id: null }, kind: "support_message", title, body: `${about}${text}`, data, push: false, forward: false });
+    // Telegram gets every message in full, since staff can answer from there.
+    void forwardAlert("support_message", title, `${about}${full}`, data, undefined, { user: userId, photo: v.file, followUp: !!waiting });
   }
   return m;
 }
@@ -65,6 +69,15 @@ async function markRead(userId: string, by: "customer" | "admin") {
   if (!n.length) return;
   if (by === "admin") emit(rooms.customer(userId), "support:read", { at: new Date().toISOString() });
   emit(rooms.admins, "support:update", { user_id: userId });
+}
+
+/** An answer written in Telegram. Returns the customer's name, or null when they deleted their account. */
+export async function staffReply(userId: string, r: { by: string; text: string; photo: { file: string; mime: string } | null }) {
+  const u = await one<{ name: string | null }>("SELECT name FROM users WHERE id=$1 AND status<>'deleted'", [userId]);
+  if (!u) return null;
+  await insert(userId, { type: "admin", id: null, name: r.by }, { kind: r.photo ? "photo" : "text", body: r.text || null, file: r.photo?.file, mime: r.photo?.mime });
+  await markRead(userId, "admin");
+  return u.name ?? "";
 }
 
 const textSchema = z.object({ body: z.string().trim().min(1).max(2000), orderId: z.string().uuid().nullable().optional() });
@@ -155,6 +168,8 @@ export async function forgetSupport(c: Db, userId: string) {
   const files = await q<{ file_path: string }>("SELECT file_path FROM support_messages WHERE user_id=$1 AND file_path IS NOT NULL", [userId], c);
   await q("DELETE FROM support_threads WHERE user_id=$1", [userId], c);
   await q("DELETE FROM notifications WHERE recipient_type='admin' AND kind='support_message' AND data->>'customer_id'=$1::text", [userId], c);
+  await q("DELETE FROM alert_deliveries WHERE support_user=$1", [userId], c);
+  await q("DELETE FROM telegram_links WHERE user_id=$1", [userId], c);
   return () => Promise.all(files.map((f) => unlink(join(config.uploadDir, "private", f.file_path)).catch(() => {})));
 }
 export const supportPhoto = (id: string) => one("SELECT file_path, mime FROM support_messages WHERE id=$1 AND kind='photo'", [id], pool);

@@ -8,6 +8,7 @@ import { normalizeIraqiPhone } from "./lib/phone.js";
 import { startJobs } from "./jobs.js";
 import { startSocket } from "./realtime/socket.js";
 import { initWebPush } from "./services/notify.js";
+import { ensureTelegramWebhook } from "./services/telegramReplies.js";
 
 async function main() {
   await migrate();
@@ -18,7 +19,10 @@ async function main() {
   const io = await startSocket(http);
   const stopJobs = config.runJobs ? startJobs() : async () => {};
   http.listen(config.port, () => console.log(`Markar API listening on :${config.port} (${config.nodeEnv})`));
+  void ensureTelegramWebhook();
+  const hook = setInterval(ensureTelegramWebhook, 60_000); // tried again until Telegram answers
   const shutdown = async () => {
+    clearInterval(hook);
     await stopJobs();
     io.close();
     http.close();

@@ -12,6 +12,7 @@ import { logSecurity } from "./services/security.js";
 import { adminRouter } from "./routes/admin.js";
 import { captainRouter } from "./routes/captain.js";
 import { customerRouter } from "./routes/customer.js";
+import { telegramRouter } from "./services/telegramReplies.js";
 import { paymentsRouter } from "./routes/payments.js";
 import { publicRouter } from "./routes/public.js";
 
@@ -58,6 +59,7 @@ export function createApp() {
   app.use("/api/captain", captainRouter);
   app.use("/api/admin", adminRouter);
   app.use("/api/payments", paymentsRouter);
+  app.use("/api/telegram", telegramRouter);
 
   // In production the API can serve the built web apps (customer at /, captain at /captain, admin at /admin).
   if (existsSync(web)) {

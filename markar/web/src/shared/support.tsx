@@ -85,7 +85,7 @@ export function SupportThread<T extends { items: SupportMessage[] }>({ api, sock
               {m.order_no && (orderLink?.(m) ?? <div className="support-about xs">{L("بخصوص الطلب", "About order")} <bdi>{m.order_no}</bdi></div>)}
               {m.kind === "photo" && (m.url ? <a href={m.url} target="_blank" rel="noreferrer"><img src={m.url} alt={L("صورة", "Photo")} onLoad={() => list.current?.scrollTo({ top: list.current.scrollHeight })} /></a>
                 : <span className="xs muted">{L("📷 صورة انحذفت بعد انتهاء مدة الحفظ", "📷 Photo removed after the retention period")}</span>)}
-              {m.kind === "text" && <div className="chat-text">{m.body}</div>}
+              {m.body && <div className="chat-text" style={m.kind === "photo" ? { padding: "0 6px" } : undefined}>{m.body}</div>}
               <div className="chat-meta xs">
                 {side === "admin" && mine && m.admin_name && <span style={{ marginInlineEnd: "auto" }}>{m.admin_name}</span>}
                 {time(m.created_at)}{mine && (m.read_at ? <CheckCheck size={13} aria-label={L("مقروءة", "Read")} /> : <Check size={13} aria-label={L("أُرسلت", "Sent")} />)}

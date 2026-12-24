@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import nodemailer from "nodemailer";
 import { config } from "../config.js";
 import { one, q } from "../db/pool.js";
@@ -40,7 +42,7 @@ const ICON: Record<string, string> = { order_new: "🆕", booking_new: "📅", b
   captain_rejects: "🚫", captain_online: "🟢", captain_offline: "🔴", captain_signup: "🧑‍🔧", captain_document: "📄", withdrawal: "💵", cashback_ready: "💸", chat_report: "🚩", support_message: "💬", security: "🛡️" };
 
 type Channel = "telegram" | "email";
-export type AlertsSettings = { telegram_enabled: boolean; telegram_chats: string; email_enabled: boolean; email_to: string;
+export type AlertsSettings = { telegram_enabled: boolean; telegram_chats: string; telegram_replies?: boolean; email_enabled: boolean; email_to: string;
   rejects_count: number; rejects_window_min: number; events: Record<string, { telegram?: boolean; email?: boolean }> };
 
 export const telegramToken = () => (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
@@ -51,24 +53,42 @@ export const alertChannels = () => ({ telegram: !!telegramToken(), email: smtpRe
 const lastResult: Record<Channel, { at: string; ok: boolean; error?: string } | null> = { telegram: null, email: null };
 export const alertStatus = () => ({ configured: alertChannels(), last: lastResult });
 
+export const telegramApi = () => process.env.TELEGRAM_API_URL || "https://api.telegram.org";
+/** One Bot API call. Throws with what to do, in Arabic, for the usual setup mistakes. */
+export async function telegramCall(method: string, body: Record<string, unknown> | FormData): Promise<any> {
+  const form = body instanceof FormData;
+  const r = await fetch(`${telegramApi()}/bot${telegramToken()}/${method}`, { method: "POST", ...(form ? {} : { headers: { "content-type": "application/json" } }),
+    body: form ? body : JSON.stringify(body), signal: AbortSignal.timeout(form ? 25_000 : 10_000) });
+  const j: any = await r.json().catch(() => ({}));
+  if (r.ok) return j.result;
+  const d = String(j?.description ?? ""), chat = form ? body.get("chat_id") : body.chat_id;
+  const hint = /chat not found/i.test(d) ? `المحادثة ${chat} غير موجودة عند البوت: افتح البوت بالتيليكرام ودوس Start (أو ضيفه للمجموعة)، وبعدها «دوّر على المحادثات» واختارها بدل ما تكتب الرقم بإيدك`
+    : /bot was blocked/i.test(d) ? `المحادثة ${chat} حاظرة البوت: افتح البوت بالتيليكرام وفك الحظر`
+    : /kicked|not a member/i.test(d) ? `البوت مطلوع من المجموعة ${chat}: رجّع ضيفه للمجموعة`
+    : /unauthorized/i.test(d) ? "توكن البوت غلط: انسخه من جديد من BotFather وحطه بـ Render"
+    : /group chat was upgraded/i.test(d) ? `المجموعة ${chat} تحولت لمجموعة خارقة وتغير رقمها: دوس «دوّر على المحادثات» واختارها من جديد`
+    : "";
+  throw new Error(hint || `Telegram ${r.status}: ${d}`.trim());
+}
+/** Notes which customer a Telegram message is about. False when that message is already noted. */
+export const linkTelegram = async (chat: string, messageId: number, userId: string) =>
+  !!(await one("INSERT INTO telegram_links(chat_id, message_id, user_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING message_id", [chat, messageId, userId]));
+
+type SentMessage = { message_id: number; chat?: { id: number | string } };
 // Tests swap the senders out.
-type Senders = { telegram: (chat: string, html: string) => Promise<void>; email: (to: string[], subject: string, html: string, text: string) => Promise<void> };
+type Senders = { telegram: (chat: string, html: string, photo?: string | null) => Promise<SentMessage | void>; email: (to: string[], subject: string, html: string, text: string) => Promise<void> };
 let senders: Senders = {
-  async telegram(chat, html) {
-    const r = await fetch(`https://api.telegram.org/bot${telegramToken()}/sendMessage`, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chat, text: html, parse_mode: "HTML", disable_web_page_preview: true }), signal: AbortSignal.timeout(10_000) });
-    if (!r.ok) {
-      const d = String((await r.json().catch(() => ({})) as any)?.description ?? "");
-      // Say what to do, in Arabic, for the usual setup mistakes.
-      const hint = /chat not found/i.test(d) ? `المحادثة ${chat} غير موجودة عند البوت: افتح البوت بالتيليكرام ودوس Start (أو ضيفه للمجموعة)، وبعدها «دوّر على المحادثات» واختارها بدل ما تكتب الرقم بإيدك`
-        : /bot was blocked/i.test(d) ? `المحادثة ${chat} حاظرة البوت: افتح البوت بالتيليكرام وفك الحظر`
-        : /kicked|not a member/i.test(d) ? `البوت مطلوع من المجموعة ${chat}: رجّع ضيفه للمجموعة`
-        : /unauthorized/i.test(d) ? "توكن البوت غلط: انسخه من جديد من BotFather وحطه بـ Render"
-        : /group chat was upgraded/i.test(d) ? `المجموعة ${chat} تحولت لمجموعة خارقة وتغير رقمها: دوس «دوّر على المحادثات» واختارها من جديد`
-        : "";
-      throw new Error(hint || `Telegram ${r.status}: ${d}`.trim());
+  async telegram(chat, html, photo) {
+    // A photo travels with the message as its caption; if Telegram won't take it, the text still goes.
+    const file = photo && !photo.includes("/") ? await readFile(join(config.uploadDir, "private", photo)).catch(() => null) : null;
+    if (file) {
+      const fd = new FormData();
+      fd.append("chat_id", chat); fd.append("caption", html); fd.append("parse_mode", "HTML");
+      fd.append("photo", new Blob([new Uint8Array(file)]), photo!);
+      const m = await telegramCall("sendPhoto", fd).catch(() => null);
+      if (m) return m;
     }
+    return telegramCall("sendMessage", { chat_id: chat, text: html, parse_mode: "HTML", disable_web_page_preview: true });
   },
   async email(to, subject, html, text) {
     await mailer().sendMail({ from: `mrcar <${process.env.GMAIL_USER || process.env.SMTP_FROM || "alerts@mrcariq.app"}>`, to, subject, html, text });
@@ -87,6 +107,7 @@ function mailer() {
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const list = (s: string) => s.split(/[\s,;،]+/).map((x) => x.trim()).filter(Boolean);
+export const alertChats = (a: { telegram_chats: string }) => list(a.telegram_chats);
 const enabledFor = (a: AlertsSettings, kind: string, ch: Channel) => {
   const def = ALERT_EVENTS.find((e) => e.key === kind);
   if (!def) return false;
@@ -123,13 +144,15 @@ export async function alertBlockedBy(kind: string, ch: Channel): Promise<string 
   return enabledFor(a, kind, ch) ? null : "event_off";
 }
 
-type Delivery = { id: number; channel: Channel; target: string; subject: string; html: string; body_text: string; attempts: number };
+type Delivery = { id: number; channel: Channel; target: string; subject: string; html: string; body_text: string; attempts: number; support_user: string | null; photo: string | null };
 const RETRY_MIN = [1, 3, 10, 30, 120]; // minutes to wait after the 1st, 2nd, … failure; then it's given up as failed
-const COLS = "id, channel, target, subject, html, body_text, attempts";
+const COLS = "id, channel, target, subject, html, body_text, attempts, support_user, photo";
 
 async function deliver(d: Delivery) {
-  const error = await send(d.channel, () => d.channel === "telegram" ? senders.telegram(d.target, d.html) : senders.email(list(d.target), d.subject,
-    `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.7">${d.html.replace(/\n/g, "<br>")}</div>`, d.body_text));
+  let sent = null as SentMessage | null;
+  const error = await send(d.channel, async () => { if (d.channel === "telegram") sent = (await senders.telegram(d.target, d.html, d.photo)) ?? null; else await senders.email(list(d.target), d.subject,
+    `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.7">${d.html.replace(/\n/g, "<br>")}</div>`, d.body_text); });
+  if (sent?.message_id && d.support_user) await linkTelegram(String(sent.chat?.id ?? d.target), sent.message_id, d.support_user);
   if (!error) { await q("UPDATE alert_deliveries SET status='sent', attempts=attempts+1, sent_at=now(), next_at=NULL, reason=NULL WHERE id=$1", [d.id]); return; }
   const wait = RETRY_MIN[d.attempts];
   await q(`UPDATE alert_deliveries SET attempts=attempts+1, reason=$2, status=CASE WHEN $3::int IS NULL THEN 'failed' ELSE 'pending' END,
@@ -145,10 +168,16 @@ export async function retryAlerts() {
   return due.length;
 }
 
-export const purgeAlerts = () => q("DELETE FROM alert_deliveries WHERE created_at < now() - interval '60 days'");
+export async function purgeAlerts() {
+  await q("DELETE FROM alert_deliveries WHERE created_at < now() - interval '60 days'");
+  await q("DELETE FROM telegram_links WHERE created_at < now() - interval '60 days'");
+}
+
+/** A customer's message to staff: replying to the alert answers them. `followUp`: more of the same burst (Telegram only). */
+export type SupportAlert = { user: string; photo?: string | null; followUp?: boolean };
 
 /** Sends one staff event to the channels it's switched on for. Never throws. `force`: a test message, sent once and not logged. */
-export async function forwardAlert(kind: string, title: string, body: string, data?: Record<string, unknown>, force?: Channel[]) {
+export async function forwardAlert(kind: string, title: string, body: string, data?: Record<string, unknown>, force?: Channel[], support?: SupportAlert) {
   try {
     kind = KIND_ALIAS[kind] ?? kind;
     const a = (await getSettings()).alerts as AlertsSettings | undefined;
@@ -158,16 +187,18 @@ export async function forwardAlert(kind: string, title: string, body: string, da
     const icon = ICON[kind] ?? "🔔";
     const when = new Intl.DateTimeFormat("ar-IQ", { timeZone: "Asia/Baghdad", hour: "numeric", minute: "2-digit", day: "numeric", month: "short" }).format(new Date());
     const link = linkFor(data);
-    const html = `${icon} <b>${esc(title)}</b>${body ? `\n${esc(body)}` : ""}${branch ? `\n🏢 ${esc(branch)}` : ""}\n🕒 ${esc(when)}\n<a href="${esc(link)}">افتح بلوحة التحكم</a>`;
+    const hint = support && a.telegram_replies !== false ? "\n↩️ سوي <b>رد (Reply)</b> على هالرسالة حتى يوصل جوابك للزبون" : "";
+    const html = `${icon} <b>${esc(title)}</b>${body ? `\n${esc(body)}` : ""}${branch ? `\n🏢 ${esc(branch)}` : ""}\n🕒 ${esc(when)}\n<a href="${esc(link)}">افتح بلوحة التحكم</a>${hint}`;
     const subject = `${icon} ${title} — mrcar`, text = `${title}\n${body}${branch ? `\n${branch}` : ""}\n${when}\n${link}`;
     if (force) {
       for (const ch of force) if (alertChannels()[ch] && (ch === "telegram" ? a.telegram_enabled : a.email_enabled)) for (const t of targets(ch))
-        await send(ch, () => ch === "telegram" ? senders.telegram(t, html) : senders.email(list(t), subject, html.replace(/\n/g, "<br>"), text));
+        await send(ch, async () => { await (ch === "telegram" ? senders.telegram(t, html) : senders.email(list(t), subject, html.replace(/\n/g, "<br>"), text)); });
       return;
     }
     const orderId = typeof data?.order_id === "string" && /^[0-9a-f-]{36}$/i.test(data.order_id) ? data.order_id : null;
     const rows: Delivery[] = [];
     for (const ch of ["telegram", "email"] as Channel[]) {
+      if (support?.followUp && ch === "email") continue;
       const why = await alertBlockedBy(kind, ch);
       // An order's Telegram alert that is switched off is written down too, so its page can say so.
       if (why) {
@@ -175,8 +206,8 @@ export async function forwardAlert(kind: string, title: string, body: string, da
         continue;
       }
       for (const t of targets(ch)) rows.push((await one<Delivery>(
-        `INSERT INTO alert_deliveries(kind, title, order_id, channel, target, subject, html, body_text, status, next_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending', now() + CASE WHEN $4='email' THEN interval '4 minutes' ELSE interval '1 minute' END) RETURNING ${COLS}`, [kind, title, orderId, ch, t, subject, html, text]))!);
+        `INSERT INTO alert_deliveries(kind, title, order_id, channel, target, subject, html, body_text, support_user, photo, status, next_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pending', now() + CASE WHEN $4='email' THEN interval '4 minutes' ELSE interval '1 minute' END) RETURNING ${COLS}`, [kind, title, orderId, ch, t, subject, ch === "telegram" ? html : html.replace(hint, ""), text, support?.user ?? null, ch === "telegram" ? support?.photo ?? null : null]))!);
     }
     await Promise.all(rows.map(deliver));
   } catch (e) { console.error("[alerts]", e); }

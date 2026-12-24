@@ -31,6 +31,7 @@ import { adminSetHelper, dropSecondCaptain } from "../services/helpers.js";
 import { BUILTIN_SOUNDS, orderPhotos } from "../services/media.js";
 import { listMessages } from "../services/chat.js";
 import { adminSupportRouter } from "../services/support.js";
+import { knownTelegramChats, telegramWebhook } from "../services/telegramReplies.js";
 import multer from "multer";
 import { mkdirSync } from "node:fs";
 import { extname } from "node:path";
@@ -896,7 +897,7 @@ adminRouter.post("/campaigns/:id/cancel", requirePerm("notifications.send"), asy
 adminRouter.get("/settings", async (_req, res) => res.json(await getSettings(pool)));
 // Staff alerts on Telegram / email: what's set up, a test message, and finding the Telegram chats that wrote to the bot.
 adminRouter.get("/alerts/status", requirePerm("settings.manage"), async (_req, res) => {
-  res.json({ ...alertStatus(), events: ALERT_EVENTS, recent: await recentAlerts() });
+  res.json({ ...alertStatus(), replies: telegramWebhook(), events: ALERT_EVENTS, recent: await recentAlerts() });
 });
 adminRouter.post("/alerts/test", requirePerm("settings.manage"), async (req, res) => {
   const b = parse(z.object({ channel: z.enum(["telegram", "email"]) }), req.body);
@@ -909,6 +910,7 @@ adminRouter.post("/alerts/test", requirePerm("settings.manage"), async (req, res
 });
 adminRouter.get("/alerts/telegram/chats", requirePerm("settings.manage"), async (_req, res) => {
   if (!telegramToken()) throw bad("not_configured", "ضيف TELEGRAM_BOT_TOKEN بـ Render أولاً");
+  if (telegramWebhook()?.ok) { res.json(await knownTelegramChats()); return; } // the webhook collects them; getUpdates is off then
   const r = await fetch(`https://api.telegram.org/bot${telegramToken()}/getUpdates?limit=100&allowed_updates=%5B%22message%22%2C%22my_chat_member%22%2C%22channel_post%22%5D`,
     { signal: AbortSignal.timeout(10_000) }).then((x) => x.json()).catch(() => null) as any;
   if (!r?.ok) throw bad("telegram_error", r?.description ? `تيليكرام: ${r.description}` : "ما گدرنا نوصل لتيليكرام");

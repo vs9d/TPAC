@@ -19,6 +19,7 @@ import { branchAt, coverageAt } from "../services/zones.js";
 import { CLIENT_EVENTS, cleanProps, ctxOf, track, trackCoverage } from "../services/analytics.js";
 import { verifyMessagePhoto, verifySupportPhoto, verifyPhoto } from "../services/media.js";
 import { supportPhoto } from "../services/support.js";
+import { telegramWebhook } from "../services/telegramReplies.js";
 import { apnsReady, fcmReady } from "../services/nativePush.js";
 import { dropDeviceKey, saveToken } from "../services/liveActivity.js";
 import { join, resolve } from "node:path";
@@ -32,7 +33,7 @@ const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: config.isTest ? 10
 publicRouter.get("/health", async (_req, res) => {
   await q("SELECT 1");
   // Which login-code channel is live and which commit is running: lets the owner check a deploy from a phone.
-  res.json({ ok: true, time: new Date().toISOString(), sms: config.smsProvider, commit: (process.env.RENDER_GIT_COMMIT || "").slice(0, 7) || undefined });
+  res.json({ ok: true, time: new Date().toISOString(), sms: config.smsProvider, telegram_replies: telegramWebhook()?.ok, commit: (process.env.RENDER_GIT_COMMIT || "").slice(0, 7) || undefined });
 });
 
 /** Map tiles from the environment (a provider key is public in the browser anyway). */
