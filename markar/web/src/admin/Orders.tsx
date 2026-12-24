@@ -14,16 +14,33 @@ import { AlertRow, alertReason } from "./alertLog";
 import { ASSIGNABLE, AssignSheet } from "./AssignSheet";
 
 const LIMIT = 30;
+const CREDIT_SOURCE: Record<string, [string, string]> = { gift: ["هدية", "gift"], loyalty: ["نقاط الولاء", "loyalty points"], stamps: ["بطاقة الغسلات", "stamp card"],
+  wheel: ["عجلة الحظ", "wheel"], package: ["باقة", "package"], admin: ["من الإدارة", "from staff"] };
+const CASHBACK: Record<string, [string, string]> = { pending: ["بعد الغسلة", "after the wash"], ready: ["ينتظر تأكيدك", "awaiting your approval"], approved: ["انضاف", "paid"], rejected: ["مرفوض", "rejected"], cancelled: ["ملغي", "cancelled"] };
+const offOf = (o: any) => o.promo_discount + o.tier_discount + o.points_discount + (o.company_discount ?? 0);
+const hasPerk = (o: any) => offOf(o) > 0 || o.cashback_amount > 0 || ["wallet", "credit", "subscription"].includes(o.payment_method);
+/** Discount, cashback, balance or a free wash: seen at a glance on the order. */
+function Perks({ o }: { o: any }) {
+  const src = CREDIT_SOURCE[o.credit_source];
+  return <div className="row wrap" style={{ gap: 4 }}>
+    {offOf(o) > 0 && <Badge tone="danger">🏷️ {L("خصم", "Discount")} <span className="num">{money(offOf(o))}</span>{o.promo_discount > 0 && o.promo_code ? <span className="ltr">{o.promo_code}</span> : null}</Badge>}
+    {o.cashback_amount > 0 && <Badge tone="success">💸 {L("كاش باك", "Cashback")} <span className="num">{money(o.cashback_amount)}</span></Badge>}
+    {o.payment_method === "wallet" && <Badge tone="info">👛 {L("من الرصيد", "Wallet balance")}</Badge>}
+    {o.payment_method === "credit" && <Badge tone="gold">🎁 {L("غسلة مجانية", "Free wash")}{src ? ` (${L(src[0], src[1])})` : ""}</Badge>}
+    {o.payment_method === "subscription" && <Badge tone="gold">🎫 {L("من الاشتراك", "Subscription")}</Badge>}
+  </div>;
+}
 export function Orders() {
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const status = params.get("status") ?? "";
   const method = params.get("method") ?? "";
   const issue = params.get("issue") ?? "";
+  const perk = params.get("perk") ?? "";
   const from = params.get("from") ?? "", to = params.get("to") ?? "";
   const offset = Number(params.get("offset") ?? 0);
   const qs = new URLSearchParams({ limit: String(LIMIT), offset: String(offset), ...(params.get("q") ? { q: params.get("q")! } : {}), ...(status ? { status } : {}),
-    ...(method ? { method } : {}), ...(issue ? { issue } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) }).toString();
+    ...(method ? { method } : {}), ...(issue ? { issue } : {}), ...(perk ? { perk } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) }).toString();
   const { data, error, loading, reload } = useLoad<{ items: any[]; total: number }>(api, `/admin/orders?${qs}`, [qs]);
   const nav = useNavigate();
   const set = (k: string, v: string) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); p.delete("offset"); setParams(p); };
@@ -50,6 +67,14 @@ export function Orders() {
           <option value="">{L("كل طرق الدفع", "All payments")}</option>
           {["cash", "wallet", "gateway", "subscription", "credit"].map((m) => <option key={m} value={m}>{paymentLabel(m)}</option>)}
         </select>
+        <select className="input" value={perk} onChange={(e) => set("perk", e.target.value)}>
+          <option value="">{L("الخصم والرصيد", "Discounts & balance")}</option>
+          <option value="any">{L("كل المميزة", "All of these")}</option>
+          <option value="discount">🏷️ {L("بخصم", "Discount")}</option>
+          <option value="cashback">💸 {L("كاش باك", "Cashback")}</option>
+          <option value="balance">👛 {L("من الرصيد", "Wallet balance")}</option>
+          <option value="free">🎁 {L("مجانية أو اشتراك", "Free or subscription")}</option>
+        </select>
         <input className="input ltr" type="date" value={from} onChange={(e) => set("from", e.target.value)} title={L("من", "From")} />
         <input className="input ltr" type="date" value={to} onChange={(e) => set("to", e.target.value)} title={L("إلى", "To")} />
         <button className={`chip ${issue ? "on" : ""}`} onClick={() => set("issue", issue ? "" : "1")}><AlertTriangle size={14} /> {L("بلاغات", "Issues")}</button>
@@ -67,7 +92,8 @@ export function Orders() {
                     <Button size="sm" variant={o.captain_id ? "secondary" : "primary"} icon={<UserCheck size={14} />} onClick={(e: any) => { e.stopPropagation(); setAssign(o.id); }}>{o.captain_id ? L("تغيير", "Change") : L("توجيه لكابتن", "Assign")}</Button></div>}</td>
                 <td>{o.service_name_ar}<div className="xs faint">{o.vehicle_snapshot?.make} {o.vehicle_snapshot?.model}</div></td>
                 <td>{paymentLabel(o.payment_method)}<div className="xs faint">{payStatusLabel(o.payment_status)}</div></td>
-                <td className="num">{money(o.total)}</td>
+                <td><span className="num">{money(o.total)}</span>{offOf(o) > 0 && <> <s className="xs faint num">{money(o.subtotal)}</s></>}
+                  {hasPerk(o) && <div style={{ marginTop: 4 }}><Perks o={o} /></div>}</td>
                 <td className="xs">{dateTime(o.created_at)}</td>
               </tr>
             ))}
@@ -120,7 +146,7 @@ export function OrderDetail() {
 
   return (
     <div className="stack">
-      <PageHead title={`${L("طلب", "Order")} ${o.order_no}`} sub={<><StatusBadge status={o.status} /> <span className="muted">• {dateTime(o.created_at)}</span></>}
+      <PageHead title={`${L("طلب", "Order")} ${o.order_no}`} sub={<><StatusBadge status={o.status} /> <span className="muted">• {dateTime(o.created_at)}</span>{hasPerk(o) && <div style={{ marginTop: 6 }}><Perks o={o} /></div>}</>}
         actions={<>
           {can("orders.manage") && ["searching", "no_captain", "received"].includes(o.status) && <Button size="sm" variant="secondary" icon={<RefreshCw size={14} />} onClick={() => act(() => api.post(`/admin/orders/${id}/retry`), L("أُعيد البحث", "Search restarted"))}>{L("إعادة البحث", "Retry search")}</Button>}
           {can("orders.manage") && ASSIGNABLE.includes(o.status) && <Button size="sm" variant={o.captain_id ? "secondary" : "primary"} icon={<UserCheck size={14} />} onClick={() => setReassign(true)}>{o.captain_id ? L("تغيير الكابتن", "Change captain") : L("توجيه لكابتن", "Send to a captain")}</Button>}
@@ -235,10 +261,12 @@ export function OrderDetail() {
           </div>}
           <div className="card">
             {o.items.map((i: any) => <div key={`${i.kind}-${i.serviceId}`} className="price-row"><span>{pick(i, "name")}</span><span className="num">{money(i.price)}</span></div>)}
-            {o.promo_discount > 0 && <div className="price-row discount"><span>{L("كود خصم", "Promo")}</span><span className="num">−{money(o.promo_discount)}</span></div>}
+            {o.promo_discount > 0 && <div className="price-row discount"><span>{L("كود خصم", "Promo")}{o.promo_code ? <> <b className="ltr">{o.promo_code}</b></> : null}</span><span className="num">−{money(o.promo_discount)}</span></div>}
             {o.tier_discount > 0 && <div className="price-row discount"><span>{L("خصم المستوى", "Tier discount")}</span><span className="num">−{money(o.tier_discount)}</span></div>}
             {o.points_discount > 0 && <div className="price-row discount"><span>{L("نقاط", "Points")}</span><span className="num">−{money(o.points_discount)}</span></div>}
+            {o.company_discount > 0 && <div className="price-row discount"><span>{L("خصم الشركة", "Company discount")}</span><span className="num">−{money(o.company_discount)}</span></div>}
             <div className="price-row total"><span>{L("الإجمالي", "Total")}</span><span className="num">{money(o.total)}</span></div>
+            {o.cashback_amount > 0 && <div className="price-row"><span>💸 {L("كاش باك", "Cashback")}{o.promo_code ? <> <b className="ltr">{o.promo_code}</b></> : null} <span className="xs muted">({L(...(CASHBACK[o.cashback_status] ?? [o.cashback_status, o.cashback_status]))})</span></span><span className="num">{money(o.cashback_amount)}</span></div>}
             {o.refunded_amount > 0 && <div className="price-row discount"><span>{L("مسترد", "Refunded")}</span><span className="num">{money(o.refunded_amount)}</span></div>}
             {o.commission != null && <><div className="price-row"><span className="muted">{L("عمولة الشركة", "Commission")}</span><span className="num">{money(o.commission)}</span></div>
               <div className="price-row"><span className="muted">{L("ربح الكابتن", "Captain earning")}</span><span className="num">{money(o.captain_earning)}</span></div></>}

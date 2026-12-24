@@ -5,7 +5,7 @@ import { emitScheduleChange, holdOnDemand, jobMinutes } from "./booking.js";
 import { dispatchOrder } from "./dispatch.js";
 import { Effects, notify, notifyAdmins } from "./notify.js";
 import { cancelOrder, placeOrder, startSearch } from "./orders.js";
-import { addEvent, broadcastOrder, forAudience, loadOrder } from "./orderView.js";
+import { addEvent, broadcastOrder, forAudience, loadOrder, orderPerks } from "./orderView.js";
 import { quote } from "./pricing.js";
 import { assertCoverage } from "./zones.js";
 
@@ -131,13 +131,13 @@ async function afterFamilyPlaced(groupId: string) {
       await notify({ to: { type: "captain", id: cap }, kind: "booking_new", title: "حجز عائلة جديد بجدولك",
         body: `${cars} ${cars === 1 ? "سيارة" : "سيارات"} لنفس الزبون • ${when}${first.address_text ? ` • ${first.address_text}` : ""}`, data: { order_id: orders.find((o) => o.captain_id === cap)!.id } });
     }
-    await notifyAdmins("booking_new", `حجز عائلة: ${n} سيارات`, `${first.service_name_ar} • ${when} • ${first.customer_name ?? ""}`, { order_id: first.id });
+    await notifyAdmins("booking_new", `حجز عائلة: ${n} سيارات`, `${first.service_name_ar} • ${when} • ${first.customer_name ?? ""}${orderPerks(orders)}`, { order_id: first.id });
     return;
   }
   await notify({ to: { type: "customer", id: first.user_id }, kind: "order_status", title: "تم استلام طلب العائلة",
     body: `${n} سيارات بـ ${captains} ${captains === 1 ? "كابتن" : "كباتن"}، نبحث الآن عن أقرب الكباتن`, data: { group_id: groupId } });
   const total = orders.reduce((a, o) => a + Number(o.total), 0);
-  await notifyAdmins("order_new", `طلب عائلة: ${n} سيارات`, `${first.service_name_ar} • ${captains} كباتن • ${total.toLocaleString("en")} د.ع • ${first.customer_name ?? ""}`, { order_id: first.id });
+  await notifyAdmins("order_new", `طلب عائلة: ${n} سيارات`, `${first.service_name_ar} • ${captains} كباتن • ${total.toLocaleString("en")} د.ع • ${first.customer_name ?? ""}${orderPerks(orders)}`, { order_id: first.id });
   for (const o of orders) if (o.status === "searching") await dispatchOrder(o.id);
 }
 

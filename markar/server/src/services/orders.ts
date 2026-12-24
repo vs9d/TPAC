@@ -8,7 +8,7 @@ import { captainAcc, post, sys, walletOf } from "./ledger.js";
 import { addPoints, pointsForAmount } from "./loyalty.js";
 import { Effects, notify, notifyAdmins } from "./notify.js";
 import { subscriptionWashDone } from "./commerce.js";
-import { addEvent, broadcastOrder, loadOrder, STATUS_TEXT } from "./orderView.js";
+import { addEvent, broadcastOrder, loadOrder, orderPerks, STATUS_TEXT } from "./orderView.js";
 import { quote, type PaymentMethod } from "./pricing.js";
 import { assertCoverage } from "./zones.js";
 import { emitHelperGone, requestHelper } from "./helpers.js";
@@ -181,7 +181,7 @@ export async function afterPlaced(orderId: string) {
   if (o.status === "awaiting_payment") return;
   if (o.status === "scheduled") {
     const when = new Intl.DateTimeFormat("ar-IQ", { timeZone: "Asia/Baghdad", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(o.scheduled_at));
-    await step(() => notifyAdmins("booking_new", `حجز جديد ${o.order_no}`, `${o.service_name_ar} • ${when} • ${o.captain_name ?? ""}`, { order_id: o.id }));
+    await step(() => notifyAdmins("booking_new", `حجز جديد ${o.order_no}`, `${o.service_name_ar} • ${when} • ${o.captain_name ?? ""}${orderPerks([o])}`, { order_id: o.id }));
     await step(() => notify({ to: { type: "customer", id: o.user_id }, kind: "booking_confirmed", title: "تم تأكيد موعدك ✅",
       body: `غسلتك ${o.service_name_ar} يوم ${when}. سنذكّرك قبل الموعد`, data: { order_id: o.id } }));
     if (o.captain_id) await step(() => {
@@ -191,7 +191,7 @@ export async function afterPlaced(orderId: string) {
     });
     return;
   }
-  await step(() => notifyAdmins("order_new", `طلب جديد ${o.order_no}`, `${o.service_name_ar} • ${o.vehicle_type_ar} • ${o.total.toLocaleString("en")} د.ع • ${o.customer_name ?? ""}`, { order_id: o.id }));
+  await step(() => notifyAdmins("order_new", `طلب جديد ${o.order_no}`, `${o.service_name_ar} • ${o.vehicle_type_ar} • ${o.total.toLocaleString("en")} د.ع • ${o.customer_name ?? ""}${orderPerks([o])}`, { order_id: o.id }));
   await step(() => notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "تم استلام طلبك",
     body: `طلبك ${o.order_no} قيد المعالجة، نبحث الآن عن أقرب كابتن`, data: { order_id: o.id } }));
   await dispatchOrder(orderId);

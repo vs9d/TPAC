@@ -152,10 +152,16 @@ adminRouter.get("/orders", requirePerm("orders.view"), async (req, res) => {
   if (f.from) add("o.created_at >= ?::date", String(f.from));
   if (f.to) add("o.created_at < (?::date + 1)", String(f.to));
   if (f.issue === "1") where.push("o.issue_flag IS NOT NULL");
-  const sql = `FROM orders o JOIN users u ON u.id=o.user_id LEFT JOIN captains c ON c.id=o.captain_id JOIN services s ON s.id=o.service_id WHERE ${where.join(" AND ")}`;
+  const perk = { discount: "(o.promo_discount + o.tier_discount + o.points_discount + o.company_discount) > 0", cashback: "cb.id IS NOT NULL",
+    balance: "o.payment_method = 'wallet'", free: "o.payment_method IN ('credit','subscription')" } as Record<string, string>;
+  if (f.perk === "any") where.push(`(${Object.values(perk).join(" OR ")})`);
+  else if (Object.hasOwn(perk, String(f.perk))) where.push(perk[String(f.perk)]!);
+  const sql = `FROM orders o JOIN users u ON u.id=o.user_id LEFT JOIN captains c ON c.id=o.captain_id JOIN services s ON s.id=o.service_id
+                 LEFT JOIN cashbacks cb ON cb.order_id=o.id LEFT JOIN promo_codes pc ON pc.id=o.promo_id LEFT JOIN wash_credits wc ON wc.id=o.credit_id WHERE ${where.join(" AND ")}`;
   const [rows, total] = await Promise.all([
     q(`SELECT o.id, o.order_no, o.status, o.payment_method, o.payment_status, o.total, o.created_at, o.issue_flag, o.rating,
-              u.name AS customer_name, u.phone AS customer_phone, o.captain_id, c.name AS captain_name, s.name_ar AS service_name_ar, o.vehicle_snapshot, o.scheduled_at
+              u.name AS customer_name, u.phone AS customer_phone, o.captain_id, c.name AS captain_name, s.name_ar AS service_name_ar, o.vehicle_snapshot, o.scheduled_at,
+              o.subtotal, o.promo_discount, o.tier_discount, o.points_discount, o.company_discount, pc.code AS promo_code, wc.source AS credit_source, cb.amount AS cashback_amount, cb.status AS cashback_status
          ${sql} ORDER BY o.created_at DESC LIMIT ${limit} OFFSET ${offset}`, params),
     one(`SELECT count(*)::int n ${sql}`, params),
   ]);
