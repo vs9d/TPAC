@@ -12,6 +12,7 @@ import { getSettings } from "../lib/settings.js";
  * TELEGRAM_BOT_TOKEN for Telegram, GMAIL_USER + GMAIL_APP_PASSWORD (or SMTP_URL) for email.
  */
 export const ALERT_EVENTS: { key: string; ar: string; en: string; telegram: boolean; email: boolean }[] = [
+  { key: "daily_summary", ar: "📊 ملخص الطلبات اليومي", en: "📊 Daily orders summary", telegram: true, email: false },
   { key: "order_new", ar: "طلب جديد", en: "New order", telegram: true, email: false },
   { key: "booking_new", ar: "حجز جديد على الجدول", en: "New booking", telegram: true, email: false },
   { key: "booking_changed", ar: "تعديل موعد حجز", en: "Booking moved", telegram: false, email: false },
@@ -37,12 +38,12 @@ export const ALERT_EVENTS: { key: string; ar: string; en: string; telegram: bool
   { key: "security", ar: "تنبيه أمني", en: "Security alert", telegram: true, email: true },
 ];
 const KIND_ALIAS: Record<string, string> = { chat_block: "chat_report" };
-const ICON: Record<string, string> = { order_new: "🆕", booking_new: "📅", booking_changed: "📅", order_accepted: "✅", order_en_route: "🚗", order_arrived: "📍",
+const ICON: Record<string, string> = { daily_summary: "📊", order_new: "🆕", booking_new: "📅", booking_changed: "📅", order_accepted: "✅", order_en_route: "🚗", order_arrived: "📍",
   order_completed: "✨", order_cancelled: "❌", order_unassigned: "⏳", order_late: "⏰", order_issue: "⚠️", offer_declined: "🙅", offer_expired: "⌛",
   captain_rejects: "🚫", captain_online: "🟢", captain_offline: "🔴", captain_signup: "🧑‍🔧", captain_document: "📄", withdrawal: "💵", cashback_ready: "💸", chat_report: "🚩", support_message: "💬", security: "🛡️" };
 
 type Channel = "telegram" | "email";
-export type AlertsSettings = { telegram_enabled: boolean; telegram_chats: string; telegram_replies?: boolean; email_enabled: boolean; email_to: string;
+export type AlertsSettings = { telegram_enabled: boolean; telegram_chats: string; telegram_replies?: boolean; summary_hour?: number; email_enabled: boolean; email_to: string;
   rejects_count: number; rejects_window_min: number; events: Record<string, { telegram?: boolean; email?: boolean }> };
 
 export const telegramToken = () => (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();

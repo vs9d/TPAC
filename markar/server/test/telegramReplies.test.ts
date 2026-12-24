@@ -95,6 +95,10 @@ describe("answering customers from Telegram", () => {
     await hook({ message_id: 4, from, chat: chat(), text: "بدون رد" });
     await setSetting("alerts", { telegram_replies: false });
     await hook({ ...r, message_id: 5, chat: chat(), text: "والميزة مطفية" });
+    // The summary works on its own, for listed chats only.
+    await hook({ message_id: 6, from, chat: chat(), text: "ملخص" });
+    await hook({ message_id: 7, from, chat: chat(OTHER), text: "ملخص" });
+    expect((await alertWith("📊 ملخص اليوم")).body.chat_id).toBe(CHAT);
     await setSetting("alerts", { telegram_replies: true });
     expect((await thread(c.api)).map((m) => m.body)).toEqual(["سؤال الحماية"]);
     await alertWith("نص أو صورة بس"); await alertWith("ما وصلت لأحد");

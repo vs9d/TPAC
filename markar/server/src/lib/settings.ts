@@ -31,7 +31,7 @@ export type Settings = {
   captain_documents?: { docs: CaptainDoc[] };
   reminders?: { enabled: boolean; default_days: number; min_days: number; max_days: number; hour_from: number; hour_to: number;
     title_ar: string; body_ar: string; title_en: string; body_en: string };
-  alerts?: { telegram_enabled: boolean; telegram_chats: string; telegram_replies?: boolean; email_enabled: boolean; email_to: string; rejects_count: number; rejects_window_min: number;
+  alerts?: { telegram_enabled: boolean; telegram_chats: string; telegram_replies?: boolean; summary_hour?: number; email_enabled: boolean; email_to: string; rejects_count: number; rejects_window_min: number;
     events: Record<string, { telegram?: boolean; email?: boolean }> };
   analytics?: { enabled: boolean; retention_days: number };
   store?: { ios_customer: string; android_customer: string; ios_captain: string; android_captain: string };

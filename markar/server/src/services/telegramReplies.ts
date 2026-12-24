@@ -7,6 +7,7 @@ import { one, q } from "../db/pool.js";
 import { sniff } from "../lib/http.js";
 import { getSettings } from "../lib/settings.js";
 import { alertChats, linkTelegram, telegramApi, telegramCall, telegramToken } from "./alerts.js";
+import { buildSummary, SUMMARY_COMMANDS, summaryAsked } from "./summary.js";
 import { staffReply } from "./support.js";
 
 /*
@@ -25,6 +26,7 @@ export async function ensureTelegramWebhook() {
   try {
     await telegramCall("setWebhook", { url: `${config.publicUrl}/api/telegram/webhook`, secret_token: secret(), allowed_updates: ["message", "channel_post", "my_chat_member"], max_connections: 5 });
     state = { ok: true };
+    await telegramCall("setMyCommands", { commands: SUMMARY_COMMANDS }).catch(() => {}); // the bot's menu; it works without it
   } catch (e: any) { state = { ok: false, error: String(e?.message ?? e).slice(0, 200) }; console.error("[telegram webhook]", state.error); }
 }
 
@@ -61,14 +63,21 @@ async function handle(u: any) {
   await q(`INSERT INTO telegram_chats(chat_id, title, type) VALUES ($1,$2,$3) ON CONFLICT (chat_id) DO UPDATE SET title=EXCLUDED.title, type=EXCLUDED.type, last_at=now()`,
     [chat, nameOf(c), String(c.type ?? "").slice(0, 20)]);
   const a = (await getSettings()).alerts;
-  if (!m?.message_id || m.from?.is_bot || !a?.telegram_enabled || a.telegram_replies === false || !alertChats(a).some((x) => x === chat || (c.username && x.toLowerCase() === `@${String(c.username).toLowerCase()}`))) return;
+  if (!m?.message_id || m.from?.is_bot || !a?.telegram_enabled || !alertChats(a).some((x) => x === chat || (c.username && x.toLowerCase() === `@${String(c.username).toLowerCase()}`))) return;
 
+  const ask = m.reply_to_message ? null : summaryAsked(String(m.text ?? ""));
+  if (ask) {
+    const s = await buildSummary(ask);
+    await say(chat, `📊 ${s.title}\n${s.body}`, m.message_id);
+    return;
+  }
+  if (a.telegram_replies === false) return;
   const to = m.reply_to_message?.message_id
     ? await one<{ user_id: string }>("SELECT user_id FROM telegram_links WHERE chat_id=$1 AND message_id=$2", [chat, m.reply_to_message.message_id]) : null;
   if (!to) {
     // In a group people talk to each other; in the private chat every message is meant for the bot.
     if (c.type === "private" && !String(m.text ?? "").startsWith("/"))
-      await say(chat, "ما وصلت لأحد. حتى ترد على زبون، سوي Reply (رد) على رسالته هنا واكتب جوابك.", m.message_id);
+      await say(chat, "ما وصلت لأحد. حتى ترد على زبون، سوي Reply (رد) على رسالته هنا واكتب جوابك.\nوإذا تريد ملخص الطلبات اكتب: ملخص", m.message_id);
     return;
   }
   // Telegram sends an update again when it's unsure we got it: the first one wins.

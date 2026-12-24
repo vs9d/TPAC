@@ -512,6 +512,19 @@ function AlertsEditor({ draft, setDraft, saved }: { draft: any; setDraft: (d: an
               : <span style={{ color: "var(--danger)" }}>● {L("بعده ما اشتغل", "Not connected yet")}{st.data.replies?.error ? `: ${st.data.replies.error}` : ""}</span>}</div>}</div>
           <Switch on={draft.telegram_replies !== false} onChange={(x) => setDraft({ ...draft, telegram_replies: x })} />
         </div>
+        <div className="row between wrap" style={{ gap: 8 }}>
+          <div className="grow" style={{ minWidth: 200 }}><div className="small bold">📊 {L("ملخص الطلبات اليومي", "Daily orders summary")}</div>
+            <div className="xs muted">{(draft.summary_hour ?? 0) < 6 ? L("يوصلك كل ليلة ملخص اليوم اللي خلص كامل.", "Every night: the full day that just ended.") : L("يوصلك ملخص اليوم لحد هالساعة، والطلبات اللي بعدها ما تنحسب بيه.", "Today up to this hour; later orders aren't in it.")} {L("وبأي وقت اكتب للبوت: ملخص، أو ملخص أمس، أو ملخص الأسبوع، أو ملخص الشهر", "Any time, send the bot /today, /yesterday, /week or /month")}</div></div>
+          <select className="input" style={{ width: "auto" }} value={draft.summary_hour ?? 0} onChange={(e) => setDraft({ ...draft, summary_hour: Number(e.target.value) })} aria-label={L("ساعة الملخص", "Summary hour")}>
+            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h % 12 || 12}:00 {h < 12 ? L("ص", "AM") : L("م", "PM")}{h === 0 ? L(" (نص الليل)", " (midnight)") : ""}</option>)}
+          </select>
+          <Button size="sm" variant="secondary" loading={busy === "summary"} disabled={!ok.telegram} onClick={async () => {
+            if (dirty) { toast.error(L("احفظ التغييرات أول، وبعدها جرّب", "Save your changes first, then test")); return; }
+            setBusy("summary");
+            try { await api.post("/admin/alerts/summary"); toast.success(L("انرسل ملخص اليوم للتيليكرام ✅", "Today's summary sent to Telegram ✅")); }
+            catch (e: any) { toast.error(e.message); } finally { setBusy(null); void st.reload(); }
+          }}>{L("دز ملخص اليوم هسه", "Send today's now")}</Button>
+        </div>
         {chats?.length ? <div className="list">{chats.map((c) => (
           <div key={c.id} className="list-row"><div className="grow"><div className="small bold">{c.title || c.id}</div><div className="xs muted ltr">{c.type === "private" ? L("محادثة خاصة", "Private chat") : L("مجموعة", "Group")} · {c.id}</div></div>
             <Button size="sm" variant="primary" disabled={String(draft.telegram_chats ?? "").includes(c.id)} onClick={() => addChat(c.id)}>{L("إضافة", "Add")}</Button></div>))}</div> : null}

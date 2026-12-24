@@ -31,6 +31,7 @@ import { adminSetHelper, dropSecondCaptain } from "../services/helpers.js";
 import { BUILTIN_SOUNDS, orderPhotos } from "../services/media.js";
 import { listMessages } from "../services/chat.js";
 import { adminSupportRouter } from "../services/support.js";
+import { buildSummary } from "../services/summary.js";
 import { knownTelegramChats, telegramWebhook } from "../services/telegramReplies.js";
 import multer from "multer";
 import { mkdirSync } from "node:fs";
@@ -914,6 +915,15 @@ adminRouter.post("/alerts/test", requirePerm("settings.manage"), async (req, res
   if (!last?.ok) throw bad("send_failed", last?.error ? `ما وصلت: ${last.error}` : "ما وصلت — تأكد إن القناة مفعّلة وبيها محادثة أو إيميل");
   res.json({ ok: true });
 });
+/** Sends today's summary now, to see it before its hour comes. */
+adminRouter.post("/alerts/summary", requirePerm("settings.manage"), async (_req, res) => {
+  if (!telegramToken()) throw bad("not_configured", "ضيف TELEGRAM_BOT_TOKEN بـ Render أولاً");
+  const since = Date.now(), s = await buildSummary("today");
+  await forwardAlert("daily_summary", s.title, s.body, { url: "/admin/orders" }, ["telegram"]);
+  const last = alertStatus().last.telegram;
+  if (!last?.ok || new Date(last.at).getTime() < since) throw bad("send_failed", last && !last.ok ? `ما وصل: ${last.error}` : "ما وصل — تأكد إن التيليكرام مفعّل وبيه محادثة");
+  res.json({ ok: true });
+});
 adminRouter.get("/alerts/telegram/chats", requirePerm("settings.manage"), async (_req, res) => {
   if (!telegramToken()) throw bad("not_configured", "ضيف TELEGRAM_BOT_TOKEN بـ Render أولاً");
   if (telegramWebhook()?.ok) { res.json(await knownTelegramChats()); return; } // the webhook collects them; getUpdates is off then
@@ -1052,7 +1062,7 @@ function checkSetting(key: string, v: any) {
     v.captain_fees = fees.map((x: number) => Math.round(x));
   }
   if (key === "alerts") {
-    num("rejects_count", 2, 50, "عدد الرفض اللي يطلع تنبيه"); num("rejects_window_min", 5, 1440, "خلال كم دقيقة");
+    num("rejects_count", 2, 50, "عدد الرفض اللي يطلع تنبيه"); num("rejects_window_min", 5, 1440, "خلال كم دقيقة"); num("summary_hour", 0, 23, "ساعة الملخص اليومي");
     if (String(v.telegram_chats).length > 500 || String(v.email_to).length > 500) throw bad("setting_range", "القائمة طويلة");
     const mails = String(v.email_to).split(/[\s,;،]+/).filter(Boolean);
     if (mails.some((m) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) || mails.length > 10) throw bad("setting_range", "اكتب إيميلات صحيحة (لحد 10) وافصل بينهن بفارزة");
