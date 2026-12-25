@@ -78,11 +78,14 @@ export function MapView({
     let gone = false;
     void loadTiles().then(() => { if (!gone) L.tileLayer(tiles.url, { maxZoom: 19, attribution: tiles.attr, subdomains: "abc" }).addTo(m); });
     if (interactive) L.control.zoom({ position: document.dir === "rtl" ? "topleft" : "topright" }).addTo(m);
-    m.on("moveend", () => { const c = m.getCenter(); cb.current.onMove?.({ lat: c.lat, lng: c.lng }); });
+    // Only a move by the person counts: laying out the map also fires "moveend", and would put the pin back on the
+    // starting point just after the phone's own location arrived.
+    let resizing = false;
+    m.on("moveend", () => { if (gone || resizing) return; const c = m.getCenter(); cb.current.onMove?.({ lat: c.lat, lng: c.lng }); });
     m.on("click", (e: L.LeafletMouseEvent) => cb.current.onMapClick?.({ lat: e.latlng.lat, lng: e.latlng.lng }));
     map.current = m;
     if (mapRef) mapRef.current = m;
-    const ro = new ResizeObserver(() => m.invalidateSize());
+    const ro = new ResizeObserver(() => { resizing = true; try { m.invalidateSize(); } finally { resizing = false; } });
     ro.observe(el.current);
     return () => { gone = true; ro.disconnect(); m.remove(); map.current = null; layers.current.markers.clear(); layers.current.lines.clear(); layers.current.polys.clear(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
