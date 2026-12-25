@@ -9,7 +9,7 @@ import { hashPassword, humanCode, verifyPassword } from "../lib/crypto.js";
 import { adminLoginFailures, logSecurity } from "../services/security.js";
 import { AppError, bad, notFound, unauthorized } from "../lib/errors.js";
 import { normalizeIraqiPhone } from "../lib/phone.js";
-import { getSettings } from "../lib/settings.js";
+import { getSettings, type Settings } from "../lib/settings.js";
 import { parse, z, zLat, zLng } from "../lib/validate.js";
 import { linkPendingGifts } from "../services/commerce.js";
 import { pushPublicKey } from "../services/notify.js";
@@ -46,6 +46,17 @@ function mapTiles() {
   return { tile_url: url, attribution };
 }
 
+/** The first-wash pop-up. The discount comes from the code itself, and an expired or used-up code hides the pop-up. */
+async function welcomeOffer(s: Settings) {
+  const w = s.welcome_offer;
+  if (!w?.enabled || !w.code.trim()) return null;
+  const p = await one(`SELECT code, kind, value, max_discount, min_order, first_order_only FROM promo_codes
+    WHERE upper(code)=upper($1) AND is_active AND owner_user_id IS NULL AND reward='discount' AND (starts_at IS NULL OR starts_at <= now())
+      AND (ends_at IS NULL OR ends_at > now()) AND (max_uses IS NULL OR used_count < max_uses)`, [w.code.trim()]);
+  return p ? { code: p.code, kind: p.kind, value: Number(p.value), max_discount: p.max_discount, min_order: p.min_order, first_order_only: !!p.first_order_only,
+    title_ar: w.title_ar, title_en: w.title_en, text_ar: w.text_ar, text_en: w.text_en } : null;
+}
+
 publicRouter.get("/config", async (_req, res) => {
   const s = await getSettings();
   res.json({
@@ -56,6 +67,7 @@ publicRouter.get("/config", async (_req, res) => {
     store: s.store ?? null,
     order_note: s.order_note?.enabled && (s.order_note.text_ar || s.order_note.text_en) ? { text_ar: s.order_note.text_ar, text_en: s.order_note.text_en } : null,
     home_hero: s.home_hero ?? null,
+    welcome_offer: await welcomeOffer(s),
     vehicle_fields: await vehicleFields(),
     captain_documents: s.captain_documents?.docs ?? [],
     loyalty: { point_value_iqd: s.loyalty.point_value_iqd, max_redeem_percent: s.loyalty.max_redeem_percent, min_redeem_points: s.loyalty.min_redeem_points, enabled: s.loyalty.enabled },

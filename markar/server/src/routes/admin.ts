@@ -682,7 +682,8 @@ crud("promo-codes", "promo_codes", "catalog.manage", [
   { name: "kind", schema: z.enum(["percent", "fixed"]) }, { name: "value", schema: z.coerce.number().positive() }, { name: "max_discount", schema: opt(z.coerce.number().int()) },
   { name: "min_order", schema: z.coerce.number().int().min(0) }, { name: "max_uses", schema: opt(z.coerce.number().int().min(1)) },
   { name: "per_user_limit", schema: z.coerce.number().int().min(1) }, { name: "starts_at", schema: opt(ts) }, { name: "ends_at", schema: opt(ts) },
-  { name: "is_active", schema: z.boolean() }, { name: "reward", schema: z.enum(["discount", "cashback"]).default("discount") }], {
+  { name: "is_active", schema: z.boolean() }, { name: "reward", schema: z.enum(["discount", "cashback"]).default("discount") },
+  { name: "first_order_only", schema: z.boolean().optional() }], {
   where: "owner_user_id IS NULL",
   check: (r) => {
     if (r.kind === "percent" && Number(r.value) > 100) throw bad("promo_value", "النسبة لازم تكون من 1 إلى 100");
@@ -1130,6 +1131,12 @@ function checkSetting(key: string, v: any) {
     }
   }
   if (key === "order_note" && (String(v.text_ar ?? "").length > 300 || String(v.text_en ?? "").length > 300)) throw bad("setting_range", "الملاحظة لازم تكون أقل من 300 حرف");
+  if (key === "welcome_offer") {
+    v.code = String(v.code ?? "").trim().toUpperCase();
+    if (v.enabled && !v.code) throw bad("setting_range", "اكتب كود الخصم اللي يطلع بالنافذة");
+    for (const k of ["title_ar", "title_en"]) if (String(v[k] ?? "").length > 60) throw bad("setting_range", "العنوان لازم يكون أقل من 60 حرف");
+    for (const k of ["text_ar", "text_en"]) if (String(v[k] ?? "").length > 200) throw bad("setting_range", "النص لازم يكون أقل من 200 حرف");
+  }
   if (key === "home_hero") {
     if (v.image_url && !/^\/uploads\/public\/images\/[\w-]+\.(jpe?g|png|webp)$/.test(v.image_url) && !/^https:\/\/\S+$/.test(v.image_url)) throw bad("setting_range", "رابط الصورة غير صحيح");
     for (const k of ["title_ar", "title_en", "subtitle_ar", "subtitle_en"]) if (String(v[k] ?? "").length > 80) throw bad("setting_range", "النص لازم يكون أقل من 80 حرف");

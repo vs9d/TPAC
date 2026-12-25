@@ -1545,3 +1545,17 @@ html.app-ui input, html.app-ui textarea, html.app-ui [contenteditable="true"], h
 .place-hit { width: 100%; text-align: start; font: inherit; color: inherit; cursor: pointer; padding: 10px 12px; border: 1.5px solid var(--border); }
 .place-hit.on { border-color: var(--sun-500); background: var(--sun-50); }
 .chip-x { all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 24px; height: 24px; margin-inline-start: 4px; }
+
+/* first-wash offer */
+.welcome-offer { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px 22px; background: rgba(8,8,10,.55); backdrop-filter: blur(3px); animation: fade .2s; }
+.welcome-offer .box { position: relative; width: min(360px, 100%); max-height: 100%; overflow: auto; background: var(--surface); border-radius: 28px; box-shadow: var(--sh-3); text-align: center; animation: pop .35s var(--ease); }
+.welcome-offer .top { background: #feca02; color: #151517; padding: 28px 20px 34px; border-radius: 28px 28px 50% 50% / 28px 28px 34px 34px; }
+.welcome-offer .top h2 { font-size: 22px; margin: 0; }
+.welcome-offer .big { font-size: 68px; line-height: 1.05; font-weight: 800; letter-spacing: -2px; margin-top: 6px; }
+.welcome-offer .big.amount { font-size: 42px; letter-spacing: 0; }
+.welcome-offer .off { font-weight: 700; font-size: 18px; }
+.welcome-offer .wm { display: block; width: 104px; margin: 0 auto 16px; }
+.welcome-offer .body { padding: 18px 20px 20px; display: grid; gap: 14px; }
+.welcome-offer .code { justify-self: center; border: 2px dashed #d9ac00; background: #fff8dc; color: #151517; border-radius: 14px; padding: 9px 26px; font-weight: 800; font-size: 22px; letter-spacing: 4px; }
+.welcome-offer .x { position: absolute; top: 12px; inset-inline-end: 12px; width: 38px; height: 38px; border-radius: 50%; border: 0; background: rgba(21,21,23,.1); color: #151517; display: grid; place-items: center; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .welcome-offer, .welcome-offer .box { animation: none; } }

@@ -129,7 +129,7 @@ customerRouter.get("/home", async (req, res) => {
     q("SELECT count(*)::int n FROM wash_credits WHERE user_id=$1 AND status='available' AND (expires_at IS NULL OR expires_at > now())", [id]),
     q("SELECT count(*)::int n FROM gifts g JOIN users u ON u.phone=g.recipient_phone WHERE u.id=$1 AND g.status='pending'", [id]),
     q("SELECT count(*)::int n FROM notifications WHERE recipient_type='customer' AND recipient_id=$1 AND read_at IS NULL", [id]),
-    q("SELECT max(completed_at) AS at, count(*)::int AS n FROM orders WHERE user_id=$1 AND status='closed'", [id]),
+    q("SELECT max(completed_at) FILTER (WHERE status='closed') AS at, (count(*) FILTER (WHERE status='closed'))::int AS n, (count(*) FILTER (WHERE status<>'cancelled'))::int AS placed FROM orders WHERE user_id=$1", [id]),
   ]);
   const activeOrders = await Promise.all(active.map(async (a) => forAudience(await loadOrder(pool, a.id), "customer")));
   const st = (await getSettings()).stamps;
@@ -140,7 +140,7 @@ customerRouter.get("/home", async (req, res) => {
     service_name_ar: stampRow.name_ar, service_name_en: stampRow.name_en } : null;
   const reminder = activeOrders.length ? null : await homeReminder(id).catch(() => null);
   res.json({ me, activeOrders, stamps, recent, subscriptions: subs, credits: credits[0].n, pendingGifts: gifts[0].n, unread: unread[0].n,
-    lastWashAt: last[0].at, washesDone: last[0].n, reminder });
+    lastWashAt: last[0].at, washesDone: last[0].n, ordersPlaced: last[0].placed, reminder });
 });
 
 // ---------------------------------------------------------------- vehicles

@@ -140,6 +140,7 @@ export async function quote(db: Db, userId: string, input: QuoteInput, lock = fa
     if (subtotal < p.min_order) throw bad("promo_min_order", `الحد الأدنى للطلب لهذا الكود ${p.min_order.toLocaleString("en")} د.ع`);
     const used = await one<{ n: number }>("SELECT count(*)::int n FROM promo_redemptions WHERE promo_id=$1 AND user_id=$2 AND reversed_at IS NULL", [p.id, userId], db);
     if ((used?.n ?? 0) >= p.per_user_limit) throw bad("promo_used", "استخدمت هذا الكود مسبقاً");
+    if (p.first_order_only && await one("SELECT 1 FROM orders WHERE user_id=$1 AND status<>'cancelled' LIMIT 1", [userId], db)) throw bad("promo_first_only", "هذا الكود لأول غسلة بس");
     if (p.reward === "cashback") {
       // Worked out on what is left to pay after the other discounts (points are taken off below).
       cashbackPromo = p;

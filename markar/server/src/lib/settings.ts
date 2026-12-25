@@ -23,6 +23,7 @@ export type Settings = {
   companies: { auto_invoice: boolean };
   support: { phone: string; whatsapp: string; email: string; hours_ar: string; hours_en: string; chat_enabled?: boolean; chat_welcome_ar?: string; chat_welcome_en?: string };
   order_note?: { enabled: boolean; text_ar: string; text_en: string };
+  welcome_offer?: { enabled: boolean; code: string; title_ar: string; title_en: string; text_ar: string; text_en: string };
   home_hero?: { image_url: string; title_ar: string; title_en: string; subtitle_ar: string; subtitle_en: string };
   two_captains?: { helper_share_percent: number };
   family?: { enabled: boolean; max_cars: number; max_captains: number; captain_fees: number[] };

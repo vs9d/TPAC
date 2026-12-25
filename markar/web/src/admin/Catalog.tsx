@@ -39,8 +39,9 @@ export function PromoCodes() {
       { name: "value", label: L("القيمة", "Value"), type: "number", required: true }, { name: "max_discount", label: L("أقصى خصم (د.ع)", "Max discount"), type: "number", nullable: true },
       { name: "min_order", label: L("أقل مبلغ طلب", "Min order"), type: "number" }, { name: "max_uses", label: L("الحد الأقصى للاستخدام", "Max uses"), type: "number", nullable: true },
       { name: "per_user_limit", label: L("لكل زبون", "Per customer"), type: "number", default: 1 }, { name: "starts_at", label: L("يبدأ", "Starts"), type: "date", nullable: true }, { name: "ends_at", label: L("ينتهي", "Ends"), type: "date", nullable: true },
+      { name: "first_order_only", label: L("لأول غسلة بس (زبون ما طلب قبل)", "First wash only (never ordered before)"), type: "bool" },
       { name: "is_active", label: L("مفعّل", "Active"), type: "bool" }]}
-    columns={[{ label: L("الكود", "Code"), render: (r) => <b className="ltr">{r.code}</b> }, { label: L("الخصم", "Discount"), render: (r) => <>{r.kind === "percent" ? `${Number(r.value)}%` : money(r.value)} {r.reward === "cashback" && <Badge tone="aqua">{L("كاش باك", "Cashback")}</Badge>}</> },
+    columns={[{ label: L("الكود", "Code"), render: (r) => <><b className="ltr">{r.code}</b> {r.first_order_only && <Badge tone="gold">{L("أول غسلة", "First wash")}</Badge>}</> }, { label: L("الخصم", "Discount"), render: (r) => <>{r.kind === "percent" ? `${Number(r.value)}%` : money(r.value)} {r.reward === "cashback" && <Badge tone="aqua">{L("كاش باك", "Cashback")}</Badge>}</> },
       { label: L("الاستخدام", "Used"), render: (r) => <span className="num">{r.used_count ?? 0}{r.max_uses ? ` / ${r.max_uses}` : ""}</span> },
       { label: L("الفترة", "Period"), render: (r) => <span className="xs">{r.starts_at ? date(r.starts_at) : "—"} → {r.ends_at ? date(r.ends_at) : "∞"}</span> }, { label: L("الحالة", "Status"), render: (r) => <OnOff on={r.is_active} /> }]} />;
 }

@@ -9,6 +9,7 @@ import { BAGHDAD, locate, MapView, type LatLng } from "../shared/map";
 import { Badge, Button, Empty, ErrorBox, Field, Sheet, Skeleton, Switch, useToast } from "../shared/ui";
 import { api, priceOf, useData } from "./ctx";
 import { AreaWait, BranchSoon, canWait } from "./BranchSoon";
+import { savedPromo, savePromo } from "./WelcomeOffer";
 import { getPlace, setPlace } from "./Home";
 import { Page } from "./Shell";
 import { slotLabel, WhenStep } from "./Schedule";
@@ -381,8 +382,8 @@ function PaymentStep({ vehicle, serviceId, addons, two = false, spot, addressTex
   const [gateway, setGateway] = useState<string>("");
   const [subscriptionId, setSub] = useState<string | null>(null);
   const [creditId, setCredit] = useState<string | null>(null);
-  const [promo, setPromo] = useState("");
-  const [promoApplied, setPromoApplied] = useState<string | null>(null);
+  const [promo, setPromo] = useState(savedPromo() ?? ""); // «احجز بالخصم» on the welcome offer brings its code along
+  const [promoApplied, setPromoApplied] = useState<string | null>(savedPromo());
   const [usePoints, setUsePoints] = useState(false);
   const [quote, setQuote] = useState<any>(null);
   const [qErr, setQErr] = useState<string | null>(null);
@@ -421,7 +422,7 @@ function PaymentStep({ vehicle, serviceId, addons, two = false, spot, addressTex
     setQErr(null);
     api.post("/customer/quote", { vehicleId: vehicle.id, serviceId, addonIds: addons, paymentMethod: method === "gateway" ? "gateway" : method,
       promoCode: promoApplied, pointsToUse: pointsToUse || undefined, subscriptionId, creditId, secondCaptain: two || undefined, lat: spot.lat, lng: spot.lng })
-      .then(setQuote).catch((e) => { setQErr(e.message); if (e.code?.startsWith("promo")) setPromoApplied(null); if (e.code?.startsWith("points")) setUsePoints(false); });
+      .then(setQuote).catch((e) => { setQErr(e.message); if (e.code?.startsWith("promo")) { toast.error(e.message); savePromo(null); setPromoApplied(null); } if (e.code?.startsWith("points")) setUsePoints(false); });
   }, [method, promoApplied, usePoints, subscriptionId, creditId]);
 
   const prepaid = method === "subscription" || method === "credit" || method === "company";
@@ -434,6 +435,7 @@ function PaymentStep({ vehicle, serviceId, addons, two = false, spot, addressTex
         subscriptionId: method === "subscription" ? subscriptionId : null, creditId: method === "credit" ? creditId : null, scheduledAt: when ?? null,
         secondCaptain: two || undefined },
         { "Idempotency-Key": `${clientKey}${when ? `-${when}` : ""}` });
+      savePromo(null);
       onPlaced(r);
     } catch (e: any) {
       toast.error(e.message);
@@ -501,7 +503,7 @@ function PaymentStep({ vehicle, serviceId, addons, two = false, spot, addressTex
       {!prepaid && <div className="card stack-sm">
         <div className="row">
           <input className="input grow" placeholder={L("كود الخصم", "Promo code")} value={promo} onChange={(e) => setPromo(e.target.value.toUpperCase())} style={{ minHeight: 42 }} />
-          {promoApplied ? <Button size="sm" variant="soft-danger" onClick={() => { setPromoApplied(null); setPromo(""); }}>{L("إزالة", "Remove")}</Button>
+          {promoApplied ? <Button size="sm" variant="soft-danger" onClick={() => { savePromo(null); setPromoApplied(null); setPromo(""); }}>{L("إزالة", "Remove")}</Button>
             : <Button size="sm" variant="secondary" disabled={promo.length < 3} onClick={() => setPromoApplied(promo)}>{L("تطبيق", "Apply")}</Button>}
         </div>
         {me?.points_balance > 0 && <div className="row">

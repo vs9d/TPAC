@@ -13,6 +13,7 @@ export type Config = { gateways: { key: string; name_ar: string; name_en: string
   booking?: { enabled: boolean; days_ahead: number; change_until_min: number; cancel_until_min: number }; dispatch_mode?: string; wheel?: { enabled: boolean }; reminders?: { enabled: boolean }; instant?: { enabled: boolean; message_ar: string; message_en: string };
   family?: { enabled: boolean; max_cars: number; max_captains: number; captain_fees: number[] };
   photos?: { enabled: boolean; show_to_customer: boolean }; sounds?: any; push?: { apns: boolean; fcm: boolean };
+  welcome_offer?: { code: string; kind: "percent" | "fixed"; value: number; title_ar: string; title_en: string; text_ar: string; text_en: string } | null;
   order_note?: { text_ar: string; text_en: string } | null; home_hero?: { image_url: string; title_ar: string; title_en: string; subtitle_ar: string; subtitle_en: string } | null };
 
 type Area = { lat: number; lng: number; branch: number | null };

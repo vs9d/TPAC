@@ -14,6 +14,7 @@ import { clock, countdown, dayName, dayNum, monthName } from "./Schedule";
 import { StampCard } from "./Stamps";
 import { AreaWait, BranchSoon, canWait } from "./BranchSoon";
 import { CustomerAvatar } from "./Avatar";
+import { WelcomeOffer } from "./WelcomeOffer";
 
 export type PickedPlace = { lat: number; lng: number; title: string; addressText?: string | null; notes?: string | null };
 export const PLACE_KEY = "markar.place";
@@ -79,6 +80,7 @@ export function Home() {
 
   return (
     <>
+      <WelcomeOffer offer={config?.welcome_offer} first={guest || data?.ordersPlaced === 0} />
       <div className={`home-mini ${pastHero ? "on" : ""}`} aria-hidden={!pastHero}>
         <Link to="/profile" className="avatar-link" tabIndex={pastHero ? 0 : -1} aria-label={L("حسابي", "Account")}><CustomerAvatar me={me ?? { name: firstName }} /></Link>
         <button className="home-mini-logo" tabIndex={pastHero ? 0 : -1} onClick={() => scrollTo({ top: 0, behavior: "smooth" })} aria-label={L("للأعلى", "Back to top")}><img src="/img/wordmark.png" alt="mrcar" /></button>
