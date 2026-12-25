@@ -8,7 +8,7 @@ import { L, money, num, pick } from "../shared/i18n";
 import { BAGHDAD, locate, MapView, type LatLng } from "../shared/map";
 import { Badge, Button, Empty, ErrorBox, Field, Sheet, Skeleton, Switch, useToast } from "../shared/ui";
 import { api, priceOf, useData } from "./ctx";
-import { BranchSoon } from "./BranchSoon";
+import { AreaWait, BranchSoon } from "./BranchSoon";
 import { getPlace, setPlace } from "./Home";
 import { Page } from "./Shell";
 import { slotLabel, WhenStep } from "./Schedule";
@@ -344,7 +344,7 @@ function LocationStep({ spot, setSpot, addressText, setAddressText, notes, setNo
         <button className="btn secondary sm" style={{ position: "absolute", bottom: 12, insetInlineEnd: 12, zIndex: 600, boxShadow: "var(--sh-2)" }} onClick={findMe}><Crosshair size={16} />{L("موقعي", "My location")}</button>
       </div>
       <div className="small muted center">{L("حرّك الخريطة لوضع الدبوس فوق سيارتك تماماً", "Move the map so the pin sits on your car")}</div>
-      {coverage && !coverage.ok && (coverage.code === "branch_soon" ? <BranchSoon coverage={coverage} /> : <ErrorBox message={coverage.message} />)}
+      {coverage && !coverage.ok && (coverage.code === "branch_soon" ? <BranchSoon coverage={coverage} /> : coverage.code === "out_of_coverage" ? <AreaWait coverage={coverage} at={spot} /> : <ErrorBox message={coverage.message} />)}
       {(saved.data?.length ?? 0) > 0 && (
         <div className="chips">{saved.data!.map((a) => (
           <button key={a.id} className="chip" onClick={() => { setSpot({ lat: a.lat, lng: a.lng }); setAddressText(a.address_text ?? ""); setNotes(a.notes ?? ""); setMapKey(a.id); }}>

@@ -12,7 +12,7 @@ import { Button, ErrorBox, Ring, Skeleton } from "../shared/ui";
 import { api, instantMessage, instantOff, priceOf, sock, useData } from "./ctx";
 import { clock, countdown, dayName, dayNum, monthName } from "./Schedule";
 import { StampCard } from "./Stamps";
-import { BranchSoon } from "./BranchSoon";
+import { AreaWait, BranchSoon } from "./BranchSoon";
 import { CustomerAvatar } from "./Avatar";
 
 export type PickedPlace = { lat: number; lng: number; title: string; addressText?: string | null; notes?: string | null };
@@ -112,6 +112,7 @@ export function Home() {
           <span className="xs muted" style={{ paddingInlineEnd: 6 }}>{L("تغيير", "Change")}</span>
         </button>
         {coverage?.code === "branch_soon" && <div style={{ marginTop: 10 }}><BranchSoon coverage={coverage} /></div>}
+        {coverage?.code === "out_of_coverage" && place && <div style={{ marginTop: 10 }}><AreaWait coverage={coverage} at={place} /></div>}
 
         <button className="book-hero rise" style={{ marginTop: 14 }} onClick={() => nav(chosen ? `/order?service=${chosen}` : "/order")}>
           <img className="photo" src={hero?.image_url || PHOTOS.book} alt="" />

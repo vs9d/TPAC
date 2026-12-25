@@ -1,3 +1,4 @@
+import { announceAreasSafely, waitingAreas } from "../services/areaWaitlist.js";
 import { familySummary } from "../services/family.js";
 import { reminderStats } from "../services/reminders.js";
 import { captainsForOrder } from "../services/assign.js";
@@ -550,6 +551,11 @@ adminRouter.get("/zones", async (req, res) => {
                            (SELECT name_ar FROM branches b WHERE b.id=z.branch_id) AS branch_name_ar
                       FROM zones z WHERE ($1::int IS NULL OR z.branch_id = $1) ORDER BY z.id`, [bid(req)]));
 });
+// Places outside the service area where customers asked to be told («بلّغني»).
+adminRouter.get("/zones/waiting", requirePerm("zones.manage"), async (req, res) => {
+  // They belong to no branch yet: only the head office sees them.
+  res.json(bid(req) == null ? await waitingAreas() : []);
+});
 // Neighbourhoods by name, with their boundary, to make a zone of.
 adminRouter.get("/zones/search", requirePerm("zones.manage"), async (req, res) => {
   const b = parse(z.object({ q: z.string().trim().min(2).max(80), lat: z.coerce.number().min(-90).max(90).optional(), lng: z.coerce.number().min(-180).max(180).optional() }), req.query);
@@ -590,15 +596,22 @@ async function saveZone(req: Request, id: number | null) {
     return z;
   });
 }
-adminRouter.post("/zones", requirePerm("zones.manage"), async (req, res) => res.status(201).json(await saveZone(req, null)));
-adminRouter.put("/zones/:id", requirePerm("zones.manage"), async (req, res) => res.json(await saveZone(req, Number(String(req.params.id)))));
+adminRouter.post("/zones", requirePerm("zones.manage"), async (req, res) => {
+  const z = await saveZone(req, null);
+  res.status(201).json({ ...z, notified: await announceAreasSafely() });
+});
+adminRouter.put("/zones/:id", requirePerm("zones.manage"), async (req, res) => {
+  const z = await saveZone(req, Number(String(req.params.id)));
+  res.json({ ...z, notified: await announceAreasSafely() });
+});
 adminRouter.delete("/zones/:id", requirePerm("zones.manage"), async (req, res) => {
   await scopeZone(req, Number(String(req.params.id)));
   const used = await one("SELECT 1 FROM orders WHERE zone_id=$1 LIMIT 1", [String(req.params.id)]);
   if (used) { await q("UPDATE zones SET is_active=false WHERE id=$1", [String(req.params.id)]); }
   else await q("DELETE FROM zones WHERE id=$1", [String(req.params.id)]);
   await audit(pool, req, "zone.delete", "zone", String(req.params.id));
-  res.json({ ok: true, deactivated: !!used });
+  // Taking away a blocked area can open the place under it.
+  res.json({ ok: true, deactivated: !!used, notified: await announceAreasSafely() });
 });
 
 // ------------------------------------------------- generic managed content

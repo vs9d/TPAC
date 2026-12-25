@@ -25,6 +25,7 @@ import { spin, wheelState } from "../services/wheel.js";
 import { customerCompanyRouter, MY_VEHICLE } from "../services/company.js";
 import { branchAt, coverageAt } from "../services/zones.js";
 import { joinWaitlist } from "../services/branches.js";
+import { joinArea, myAreas } from "../services/areaWaitlist.js";
 import { refreshPayment, startPayment, startTopup } from "../services/payments/index.js";
 import { quote } from "../services/pricing.js";
 import { cancelFamily, createFamily, familyFor, quoteFamily } from "../services/family.js";
@@ -78,6 +79,7 @@ customerRouter.post("/me/delete", async (req, res) => {
     await q("UPDATE customer_vehicles SET deleted_at=now(), is_default=false, plate=NULL WHERE user_id=$1 AND deleted_at IS NULL", [id], c);
     await q("UPDATE addresses SET deleted_at=now() WHERE user_id=$1 AND deleted_at IS NULL", [id], c);
     await q("DELETE FROM push_subscriptions WHERE subject_type='customer' AND subject_id=$1", [id], c);
+    await q("DELETE FROM area_waitlist WHERE user_id=$1", [id], c);
     await q("UPDATE customer_subscriptions SET auto_renew=false WHERE user_id=$1", [id], c);
     await q("UPDATE sessions SET revoked_at=now() WHERE subject_type='customer' AND subject_id=$1 AND revoked_at IS NULL", [id], c);
     await q("UPDATE app_events SET user_id=NULL, device=NULL, lat=NULL, lng=NULL WHERE user_id=$1", [id], c);
@@ -216,6 +218,13 @@ const orderBase = {
 // «سجلني»: tell me when mrcar opens in my city.
 customerRouter.post("/branches/:id/waitlist", async (req, res) => {
   res.json(await joinWaitlist(uid(req), parse(z.coerce.number().int().positive(), req.params.id)));
+});
+
+// «بلّغني إذا وصلتوا لمنطقتي»: tell me when this place is covered.
+customerRouter.get("/areas/waitlist", async (req, res) => { res.json(await myAreas(uid(req))); });
+customerRouter.post("/areas/waitlist", async (req, res) => {
+  const b = parse(z.object({ lat: zLat, lng: zLng }), req.body);
+  res.json(await joinArea(uid(req), b.lat, b.lng));
 });
 
 customerRouter.post("/quote", async (req, res) => {

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent } from "react";
-import { Ban, MapPinned, Pencil, Plus, Search, Trash2, Undo2, X } from "lucide-react";
+import { Ban, BellRing, MapPinned, Pencil, Plus, Search, Trash2, Undo2, X } from "lucide-react";
 import { useLoad } from "../shared/hooks";
 import { L, pick } from "../shared/i18n";
 import { BAGHDAD, MapView, zoneShapes, type MapMarker, type MapPolygon } from "../shared/map";
@@ -19,6 +19,16 @@ const circle = (lat: number, lng: number, m: number): [number, number][] => Arra
   const t = (i / 24) * 2 * Math.PI;
   return [Number((lat + (Math.sin(t) * m) / 111320).toFixed(6)), Number((lng + (Math.cos(t) * m) / (111320 * Math.cos((lat * Math.PI) / 180))).toFixed(6))];
 });
+
+const inside = (p: { lat: number; lng: number }, poly: [number, number][]) => {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [a, b] = poly[i], [c, d] = poly[j];
+    if (b > p.lng !== d > p.lng && p.lat < ((c - a) * (p.lng - b)) / (d - b) + a) hit = !hit;
+  }
+  return hit;
+};
+const told = (r: any) => (r?.notified ? L(` ووصل إشعار لـ ${r.notified} زبون`, ` and ${r.notified} waiting customers were notified`) : "");
 
 /** Finds an area by name; the page shows it on the map and offers what to do with it. */
 function AreaSearch({ near, picked, onPick }: { near: () => { lat: number; lng: number }; picked: Place | null; onPick: (p: Place | null) => void }) {
@@ -54,6 +64,8 @@ function AreaSearch({ near, picked, onPick }: { near: () => { lat: number; lng: 
 export function Zones() {
   const { data, error, reload } = useLoad<Zone[]>(api, "/admin/zones");
   const captains = useLoad<any[]>(api, "/admin/captains?status=active");
+  // Customers outside the service area who asked to be told («بلّغني»).
+  const waiting = useLoad<{ id: string; lat: number; lng: number }[]>(api, "/admin/zones/waiting");
   const { reloadCatalog, can } = useAdmin();
   const branches = useLoad<any[]>(api, can("branches.manage") ? "/admin/branches" : null);
   const [edit, setEdit] = useState<Zone | null>(null);
@@ -75,7 +87,10 @@ export function Zones() {
     ...(edit ? zoneShapes({ ...edit, id: "edit" }, { color: edit.kind === "blocked" ? "#e0464c" : "#d98a00", blocked: edit.kind === "blocked" }) : []),
     ...(shape ? [{ id: "found", points: shape, color: "#d98a00" }] : []),
   ], [data, edit, shape]);
-  const markers = useMemo<MapMarker[]>(() => (drawn ? edit!.polygon : []).map(([lat, lng], i) => ({ id: `v${i}`, kind: "me", lat, lng })), [edit?.polygon, drawn]);
+  const markers = useMemo<MapMarker[]>(() => [...(waiting.data ?? []).map((w): MapMarker => ({ id: `w${w.id}`, kind: "customer", lat: w.lat, lng: w.lng, title: L("زبون ينتظر نوصل لمنطقته", "A customer waiting for coverage") })),
+    ...(drawn ? edit!.polygon : []).map(([lat, lng], i): MapMarker => ({ id: `v${i}`, kind: "me", lat, lng }))], [edit?.polygon, drawn, waiting.data]);
+  const here = (shapes: [number, number][][]) => (waiting.data ?? []).filter((w) => shapes.some((s) => s.length > 2 && inside(w, s))).length;
+  const waitingIn = edit ? (edit.kind === "service" && edit.is_active && edit.accepting_orders ? here([edit.polygon, ...(edit.areas ?? []).map((a) => a.polygon)]) : 0) : shape ? here([shape]) : 0;
   const lines = shape ? [{ id: "found", points: [...shape, shape[0]], color: "#d98a00", weight: 3 }] : edit && edit.polygon.length >= 2 && edit.polygon.length < 3 ? [{ id: "draft", points: edit.polygon, color: "#d98a00", dashed: true, weight: 3 }] : [];
 
   const save = async () => {
@@ -85,8 +100,8 @@ export function Zones() {
       const body = { ...edit, required_captains: Number(edit.required_captains) || 0, hours: edit.hours ?? null };
       delete (body as any).id; delete (body as any).captains_count; delete (body as any).created_at; delete (body as any).min_lat; delete (body as any).max_lat; delete (body as any).min_lng; delete (body as any).max_lng; delete (body as any).branch_name_ar;
       if (!can("branches.manage")) delete (body as any).branch_id;
-      if (edit.id) await api.put(`/admin/zones/${edit.id}`, body); else await api.post("/admin/zones", body);
-      toast.success(L("حُفظت المنطقة", "Zone saved")); setEdit(null); void reload(); reloadCatalog();
+      const r = edit.id ? await api.put(`/admin/zones/${edit.id}`, body) : await api.post("/admin/zones", body);
+      toast.success(L("حُفظت المنطقة", "Zone saved") + told(r)); setEdit(null); void reload(); void waiting.reload(); reloadCatalog();
     } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
   };
 
@@ -135,6 +150,7 @@ export function Zones() {
                   })}</div>
                 </Field>
               </>}
+              {waitingIn > 0 && <div className="card flat row small"><BellRing size={16} style={{ flex: "none" }} /><span>{L(`${waitingIn} زبون ينتظر هنا. من تحفظ وتصير المنطقة تستقبل طلبات، يوصلهم إشعار «مركار وصل لمنطقتك».`, `${waitingIn} customers are waiting here. They are notified once you save and the zone takes orders.`)}</span></div>}
               <div className="row">
                 <Button className="grow" variant="primary" loading={busy} disabled={edit.polygon.length < 3 || edit.name_ar.trim().length < 2 || edit.name_en.trim().length < 2} onClick={save}>{L("حفظ", "Save")}</Button>
                 <Button variant="secondary" onClick={() => setEdit(null)}>{L("إلغاء", "Cancel")}</Button>
@@ -148,6 +164,7 @@ export function Zones() {
               {place && shape && <>
                 {!place.polygon && <Field label={L(`حجم المنطقة: ${radius} متر من المركز`, `Size: ${radius} m from the centre`)} hint={L("الخرائط ما بيها حدود لهالمنطقة، فحددناها بدائرة. كبّرها أو صغّرها.", "The map has no boundary for this area, so it's a circle. Make it bigger or smaller.")}>
                   <input type="range" min={300} max={4000} step={100} value={radius} onChange={(e) => setRadius(Number(e.target.value))} style={{ width: "100%" }} /></Field>}
+                {waitingIn > 0 && <div className="row small"><BellRing size={16} style={{ flex: "none" }} /><span>{L(`${waitingIn} زبون ينتظر بهالمنطقة`, `${waitingIn} customers are waiting in this area`)}</span></div>}
                 <Button block variant="primary" icon={<Plus size={16} />} onClick={() => open({ ...blank(), name_ar: place.name_ar, name_en: place.name_en, governorate: place.governorate || "بغداد", polygon: shape })}>{L(`سوّي زون خاص لـ«${place.name_ar}»`, `New zone for ${place.name_en}`)}</Button>
                 {!!data?.length && <div className="row">
                   <select className="input grow" value={target} onChange={(e) => setTarget(e.target.value)} aria-label={L("أضفها لزون موجود", "Add to an existing zone")}>
@@ -158,6 +175,9 @@ export function Zones() {
                 </div>}
               </>}
             </div>
+            {!!waiting.data?.length && <div className="card row" style={{ padding: 12 }}><BellRing size={18} style={{ flex: "none" }} /><span className="small grow"><b>{L(`${waiting.data.length} طلب «بلّغني» من مناطق غير مدعومة`, `${waiting.data.length} requests from areas you don't cover`)}</b>
+              <span className="xs muted" style={{ display: "block" }}>{L("أماكنهم على الخريطة بالدبابيس. من تضيف منطقتهم يوصلهم إشعار وحده.", "They are the pins on the map. Add their area and they are notified automatically.")}</span></span>
+              <Button size="sm" variant="secondary" onClick={() => map.current?.fitBounds(waiting.data!.map((w) => [w.lat, w.lng]), { padding: [50, 50], maxZoom: 14 })}>{L("شوفهم", "Show")}</Button></div>}
             {(data ?? []).map((z) => (
             <div key={z.id} className="card row" style={{ padding: 12 }}>
               <span style={{ width: 12, height: 12, borderRadius: 4, background: z.kind === "blocked" ? "#e0464c" : z.color, flex: "none" }} />
@@ -170,12 +190,12 @@ export function Zones() {
                 </div>
               </div>
               {z.kind === "service" && z.is_active && <Switch on={z.accepting_orders} onChange={async (v) => {
-                try { const b: any = { ...z, accepting_orders: v }; ["id", "captains_count", "created_at", "min_lat", "max_lat", "min_lng", "max_lng", "captain_ids"].forEach((k) => delete b[k]); await api.put(`/admin/zones/${z.id}`, b); void reload(); toast.success(v ? L("استؤنف استقبال الطلبات", "Orders resumed") : L("أوقف استقبال الطلبات", "Orders paused")); }
+                try { const b: any = { ...z, accepting_orders: v }; ["id", "captains_count", "created_at", "min_lat", "max_lat", "min_lng", "max_lng", "captain_ids"].forEach((k) => delete b[k]); const r = await api.put(`/admin/zones/${z.id}`, b); void reload(); void waiting.reload(); toast.success(v ? (L("استؤنف استقبال الطلبات", "Orders resumed") + told(r)) : L("أوقف استقبال الطلبات", "Orders paused")); }
                 catch (e: any) { toast.error(e.message); } }} />}
               <button className="btn ghost icon sm" onClick={() => open(z)} aria-label={L("تعديل", "Edit")}><Pencil size={15} /></button>
               <button className="btn ghost icon sm" aria-label={L("حذف", "Delete")} onClick={async () => {
                 if (!(await confirm.ask({ title: L("حذف المنطقة؟", "Delete zone?"), danger: true, text: L("إذا كانت مرتبطة بطلبات سابقة ستُعطَّل بدلاً من الحذف.", "If it has past orders it will be deactivated instead.") }))) return;
-                try { const r = await api.del(`/admin/zones/${z.id}`); toast.success(r.deactivated ? L("عُطّلت المنطقة", "Zone deactivated") : L("حُذفت", "Deleted")); void reload(); } catch (e: any) { toast.error(e.message); }
+                try { const r = await api.del(`/admin/zones/${z.id}`); toast.success((r.deactivated ? L("عُطّلت المنطقة", "Zone deactivated") : L("حُذفت", "Deleted")) + told(r)); void reload(); void waiting.reload(); } catch (e: any) { toast.error(e.message); }
               }}><Trash2 size={15} /></button>
             </div>
           ))}</>}

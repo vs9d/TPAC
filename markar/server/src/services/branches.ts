@@ -1,3 +1,4 @@
+import { announceAreasSafely } from "./areaWaitlist.js";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { one, pool, q, tx, type Db } from "../db/pool.js";
 import { requirePerm } from "../lib/auth.js";
@@ -297,6 +298,7 @@ export function hqBranchRouter() {
       [id, b.name_ar, b.name_en, b.governorate, b.status, b.owner_name ?? null, b.owner_phone, b.support_phone, b.support_whatsapp, b.mrcar_share_percent, b.notes ?? null]);
     await audit(pool, req, "branch.update", "branches", id, before, b);
     const announced = before.status !== "live" && b.status === "live" ? await announceLaunch(id) : 0;
+    if (before.status !== "live" && b.status === "live") await announceAreasSafely();
     res.json({ ...(await branchSummary(id)), announced });
   });
   r.delete("/:id", async (req, res) => {
