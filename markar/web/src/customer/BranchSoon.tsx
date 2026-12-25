@@ -37,22 +37,26 @@ export function BranchSoon({ coverage }: { coverage: any }) {
   );
 }
 
-/** The place is outside the service area: say so, and offer «بلّغني» for a notification once it is covered. */
+/** We can't serve this place for now (outside the area, or its zone is paused); closed for the night doesn't count. */
+export const canWait = (c: any) => !!c && !c.ok && (c.code === "out_of_coverage" || c.reason === "not_accepting" || c.reason === "branch_paused");
+
+/** The place is outside the service area or paused: say so, and offer «بلّغني» for a notification once it is covered. */
 export function AreaWait({ coverage, at }: { coverage: any; at: { lat: number; lng: number } }) {
   const nav = useNavigate();
   const toast = useToast();
   const mine = useLoad<{ lat: number; lng: number }[]>(api, api.loggedIn ? "/customer/areas/waitlist" : null);
   const [busy, setBusy] = useState(false);
-  if (!coverage || coverage.ok || coverage.code !== "out_of_coverage") return null;
+  if (!canWait(coverage)) return null;
+  const paused = coverage.code !== "out_of_coverage";
   const done = !!mine.data?.some((a) => Math.abs(a.lat - at.lat) < 0.01 && Math.abs(a.lng - at.lng) < 0.01);
   return (
     <div className="card stack" style={{ gap: 10, background: "var(--sky-bg)", borderColor: "transparent" }} role="status">
       <div className="row" style={{ gap: 10, alignItems: "flex-start" }}>
         <span className="ic" style={{ background: "#fff", borderRadius: 12, width: 38, height: 38, display: "grid", placeItems: "center", flex: "none" }}>{done ? <Check size={19} color="var(--aqua-700)" /> : <BellRing size={19} color="var(--aqua-700)" />}</span>
         <div className="grow">
-          <b>{done ? L("سجّلناك ✓", "You're on the list ✓") : L("بعدنا ما واصلين لمنطقتك", "We don't cover your area yet")}</b>
-          <div className="small muted">{done ? L("أول ما نوصل لمنطقتك يجيك إشعار.", "We'll notify you as soon as we reach your area.")
-            : L("دوس الزر، وأول ما نوصل يجيك إشعار.", "Tap below and we'll notify you as soon as we do.")}</div>
+          <b>{done ? L("سجّلناك ✓", "You're on the list ✓") : paused ? coverage.message : L("بعدنا ما واصلين لمنطقتك", "We don't cover your area yet")}</b>
+          <div className="small muted">{done ? L("أول ما نستقبل الطلبات بمنطقتك يجيك إشعار.", "We'll notify you as soon as we take orders in your area.")
+            : L("دوس الزر، وأول ما نستقبل الطلبات بمنطقتك يجيك إشعار.", "Tap below and we'll notify you as soon as we take orders there.")}</div>
         </div>
       </div>
       {!done && <Button variant="primary" block loading={busy} icon={<BellRing size={17} />} onClick={async () => {

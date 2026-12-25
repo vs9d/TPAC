@@ -152,7 +152,7 @@ publicRouter.post("/coverage", async (req, res) => {
   const bid = c.zone?.branch_id ?? null;
   const branch = bid ? await one(`SELECT id, name_ar, name_en, status, support_phone, support_whatsapp FROM branches WHERE id=$1`, [bid]) : null;
   res.json(c.ok ? { ok: true, zone: c.zone ? { id: c.zone.id, name_ar: c.zone.name_ar, name_en: c.zone.name_en } : null, branch }
-    : { ok: false, code: c.code, message: c.message, branch });
+    : { ok: false, code: c.code, reason: c.reason, message: c.message, branch });
 });
 
 // What the customer app reports for «الإحصائيات» (app opened, screens, order steps). Up to 20 at a time.

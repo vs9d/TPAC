@@ -22,11 +22,14 @@ describe("«بلّغني إذا وصلتوا لمنطقتي»", () => {
     expect((await admin.ok("GET", "/admin/zones/waiting")).length).toBeGreaterThanOrEqual(3);
 
     const z = await admin.ok("POST", "/admin/zones", zone(31.8, 47.1, { accepting_orders: false }));
+    expect((await a.api.ok("POST", "/coverage", { lat: 31.8, lng: 47.1 }))).toMatchObject({ ok: false, code: "zone_closed", reason: "not_accepting" });
+    const p = await loginCustomer(ctx.base);                                         // asks while the zone is paused
+    expect((await p.api.ok("POST", "/customer/areas/waitlist", { lat: 31.79, lng: 47.09 })).covered).toBe(false);
     expect(z.notified).toBe(0);                                                       // not taking orders yet
-    expect((await admin.ok("PUT", `/admin/zones/${z.id}`, zone(31.8, 47.1))).notified).toBe(1);
+    expect((await admin.ok("PUT", `/admin/zones/${z.id}`, zone(31.8, 47.1))).notified).toBe(2);
     expect((await admin.ok("PUT", `/admin/zones/${z.id}`, zone(31.8, 47.1))).notified).toBe(0);
     await settle();
-    expect(await told(a.id)).toBe(1); expect(await told(far.id)).toBe(0);
+    expect(await told(a.id)).toBe(1); expect(await told(p.id)).toBe(1); expect(await told(far.id)).toBe(0);
     expect(await a.api.ok("GET", "/customer/areas/waitlist")).toHaveLength(0);
     expect((await a.api.ok("POST", "/customer/areas/waitlist", { lat: 31.8, lng: 47.1 })).covered).toBe(true);
   });

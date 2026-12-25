@@ -44,7 +44,7 @@ export async function announceAreas(): Promise<number> {
   void (async () => {
     for (const id of users) {
       await notify({ to: { type: "customer", id }, kind: "area_live", title: "مركار وصل لمنطقتك 🎉",
-        body: "صارت منطقتك ضمن خدمتنا. افتح التطبيق واحجز غسلتك، والكابتن يجيك لمكانك", data: { url: "/", link: "/" } }).catch(() => {});
+        body: "هسه نستقبل الطلبات بمنطقتك. افتح التطبيق واحجز غسلتك، والكابتن يجيك لمكانك", data: { url: "/", link: "/" } }).catch(() => {});
     }
   })();
   return users.length;

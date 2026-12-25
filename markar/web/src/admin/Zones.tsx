@@ -175,8 +175,8 @@ export function Zones() {
                 </div>}
               </>}
             </div>
-            {!!waiting.data?.length && <div className="card row" style={{ padding: 12 }}><BellRing size={18} style={{ flex: "none" }} /><span className="small grow"><b>{L(`${waiting.data.length} طلب «بلّغني» من مناطق غير مدعومة`, `${waiting.data.length} requests from areas you don't cover`)}</b>
-              <span className="xs muted" style={{ display: "block" }}>{L("أماكنهم على الخريطة بالدبابيس. من تضيف منطقتهم يوصلهم إشعار وحده.", "They are the pins on the map. Add their area and they are notified automatically.")}</span></span>
+            {!!waiting.data?.length && <div className="card row" style={{ padding: 12 }}><BellRing size={18} style={{ flex: "none" }} /><span className="small grow"><b>{L(`${waiting.data.length} طلب «بلّغني» من مناطق غير مدعومة أو موقوفة`, `${waiting.data.length} requests from areas you don't cover or paused`)}</b>
+              <span className="xs muted" style={{ display: "block" }}>{L("أماكنهم على الخريطة بالدبابيس. من تضيف منطقتهم أو تشغلها يوصلهم إشعار وحده.", "They are the pins on the map. Add or resume their area and they are notified automatically.")}</span></span>
               <Button size="sm" variant="secondary" onClick={() => map.current?.fitBounds(waiting.data!.map((w) => [w.lat, w.lng]), { padding: [50, 50], maxZoom: 14 })}>{L("شوفهم", "Show")}</Button></div>}
             {(data ?? []).map((z) => (
             <div key={z.id} className="card row" style={{ padding: 12 }}>
