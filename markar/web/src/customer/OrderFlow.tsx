@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Banknote, Briefcase, Droplets, Building2, Car, Check, Clock, CreditCard, Crosshair, Crown, Gift, Home as HomeIcon, MapPin, Plus, Ticket, Users, Wallet as WalletIcon } from "lucide-react";
 import { uid } from "../shared/api";
 import { ServiceArt } from "../shared/art";
@@ -14,33 +14,68 @@ import { Page } from "./Shell";
 import { slotLabel, WhenStep } from "./Schedule";
 import { CaptainsStep, FamilyPayment } from "./Family";
 import { track } from "../shared/track";
+import { SwipePreview } from "../shared/nav";
 
 type Step = "vehicle" | "service" | "captains" | "location" | "when" | "payment";
 
+const historyIdx = (): number => window.history.state?.idx ?? 0;
+/** The choices so far, for the picture of the previous step under a swipe back. */
+let draft: { vehicleId: string | null; serviceId: number | null; addons: number[]; spot: LatLng; addressText: string; notes: string; when: string | null; two: boolean; fleetIds: string[]; captains: number } | null = null;
+
+/**
+ * Ordering a wash, one step at a time. Every step is its own entry in the history (`?step=`), so the back button, the
+ * swipe and Android's back key go to the previous step; the choices stay here while the steps change.
+ */
 export function OrderFlow() {
   const [params] = useSearchParams();
   const nav = useNavigate();
+  const preview = useContext(SwipePreview);
+  const [was] = useState(preview ? draft : null);
+  const here = useLocation().state as { flow?: number; from?: Step } | null;
+  const [entered] = useState(historyIdx);
+  const flow = here?.flow ?? entered; // where the flow began in the history
   const toast = useToast();
   const { catalog, config } = useData();
   const vehicles = useLoad<any[]>(api, "/customer/vehicles");
-  const [step, setStep] = useState<Step>((params.get("step") as Step) || "vehicle");
-  const [vehicleId, setVehicleId] = useState<string | null>(params.get("vehicle"));
-  const [serviceId, setServiceId] = useState<number | null>(params.get("service") ? Number(params.get("service")) : null);
-  const [addons, setAddons] = useState<number[]>(params.get("addons") ? params.get("addons")!.split(",").filter(Boolean).map(Number) : []);
+  const step = (params.get("step") as Step) || "vehicle";
+  const [vehicleId, setVehicleId] = useState<string | null>(was?.vehicleId ?? params.get("vehicle"));
+  const [serviceId, setServiceId] = useState<number | null>(was ? was.serviceId : params.get("service") ? Number(params.get("service")) : null);
+  const [addons, setAddons] = useState<number[]>(was ? was.addons : params.get("addons") ? params.get("addons")!.split(",").filter(Boolean).map(Number) : []);
   const initial = getPlace();
-  const [spot, setSpot] = useState<LatLng>(initial ?? BAGHDAD);
-  const [addressText, setAddressText] = useState(initial?.addressText ?? "");
-  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [spot, setSpot] = useState<LatLng>(was?.spot ?? initial ?? BAGHDAD);
+  const [addressText, setAddressText] = useState(was?.addressText ?? initial?.addressText ?? "");
+  const [notes, setNotes] = useState(was?.notes ?? initial?.notes ?? "");
   const [clientKey] = useState(uid());
-  const [when, setWhen] = useState<string | null>(null);
-  const [two, setTwo] = useState(params.get("vip") === "1"); // VIP: a second captain
+  const [when, setWhen] = useState<string | null>(was?.when ?? null);
+  const [two, setTwo] = useState(was ? was.two : params.get("vip") === "1"); // VIP: a second captain
   // Fleet mode (from the company page): several company cars, one service, place and time.
   const fleet = params.get("fleet") === "1";
-  const [fleetIds, setFleetIds] = useState<string[]>([]);
+  const [fleetIds, setFleetIds] = useState<string[]>(was?.fleetIds ?? []);
   // Family order: several of the customer's own cars and the number of captains.
   const family = !fleet && params.get("family") === "1";
   const multi = fleet || family;
-  const [captains, setCaptains] = useState(1);
+  const [captains, setCaptains] = useState(was?.captains ?? 1);
+  useEffect(() => { if (!preview) draft = { vehicleId, serviceId, addons, spot, addressText, notes, when, two, fleetIds, captains }; });
+  const setStep = (to: Step, replace = false) => {
+    if (preview || to === step) return;
+    const p = new URLSearchParams(params);
+    p.set("step", to);
+    // Kept in the address too, so a reload doesn't lose them.
+    if (!multi && vehicleId) p.set("vehicle", vehicleId);
+    if (serviceId) p.set("service", String(serviceId));
+    if (addons.length) p.set("addons", addons.join(",")); else p.delete("addons");
+    if (two) p.set("vip", "1"); else p.delete("vip");
+    nav({ search: `?${p}` }, { replace, state: { flow, from: replace ? here?.from : step } });
+  };
+  /** The time just went to someone else: back to choosing one. */
+  const slotGone = () => { setWhen(null); if (here?.from === "when") nav(-1); else setStep("when", true); };
+  /** The order is placed: its page takes the place of all the steps, so going back from it doesn't reopen them. */
+  const finish = (to: string) => {
+    const n = historyIdx() - flow;
+    if (n <= 0) return nav(to, { replace: true });
+    window.addEventListener("popstate", () => nav(to, { replace: true }), { once: true });
+    nav(-n);
+  };
   const booking = !!config?.booking?.enabled;
   const STEPS: Step[] = ["vehicle", "service", ...(family ? ["captains" as Step] : []), "location", ...(booking ? ["when" as Step] : []), "payment"];
 
@@ -53,13 +88,13 @@ export function OrderFlow() {
   // A prefilled step can only be honoured when the earlier choices exist.
   useEffect(() => {
     if (!vehicles.data) return;
-    if (step !== "vehicle" && !vehicle) setStep("vehicle");
-    else if ((step === "location" || step === "payment") && !serviceId) setStep("service");
+    if (step !== "vehicle" && !vehicle) setStep("vehicle", true);
+    else if (step !== "vehicle" && step !== "service" && !serviceId) setStep("service", true);
   }, [vehicles.data]);
 
   const idx = STEPS.indexOf(step);
   // «الإحصائيات»: how far each customer gets.
-  useEffect(() => { track("order_step", { step, family: !!family }); }, [step]);
+  useEffect(() => { if (preview) return; track("order_step", { step, family: !!family }); window.scrollTo(0, 0); }, [step]);
   const titles: Record<Step, string> = { vehicle: fleet ? L("سيارات الشركة", "Company cars") : family ? L("سيارات العائلة", "Family cars") : L("اختر السيارة", "Choose your car"), service: L("اختر الخدمة", "Choose the service"),
     captains: L("كم كابتن تريد؟", "How many captains?"),
     location: L("حدد الموقع", "Set the location"), when: L("متى نغسلها؟", "When should we wash it?"), payment: L("الدفع والتأكيد", "Pay & confirm") };
@@ -77,17 +112,17 @@ export function OrderFlow() {
       {step === "when" && serviceId && <WhenStep spot={spot} serviceId={serviceId} addonIds={addons} captains={family ? captains : two && !multi ? 2 : 1} when={when} setWhen={setWhen} preferLater={params.get("when") === "later"} preferDay={params.get("day")} onNext={() => setStep("payment")} />}
       {step === "payment" && fleet && vehicle && serviceId && <FleetPayment cars={(vehicles.data ?? []).filter((v) => fleetIds.includes(v.id))} serviceId={serviceId} addons={addons}
         spot={spot} addressText={addressText} notes={notes} clientKey={clientKey} when={when} booking={booking} catalog={catalog} onEdit={(s: Step) => setStep(s)}
-        onDone={() => nav("/company", { replace: true })} />}
+        onDone={() => finish("/company")} />}
       {step === "payment" && family && vehicle && serviceId && <FamilyPayment cars={familyCars} serviceId={serviceId} addons={addons} captains={captains}
         spot={spot} addressText={addressText} notes={notes} clientKey={clientKey} when={when} booking={booking} onEdit={(s: Step) => setStep(s)}
-        onSlotGone={() => { setWhen(null); setStep("when"); }} />}
+        onDone={finish} onSlotGone={slotGone} />}
       {step === "payment" && !multi && vehicle && serviceId && <PaymentStep vehicle={vehicle} serviceId={serviceId} addons={addons} two={two && catalog?.services.find((x) => x.id === serviceId)?.extra_captain_fee != null} spot={spot} addressText={addressText} notes={notes}
         clientKey={clientKey} gateways={config?.gateways ?? []} allowed={config?.payment} catalog={catalog} when={when} booking={booking}
         onEdit={(s: Step) => setStep(s)}
         onPlaced={(r: any) => { if (r.checkoutUrl) location.href = r.checkoutUrl; else {
           toast.success(r.order.status === "scheduled" ? L("تم تأكيد موعدك ✅", "Your booking is confirmed ✅") : L("تم إرسال طلبك، نبحث الآن عن أقرب كابتن", "Order placed — finding the nearest captain"));
-          nav(`/orders/${r.order.id}`, { replace: true }); } }}
-        onSlotGone={() => { setWhen(null); setStep("when"); }} />}
+          finish(`/orders/${r.order.id}`); } }}
+        onSlotGone={slotGone} />}
     </Page>
   );
 }

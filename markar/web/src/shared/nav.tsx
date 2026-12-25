@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { matchPath, NavLink, useLocation, useNavigate, type Location } from "react-router-dom";
 import { Plus } from "lucide-react";
@@ -89,6 +89,9 @@ export function PillNav({ items, onFab, fabLabel, fabIcon }: { items: { to: stri
   );
 }
 
+/** True inside the picture of the previous screen shown under a swipe: it must not navigate or count as a visit. */
+export const SwipePreview = createContext(false);
+
 /**
  * Swipe back from anywhere on the screen, not only the edge (right-to-left in Arabic, left-to-right in English): the page
  * follows the finger with the previous screen showing underneath (rendered by `under`), and past a third of the width
@@ -172,10 +175,14 @@ export function SwipeBack({ roots, under }: { roots: string[]; under?: (location
           }
           tick();
         }
-        requestAnimationFrame(() => requestAnimationFrame(() => {
+        const settle = () => requestAnimationFrame(() => requestAnimationFrame(() => {
           p.classList.remove("swiping"); p.style.transition = ""; p.style.transform = "";
           setPrev(null);
         }));
+        // Going back within one screen (the ordering steps) keeps the same page element: wait for its new content.
+        let once = false;
+        const ready = () => { if (!once) { once = true; window.removeEventListener("popstate", ready); settle(); } };
+        if (go) { window.addEventListener("popstate", ready); setTimeout(ready, 300); } else ready();
       }, 250);
       page = null;
     };
@@ -191,7 +198,7 @@ export function SwipeBack({ roots, under }: { roots: string[]; under?: (location
     };
   }, [roots.join("|"), navigate]);
 
-  return prev && under ? createPortal(<div className="swipe-under" aria-hidden>{under(prev)}</div>, document.body) : null;
+  return prev && under ? createPortal(<div className="swipe-under" aria-hidden><SwipePreview.Provider value={true}>{under(prev)}</SwipePreview.Provider></div>, document.body) : null;
 }
 
 /** Starts every screen at the top (SPA navigation would otherwise keep the previous scroll position). */

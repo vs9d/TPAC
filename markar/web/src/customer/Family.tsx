@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { Banknote, Car, Check, Clock, Users, Wallet as WalletIcon, XCircle } from "lucide-react";
 import { useLoad } from "../shared/hooks";
 import { L, money, pick } from "../shared/i18n";
@@ -64,7 +64,7 @@ export function CaptainsStep({ cars, serviceId, captains, setCaptains, onNext }:
 }
 
 /** Pay & confirm: one price per car plus each captain, cash or wallet, one tap books every car. */
-export function FamilyPayment({ cars, serviceId, addons, captains, spot, addressText, notes, clientKey, when, booking, onEdit, onSlotGone }: any) {
+export function FamilyPayment({ cars, serviceId, addons, captains, spot, addressText, notes, clientKey, when, booking, onEdit, onSlotGone, onDone }: any) {
   const { catalog, config } = useData();
   const home = useLoad<any>(api, "/customer/home");
   const allowed = config?.payment;
@@ -73,7 +73,6 @@ export function FamilyPayment({ cars, serviceId, addons, captains, spot, address
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
-  const nav = useNavigate();
   const service = catalog?.services.find((s: any) => s.id === serviceId);
   const me = home.data?.me;
   const body = { vehicleIds: cars.map((c: any) => c.id), serviceId, addonIds: addons, captains, lat: spot.lat, lng: spot.lng, paymentMethod: method,
@@ -85,7 +84,7 @@ export function FamilyPayment({ cars, serviceId, addons, captains, spot, address
     try {
       const r = await api.post("/customer/family", body, { "Idempotency-Key": `${clientKey}${when ? `-${when}` : ""}` });
       toast.success(when ? L("تم تأكيد موعد العائلة ✅", "Family booking confirmed ✅") : L("تم إرسال الطلب، نبحث عن الكباتن", "Order placed — finding the captains"));
-      nav(`/family/${r.id}`, { replace: true });
+      onDone(`/family/${r.id}`);
     } catch (e: any) {
       toast.error(e.message);
       if (["slot_full", "slot_too_soon", "slot_closed", "slot_invalid"].includes(e.code)) onSlotGone();
