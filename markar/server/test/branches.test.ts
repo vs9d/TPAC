@@ -130,6 +130,13 @@ describe("branches", () => {
     // The branch sees its order; the head office sees it too.
     expect((await mgr.get(`/admin/orders/${order.id}`)).status).toBe(200);
     expect((await hq.get(`/admin/orders/${order.id}`)).status).toBe(200);
+    // On the bookings map the branch sees its own bookings only.
+    const onMap = async (api: Api) => (await api.ok("GET", "/admin/map/bookings?date=2031-04-01")).bookings.length;
+    await q("UPDATE orders SET scheduled_at='2031-04-01T10:00:00+03:00' WHERE id=$1", [order.id]);
+    expect([await onMap(mgr), await onMap(hq)]).toEqual([1, 1]);
+    await q("UPDATE orders SET branch_id=NULL WHERE id=$1", [order.id]);
+    expect([await onMap(mgr), await onMap(hq)]).toEqual([0, 1]);
+    await q("UPDATE orders SET branch_id=$2, scheduled_at=NULL WHERE id=$1", [order.id, branch.id]);
 
     // Statement for today: 15% of revenue to mrcar; cash order → the branch owes mrcar its share.
     const closed = await one("SELECT total, refunded_amount, captain_earning, helper_earning FROM orders WHERE id=$1", [order.id]);

@@ -29,7 +29,7 @@ import { addPoints } from "../services/loyalty.js";
 import { notify } from "../services/notify.js";
 import { forAudience, loadOrder, orderEvents } from "../services/orderView.js";
 import { adminReassign, adminRefund, cancelOrder, listOrderTrail, rescheduleOrder, retrySearch } from "../services/orders.js";
-import { availabilityBoard, lateOrders, todayLocal } from "../services/booking.js";
+import { addDays, availabilityBoard, lateOrders, todayLocal } from "../services/booking.js";
 import { adminSetHelper, dropSecondCaptain } from "../services/helpers.js";
 import { BUILTIN_SOUNDS, orderPhotos } from "../services/media.js";
 import { listMessages } from "../services/chat.js";
@@ -124,6 +124,23 @@ adminRouter.get("/map", requirePerm("map.view"), async (req, res) => {
       WHERE o.status IN ('received','searching','no_captain','accepted','en_route','arrived','washing') AND ($1::int IS NULL OR o.branch_id = $1)`, [b]);
   const zones = await q("SELECT id, name_ar, name_en, kind, polygon, areas, color, is_active, accepting_orders FROM zones WHERE is_active AND ($1::int IS NULL OR branch_id = $1)", [b]);
   res.json({ captains, orders, zones, server_time: new Date().toISOString() });
+});
+/** One day's scheduled bookings for the map, and how many each of the next days has. */
+adminRouter.get("/map/bookings", requirePerm("map.view"), async (req, res) => {
+  const asked = String(req.query.date ?? "");
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(asked) && addDays(asked, 0) === asked ? asked : todayLocal();   // a day that doesn't exist means today
+  const shown = "o.scheduled_at IS NOT NULL AND o.status NOT IN ('cancelled','awaiting_payment') AND ($1::int IS NULL OR o.branch_id = $1)";
+  const [bookings, days, zones] = await Promise.all([
+    q(`SELECT o.id, o.order_no, o.status, o.lat, o.lng, o.address_text, o.scheduled_at, o.duration_min, o.captain_id, c.name AS captain_name, c.photo_url AS captain_photo,
+              u.name AS customer_name, s.name_ar AS service_name_ar, s.name_en AS service_name_en, z.name_ar AS zone_name_ar, z.name_en AS zone_name_en
+         FROM orders o JOIN users u ON u.id=o.user_id JOIN services s ON s.id=o.service_id LEFT JOIN captains c ON c.id=o.captain_id LEFT JOIN zones z ON z.id=o.zone_id
+        WHERE ${shown} AND o.scheduled_at >= ($2::date)::timestamp AT TIME ZONE 'Asia/Baghdad' AND o.scheduled_at < ($2::date + 1)::timestamp AT TIME ZONE 'Asia/Baghdad'
+        ORDER BY o.scheduled_at, o.order_no LIMIT 500`, [bid(req), date]),
+    q(`SELECT to_char(o.scheduled_at AT TIME ZONE 'Asia/Baghdad', 'YYYY-MM-DD') AS day, count(*)::int AS count FROM orders o
+        WHERE ${shown} AND o.scheduled_at >= ($2::date)::timestamp AT TIME ZONE 'Asia/Baghdad' GROUP BY 1`, [bid(req), todayLocal()]),
+    q("SELECT id, name_ar, name_en, kind, polygon, areas, color FROM zones WHERE is_active AND ($1::int IS NULL OR branch_id = $1)", [bid(req)]),
+  ]);
+  res.json({ date, bookings, days: Object.fromEntries(days.map((d) => [d.day, d.count])), zones });
 });
 adminRouter.get("/map/captains/:id", requirePerm("map.view"), async (req, res) => {
   await scopeCaptain(req, String(req.params.id));

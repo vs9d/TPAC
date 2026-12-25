@@ -24,7 +24,7 @@ export const branchOf = (req: Request): number | null => req.auth?.branchId ?? n
 const BRANCH_ROUTES: [string, RegExp][] = [
   ["GET", /^\/me$/], ["GET", /^\/notifications$/], ["POST", /^\/notifications\/read$/],
   ["GET", /^\/dashboard(\/series)?$/],
-  ["GET", /^\/map$/], ["GET", /^\/map\/captains\/[\w-]+$/],
+  ["GET", /^\/map(\/bookings)?$/], ["GET", /^\/map\/captains\/[\w-]+$/],
   ["GET", /^\/orders$/], ["GET", /^\/orders\/[\w-]+(\/captains)?$/],
   ["POST", /^\/orders\/[\w-]+\/(reschedule|cancel|refund|reassign|helper|solo|retry|resolve-issue)$/],
   ["GET", /^\/availability$/], ["GET", /^\/late-orders$/], ["POST", /^\/booking-blocks$/], ["DELETE", /^\/booking-blocks\/\d+$/],

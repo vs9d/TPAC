@@ -11,7 +11,7 @@ import { useConnected, useOnline, useSocketEvent } from "../shared/socket";
 import { Button, ErrorBox, Field, Logo, Sheet, ToastProvider, useToast } from "../shared/ui";
 import { AdminProvider, api, sock, useAdmin } from "./ctx";
 import { Dashboard } from "./Dashboard";
-import { LiveMap } from "./LiveMap";
+import { MapPage } from "./BookingsMap";
 import { OrderDetail, Orders } from "./Orders";
 import { CustomerDetail, Customers } from "./Customers";
 import { Companies, CompanyDetail } from "./Companies";
@@ -237,7 +237,7 @@ function App() {
       <Routes>
         <Route element={<Shell />}>
           <Route index element={<Home />} />
-          <Route path="map" element={g("map.view", <LiveMap />)} />
+          <Route path="map" element={g("map.view", <MapPage />)} />
           <Route path="analytics" element={g("dashboard.view", <Analytics />)} />
           <Route path="orders" element={g("orders.view", <Orders />)} />
           <Route path="orders/:id" element={g("orders.view", <OrderDetail />)} />

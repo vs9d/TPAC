@@ -1611,3 +1611,23 @@ html.app-ui input, html.app-ui textarea, html.app-ui [contenteditable="true"], h
 .thanks-row { display: flex; flex-wrap: wrap; justify-content: space-evenly; gap: 14px 8px; margin-top: 12px; }
 .thanks-row > div { display: grid; justify-items: center; gap: 4px; }
 @media (max-height: 700px) { .thank-top { min-height: 150px; } .thank-stuck { top: 4px; left: calc(100% - 38px); } .thank-face .avatar { width: 80px; height: 80px; font-size: 28px; } .thank-grid .sticker { width: 86px; height: 94px; } }
+
+/* Bookings on the admin map */
+.mk-book { position: absolute; left: 0; transform: translate(-50%, -8px); padding: 3px 9px; border-radius: 12px; background: var(--c); color: #fff; border: 2px solid #fff; box-shadow: 0 4px 12px rgba(12,12,14,.35);
+  font: 700 12px/1.35 var(--font); white-space: nowrap; direction: rtl; }
+.mk-book:not(.piled)::after { content: ""; position: absolute; left: 50%; bottom: -8px; width: 10px; height: 10px; margin-left: -5px; background: var(--c); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.mk-book.dim { opacity: .5; }
+.mk-book.on { outline: 3px solid #feca02; }
+.livemap.tabbed { height: calc(100vh - 186px); }
+.map-tabs { display: flex; margin-bottom: 12px; }
+.bk-strip { margin-bottom: 12px; }
+.bk-strip .day { width: 76px; min-height: 74px; }
+.livemap.bk { height: calc(100vh - 280px); }
+.bk-head { all: unset; cursor: pointer; display: flex; align-items: center; gap: 9px; width: 100%; }
+.bk-dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+.bk-row { all: unset; cursor: pointer; box-sizing: border-box; width: 100%; display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+.bk-row .t { flex: none; min-width: 62px; font-weight: 700; font-size: 13px; }
+.bk-row .grow { min-width: 0; }
+.bk-row .xs { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-row:focus-visible, .bk-head:focus-visible { outline: 3px solid var(--aqua-500); border-radius: 8px; }
+@media (max-width: 960px) { .livemap.tabbed, .livemap.bk { height: auto; } .livemap.tabbed > div:first-child, .livemap.bk > div:first-child { height: 50vh; } }

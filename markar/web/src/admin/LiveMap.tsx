@@ -7,6 +7,7 @@ import { zoneShapes, MapView, type MapLine, type MapMarker } from "../shared/map
 import { useSocketEvent } from "../shared/socket";
 import { statusLabel, StatusBadge } from "../shared/status";
 import { Avatar, Badge, Button, ErrorBox, Segmented, Skeleton, useConfirm, useToast } from "../shared/ui";
+import { slotLabel } from "../shared/when";
 import { api, sock, useAdmin } from "./ctx";
 
 const ACTIVE = ["accepted", "en_route", "arrived", "washing"];
@@ -69,7 +70,7 @@ export function LiveMap() {
 
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   return (
-    <div className="livemap">
+    <div className="livemap tabbed">
       <div style={{ position: "relative" }}>
         {!data ? <Skeleton h={600} r={20} /> : <MapView markers={markers} lines={lines} polygons={polygons} zoom={12} style={{ height: "100%" }} />}
         <div className="card" style={{ position: "absolute", bottom: 12, insetInlineStart: 12, zIndex: 600, padding: "8px 12px" }}>
@@ -108,10 +109,10 @@ export function LiveMap() {
   );
 }
 
-const CapBadge = ({ s }: { s: CapState }) => <Badge dot tone={s === "available" ? "success" : s === "busy" ? "aqua" : s === "offer" ? "warning" : s === "stale" ? "warning" : ""}>
+export const CapBadge = ({ s }: { s: CapState }) => <Badge dot tone={s === "available" ? "success" : s === "busy" ? "aqua" : s === "offer" ? "warning" : s === "stale" ? "warning" : ""}>
   {s === "available" ? L("متاح", "Available") : s === "busy" ? L("مشغول", "Busy") : s === "offer" ? L("لديه عرض", "Has offer") : s === "stale" ? L("موقع قديم", "Stale GPS") : L("غير متصل", "Offline")}</Badge>;
 
-function Detail({ sel, captain, order, onClose, stateOf, now }: any) {
+export function Detail({ sel, captain, order, onClose, stateOf, now }: any) {
   const { can } = useAdmin();
   const toast = useToast();
   const confirm = useConfirm();
@@ -159,6 +160,7 @@ function Detail({ sel, captain, order, onClose, stateOf, now }: any) {
       <dl className="kv">
         <dt>{L("الزبون", "Customer")}</dt><dd>{o.customer_name}</dd>
         <dt>{L("الخدمة", "Service")}</dt><dd>{o.service_name_ar}</dd>
+        {o.scheduled_at && <><dt>{L("الموعد", "Booked for")}</dt><dd>{slotLabel(o.scheduled_at)}</dd></>}
         <dt>{L("العنوان", "Address")}</dt><dd>{o.address_text || "—"}</dd>
         <dt>{L("الكابتن", "Captain")}</dt><dd>{o.captain_name || "—"}</dd>
         <dt>{L("محاولات الإسناد", "Dispatch attempts")}</dt><dd className="num">{o.dispatch_attempts ?? "—"}</dd>

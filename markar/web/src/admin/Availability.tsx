@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Ban, CalendarClock, CalendarX, CheckCircle2, Clock, Trash2, Users } from "lucide-react";
+import { AlertTriangle, Ban, CalendarClock, CalendarX, CheckCircle2, Clock, MapPin, Trash2, Users } from "lucide-react";
 import { useInterval, useLoad } from "../shared/hooks";
 import { L, num, pick } from "../shared/i18n";
 import { useSocketEvent } from "../shared/socket";
@@ -42,7 +42,8 @@ export function Availability() {
   return (
     <div className="stack-lg">
       <PageHead title={L("التوفر والمواعيد", "Availability & bookings")} sub={L("كم كابتن فارغ بكل ساعة، وجدول كل كابتن، وإيقاف الحجز", "Free captains per hour, each captain's day, and closures")}
-        actions={manage ? <Button variant="secondary" icon={<CalendarX size={16} />} onClick={() => setBlock({})}>{L("إيقاف الحجز", "Close bookings")}</Button> : undefined} />
+        actions={<>{can("map.view") && <Link className="btn secondary" to={`/map?view=bookings&date=${date}`}><MapPin size={16} />{L("على الخريطة", "On the map")}</Link>}
+          {manage && <Button variant="secondary" icon={<CalendarX size={16} />} onClick={() => setBlock({})}>{L("إيقاف الحجز", "Close bookings")}</Button>}</>} />
 
       {(late.data?.length ?? 0) > 0 && (
         <div className="card late-card">

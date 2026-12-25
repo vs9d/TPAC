@@ -6,10 +6,12 @@ export type MapMarker = {
   id: string;
   lat: number;
   lng: number;
-  kind: "captain" | "customer" | "me" | "order";
+  kind: "captain" | "customer" | "me" | "order" | "booking";
   state?: "available" | "busy" | "offline" | "offer" | "stale";
   heading?: number | null;
   title?: string;
+  /** A booking's tag: its text and colour, faded or picked, and its place in the pile when several share one address. */
+  tag?: { text: string; color: string; dim?: boolean; on?: boolean; pile?: number };
   onClick?: () => void;
 };
 export type MapLine = { id: string; points: [number, number][]; color?: string; dashed?: boolean; weight?: number };
@@ -38,6 +40,14 @@ function icon(m: MapMarker) {
     const rot = m.heading == null ? 0 : m.heading;
     return L.divIcon({ className: "", iconSize: [44, 44], iconAnchor: [22, 22],
       html: `<div class="mk-captain ${m.state ?? ""}"><div class="car" style="transform:rotate(${rot}deg)">${carSvg}</div></div>` });
+  }
+  if (m.kind === "booking" && m.tag) {
+    const t = m.tag, box = document.createElement("div");
+    box.className = `mk-book ${t.dim ? "dim" : ""} ${t.on ? "on" : ""} ${t.pile ? "piled" : ""}`;
+    box.style.setProperty("--c", t.color);
+    box.style.bottom = `${(t.pile ?? 0) * 27}px`;
+    box.textContent = t.text;
+    return L.divIcon({ className: "", iconSize: [0, 0], iconAnchor: [0, 0], html: box });
   }
   if (m.kind === "me") return L.divIcon({ className: "", iconSize: [20, 20], iconAnchor: [10, 10], html: `<div class="mk-pulse"></div>` });
   const color = m.kind === "order" ? (m.state === "offer" ? "#d98a00" : "#e0464c") : "#151517";
