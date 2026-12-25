@@ -19,6 +19,7 @@ export function deviceId() {
 
 export function platform(): "ios" | "android" | "web" {
   const C = (window as any).Capacitor;
+  if ((window as any).androidBridge) return "android"; // our Android app, also where the Capacitor script itself isn't on the page
   if (!C?.isNativePlatform?.()) return "web";
   return C.getPlatform?.() === "android" ? "android" : "ios";
 }

@@ -22,7 +22,10 @@
     <script>(function () {
       try {
         var ua = navigator.userAgent, cap = window.Capacitor;
-        var native = !!(cap && cap.isNativePlatform && cap.isNativePlatform()) || /; wv\)/.test(ua) || (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua) && !/Instagram|FBAN|FBAV|Snapchat|TikTok|musical_ly|Twitter|Line\//.test(ua));
+        // Browsers inside other apps (a link opened from Instagram, Facebook, TikTok…) look like our own app's web view: they get the landing page.
+        var other = /Instagram|Barcelona|FBAN|FBAV|FB_IAB|FB4A|Messenger|Snapchat|TikTok|musical_ly|trill|Bytedance|Twitter|Telegram|WhatsApp|LinkedIn|Pinterest|MicroMessenger|GSA\/|Line\//i.test(ua);
+        // androidBridge: put on every page by our Android app itself.
+        var native = !!(cap && cap.isNativePlatform && cap.isNativePlatform()) || !!window.androidBridge || (!other && (/; wv\)/.test(ua) || (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua))));
         var app = native || matchMedia("(display-mode: standalone)").matches || navigator.standalone;
         if (location.pathname === "/" && !app) document.documentElement.classList.add("landing");
       } catch (e) {}
