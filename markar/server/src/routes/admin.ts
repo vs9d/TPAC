@@ -1,3 +1,4 @@
+import { customerCars } from "../services/customerCars.js";
 import { announceAreasSafely, waitingAreas } from "../services/areaWaitlist.js";
 import { familySummary } from "../services/family.js";
 import { reminderStats } from "../services/reminders.js";
@@ -323,6 +324,8 @@ adminRouter.get("/customers", requirePerm("customers.view"), async (req, res) =>
   const total = await one(`SELECT count(*)::int n FROM users u WHERE ${where}`, [term, bid(req)]);
   res.json({ items: rows, total: total.n });
 });
+// Before /customers/:id. How many cars of each kind the customers have.
+adminRouter.get("/customers/cars", requirePerm("customers.view"), async (req, res) => { res.json(await customerCars(bid(req))); });
 adminRouter.get("/customers/:id", requirePerm("customers.view"), async (req, res) => {
   const id = String(req.params.id);
   await scopeCustomer(req, id);

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { MessageCircle, Search } from "lucide-react";
+import { Car, MessageCircle, Search, UserX, Users } from "lucide-react";
 import { uid } from "../shared/api";
 import { useLoad } from "../shared/hooks";
 import { date, dateTime, L, money, num, pick } from "../shared/i18n";
 import { ledgerKind, paymentLabel, StatusBadge } from "../shared/status";
-import { Badge, Button, ErrorBox, Field, Segmented, Sheet, SkeletonCards, Stars, Tabs, useConfirm, useToast } from "../shared/ui";
+import { Badge, Button, Empty, ErrorBox, Field, Segmented, Sheet, SkeletonCards, Stars, Tabs, useConfirm, useToast } from "../shared/ui";
 import { api, useAdmin } from "./ctx";
 import { PageHead, Pager, Table } from "./kit";
 
@@ -17,9 +17,12 @@ export function Customers() {
   const qs = new URLSearchParams({ limit: String(LIMIT), offset: String(offset), ...(params.get("q") ? { q: params.get("q")! } : {}) }).toString();
   const { data, error, loading, reload } = useLoad<{ items: any[]; total: number }>(api, `/admin/customers?${qs}`, [qs]);
   const nav = useNavigate();
+  const cars = params.get("tab") === "cars";
   return (
     <>
       <PageHead title={L("الزبائن", "Customers")} sub={data ? L(`${num(data.total)} زبون`, `${num(data.total)} customers`) : undefined} />
+      <div style={{ marginBottom: 14 }}><Segmented value={cars ? "cars" : "list"} onChange={(v) => setParams(v === "cars" ? { tab: "cars" } : {})} options={[{ value: "list", label: L("القائمة", "List") }, { value: "cars", label: L("سيارات الزبائن", "Customers' cars") }]} /></div>
+      {cars ? <CustomerCars /> : <>
       <form className="toolbar" onSubmit={(e) => { e.preventDefault(); setParams(q.trim() ? { q: q.trim() } : {}); }}>
         <div className="input-group" style={{ flex: 1, minWidth: 260 }}><span className="addon"><Search size={16} /></span><input className="input" placeholder={L("الاسم أو الهاتف أو البريد", "Name, phone or email")} value={q} onChange={(e) => setQ(e.target.value)} /></div>
       </form>
@@ -37,8 +40,55 @@ export function Customers() {
         </Table>
         {data && <Pager offset={offset} limit={LIMIT} total={data.total} onChange={(o) => setParams({ ...(params.get("q") ? { q: params.get("q")! } : {}), offset: String(o) })} />}
       </>}
+      </>}
     </>
   );
+}
+
+/** «سيارات الزبائن»: how many cars of each size, and which makes and models. */
+function CustomerCars() {
+  const { data: d, error, reload } = useLoad<any>(api, "/admin/customers/cars");
+  const [by, setBy] = useState<"models" | "makes">("models");
+  const [all, setAll] = useState(false);
+  if (error) return <ErrorBox message={error} onRetry={reload} />;
+  if (!d) return <SkeletonCards n={3} h={120} />;
+  const kpi = (icon: React.ReactNode, label: string, value: number, tone = "") => (
+    <div className="card" style={{ height: "100%" }}><div className="stat"><span className="label"><span className={`icon-tile ${tone}`} style={{ width: 30, height: 30, borderRadius: 9 }}>{icon}</span>{label}</span><span className="value num">{num(value)}</span></div></div>);
+  const rows: { name: string; count: number }[] = by === "makes" ? d.makes.map((m: any) => ({ name: m.make || L("غير مكتوبة", "Not given"), count: m.count }))
+    : d.models.map((m: any) => ({ name: [m.make, m.model].filter(Boolean).join(" ") || L("غير مكتوبة", "Not given"), count: m.count }));
+  return (
+    <div className="stack">
+      <div className="kpis">
+        {kpi(<Car size={16} />, L("مجموع السيارات", "Cars"), d.total, "gold")}
+        {kpi(<Users size={16} />, L("زبائن عندهم سيارة", "Customers with a car"), d.owners, "aqua")}
+        {kpi(<UserX size={16} />, L("زبائن بدون سيارة", "Customers without a car"), d.customers - d.owners)}
+      </div>
+      {!d.total ? <Empty title={L("ماكو سيارات بعد", "No cars yet")} text={L("من يضيف الزبون سيارته بالتطبيق تطلع هنا.", "Cars appear here once customers add them in the app.")} /> : <>
+        <div className="card">
+          <div className="card-title"><h3>{L("حسب الحجم", "By size")}</h3></div>
+          <CarBars rows={d.types.map((t: any) => ({ name: pick(t, "name"), count: t.count }))} total={d.total} />
+        </div>
+        <div className="card">
+          <div className="card-title"><h3>{by === "makes" ? L("حسب الشركة", "By make") : L("حسب السيارة", "By model")}</h3>
+            <Segmented value={by} onChange={(v) => { setBy(v as any); setAll(false); }} options={[{ value: "models", label: L("السيارة", "Model") }, { value: "makes", label: L("الشركة", "Make") }]} /></div>
+          <CarBars rows={all ? rows : rows.slice(0, 15)} total={d.total} />
+          {rows.length > 15 && !all && <Button size="sm" variant="secondary" onClick={() => setAll(true)}>{L(`شوف الكل (${num(rows.length)})`, `Show all (${num(rows.length)})`)}</Button>}
+        </div>
+      </>}
+      {d.company_cars > 0 && <span className="xs muted">{L(`سيارات الشركات (${num(d.company_cars)}) ما محسوبة هنا، تلگاها بصفحة الشركات.`, `Company cars (${num(d.company_cars)}) aren't counted here; see the Companies page.`)}</span>}
+    </div>
+  );
+}
+
+function CarBars({ rows, total }: { rows: { name: string; count: number }[]; total: number }) {
+  const max = Math.max(1, ...rows.map((r) => r.count));
+  return <div className="stack" style={{ gap: 12 }}>{rows.map((r) => (
+    <div key={r.name} style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "5px 12px" }}>
+      <b className="sm">{r.name}</b>
+      <span className="num sm"><b>{num(r.count)}</b> <span className="xs muted">{r.count / total < 0.005 ? "<1" : Math.round((r.count / total) * 100)}%</span></span>
+      <span style={{ gridColumn: "1 / -1", background: "var(--ink-50)", borderRadius: 4, height: 8, overflow: "hidden" }}>
+        <span style={{ display: "block", width: `${(r.count / max) * 100}%`, height: "100%", background: "#257de0", borderRadius: 4 }} /></span>
+    </div>))}</div>;
 }
 
 export function CustomerDetail() {
