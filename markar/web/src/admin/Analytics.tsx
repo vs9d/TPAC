@@ -5,7 +5,7 @@ import { api } from "./ctx";
 import { useInterval, useLoad } from "../shared/hooks";
 import { ago, dateTime, L, num, pick } from "../shared/i18n";
 import { BarChart } from "../shared/charts";
-import { MapView, type MapMarker } from "../shared/map";
+import { zoneShapes, MapView, type MapMarker } from "../shared/map";
 import { Button, Empty, ErrorBox, Segmented, Sheet, Skeleton } from "../shared/ui";
 import { PageHead, Table } from "./kit";
 
@@ -201,7 +201,7 @@ function OutsideMap({ range }: { range: Range }) {
   const [sel, setSel] = useState<any>(null);
   const markers: MapMarker[] = useMemo(() => (data ?? []).map((p, i) => ({ id: `o${i}`, lat: p.lat, lng: p.lng, kind: "customer" as const,
     title: `${REASON[p.reason] ?? p.reason} — ${p.customer_name ?? L("زائر", "Guest")}`, onClick: () => setSel(p) })), [data]);
-  const polygons = useMemo(() => (zones.data?.zones ?? []).map((z: any) => ({ id: z.id, points: z.polygon, color: z.color, blocked: z.kind === "blocked", label: pick(z, "name") })), [zones.data]);
+  const polygons = useMemo(() => (zones.data?.zones ?? []).flatMap((z: any) => zoneShapes(z, { color: z.color, blocked: z.kind === "blocked", label: pick(z, "name") })), [zones.data]);
   return (
     <div className="card">
       <div className="card-title"><h3>{L("وين يطلبون من برا مناطق الخدمة؟", "Where people try from outside the service areas")}</h3>

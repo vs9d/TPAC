@@ -46,6 +46,7 @@ export const config = {
   apiPublicUrl: env("API_PUBLIC_URL", hostUrl || "http://localhost:4000").trim().replace(/\/+$/, ""),
   corsOrigins: (process.env.CORS_ORIGINS || hostUrl || "http://localhost:5173").split(",").map((s) => s.trim()),
   uploadDir: env("UPLOAD_DIR", "./uploads"),
+  placesUrl: process.env.PLACES_URL ?? "https://nominatim.openstreetmap.org",
   osrmUrl: process.env.OSRM_URL ?? "https://router.project-osrm.org",
   vapidPublic: process.env.VAPID_PUBLIC_KEY || "",
   vapidPrivate: process.env.VAPID_PRIVATE_KEY || "",

@@ -1540,3 +1540,8 @@ html.app-ui input, html.app-ui textarea, html.app-ui [contenteditable="true"], h
   .inbox:not(.has-open) .inbox-open, .inbox.has-open .inbox-list { display: none; }
   .inbox.has-open .inbox-open { height: calc(100dvh - 190px - var(--safe-t, 0px) - var(--safe-b, 0px)); }
 }
+
+/* Zones: areas found by name */
+.place-hit { width: 100%; text-align: start; font: inherit; color: inherit; cursor: pointer; padding: 10px 12px; border: 1.5px solid var(--border); }
+.place-hit.on { border-color: var(--sun-500); background: var(--sun-50); }
+.chip-x { all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 24px; height: 24px; margin-inline-start: 4px; }

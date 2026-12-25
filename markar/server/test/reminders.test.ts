@@ -31,7 +31,8 @@ describe("smart wash reminder", () => {
     expect(learnInterval([daysAgo(1)], cfg)).toEqual({ intervalDays: 10, learned: false });
     expect(learnInterval([daysAgo(0), daysAgo(7), daysAgo(14), daysAgo(22)], cfg)).toEqual({ intervalDays: 7, learned: true });
     // Two cars the same day count as one wash day.
-    expect(learnInterval([daysAgo(0), new Date(daysAgo(0).getTime() - 3600_000), daysAgo(6)], cfg).intervalDays).toBe(6);
+    const noon = Date.UTC(2026, 5, 10, 12); // a fixed hour: just after midnight, "an hour ago" is another day
+    expect(learnInterval([new Date(noon), new Date(noon - 3600_000), new Date(noon - 6 * 86400_000)], cfg).intervalDays).toBe(6);
     // Kept within the business's limits.
     expect(learnInterval([daysAgo(0), daysAgo(1), daysAgo(2)], cfg).intervalDays).toBe(5);
     expect(learnInterval([daysAgo(0), daysAgo(90)], cfg).intervalDays).toBe(30);

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Car, MapPin, Phone, Search, X } from "lucide-react";
 import { useInterval, useLoad, useNow } from "../shared/hooks";
 import { ago, L, mins, pick, time } from "../shared/i18n";
-import { MapView, type MapLine, type MapMarker } from "../shared/map";
+import { zoneShapes, MapView, type MapLine, type MapMarker } from "../shared/map";
 import { useSocketEvent } from "../shared/socket";
 import { statusLabel, StatusBadge } from "../shared/status";
 import { Avatar, Badge, Button, ErrorBox, Segmented, Skeleton, useConfirm, useToast } from "../shared/ui";
@@ -65,7 +65,7 @@ export function LiveMap() {
       state: ACTIVE.includes(o.status) ? undefined : "offer" as const, title: o.order_no, onClick: () => setSelected({ type: "order", id: o.id }) })),
   ], [visible, orders, now]);
   const lines = useMemo<MapLine[]>(() => visible.filter((c) => c.order_id && c.order_lat != null).map((c) => ({ id: `l-${c.id}`, points: [[c.lat, c.lng], [c.order_lat, c.order_lng]] as [number, number][], dashed: true, color: "#0e97aa", weight: 3 })), [visible]);
-  const polygons = useMemo(() => (data?.zones ?? []).map((z: any) => ({ id: z.id, points: z.polygon, color: z.color, blocked: z.kind === "blocked", label: pick(z, "name") })), [data]);
+  const polygons = useMemo(() => (data?.zones ?? []).flatMap((z: any) => zoneShapes(z, { color: z.color, blocked: z.kind === "blocked", label: pick(z, "name") })), [data]);
 
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   return (

@@ -21,6 +21,9 @@ export function pointInPolygon(p: LatLng, polygon: [number, number][]): boolean 
   return inside;
 }
 
+/** Size of a [[lat,lng], …] polygon in square degrees: only for comparing shapes near each other. */
+export const areaOf = (r: [number, number][]) => Math.abs(r.reduce((s, [y, x], i) => { const [y2, x2] = r[(i + 1) % r.length]; return s + x * y2 - x2 * y; }, 0) / 2);
+
 export function bbox(polygon: [number, number][]) {
   const lats = polygon.map((p) => p[0]);
   const lngs = polygon.map((p) => p[1]);

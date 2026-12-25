@@ -42,6 +42,7 @@ import { wheelStats } from "../services/wheel.js";
 import { decideCashback, listCashbacks } from "../services/cashback.js";
 import { analyticsSummary, outsidePoints, reasonList, recentEvents } from "../services/analytics.js";
 import { adminCompanyRouter, adminInvoiceRouter } from "../services/company.js";
+import { searchPlaces } from "../services/places.js";
 import { branchGate, branchOf, hqBranchRouter, myBranchRouter, scopeCaptain, scopeCustomer, scopeDocument, scopeOrder, scopeWithdrawal, scopeZone,
   scopeZoneIds, syncCaptainBranch } from "../services/branches.js";
 
@@ -118,7 +119,7 @@ adminRouter.get("/map", requirePerm("map.view"), async (req, res) => {
     `SELECT o.id, o.order_no, o.status, o.lat, o.lng, o.address_text, o.captain_id, o.created_at, o.eta_seconds, u.name AS customer_name, s.name_ar AS service_name_ar
        FROM orders o JOIN users u ON u.id=o.user_id JOIN services s ON s.id=o.service_id
       WHERE o.status IN ('received','searching','no_captain','accepted','en_route','arrived','washing') AND ($1::int IS NULL OR o.branch_id = $1)`, [b]);
-  const zones = await q("SELECT id, name_ar, name_en, kind, polygon, color, is_active, accepting_orders FROM zones WHERE is_active AND ($1::int IS NULL OR branch_id = $1)", [b]);
+  const zones = await q("SELECT id, name_ar, name_en, kind, polygon, areas, color, is_active, accepting_orders FROM zones WHERE is_active AND ($1::int IS NULL OR branch_id = $1)", [b]);
   res.json({ captains, orders, zones, server_time: new Date().toISOString() });
 });
 adminRouter.get("/map/captains/:id", requirePerm("map.view"), async (req, res) => {
@@ -535,9 +536,11 @@ adminRouter.post("/withdrawals/:id/process", requirePerm("captains.finance"), as
 });
 
 // ------------------------------------------------------------------- zones
+const zRing = z.array(z.tuple([z.number(), z.number()])).min(3).max(500);
 const zoneSchema = z.object({
   name_ar: z.string().trim().min(2), name_en: z.string().trim().min(2), governorate: z.string().trim().min(2),
-  kind: z.enum(["service", "blocked"]), polygon: z.array(z.tuple([z.number(), z.number()])).min(3).max(500),
+  kind: z.enum(["service", "blocked"]), polygon: zRing,
+  areas: z.array(z.object({ name: z.string().trim().max(120), polygon: zRing })).max(60).optional(), // left out: unchanged
   is_active: z.boolean(), accepting_orders: z.boolean(), hours: zHours.optional(), required_captains: z.coerce.number().int().min(0), color: z.string().max(20).optional(),
   branch_id: z.coerce.number().int().positive().nullable().optional(),
 });
@@ -547,26 +550,32 @@ adminRouter.get("/zones", async (req, res) => {
                            (SELECT name_ar FROM branches b WHERE b.id=z.branch_id) AS branch_name_ar
                       FROM zones z WHERE ($1::int IS NULL OR z.branch_id = $1) ORDER BY z.id`, [bid(req)]));
 });
+// Neighbourhoods by name, with their boundary, to make a zone of.
+adminRouter.get("/zones/search", requirePerm("zones.manage"), async (req, res) => {
+  const b = parse(z.object({ q: z.string().trim().min(2).max(80), lat: z.coerce.number().min(-90).max(90).optional(), lng: z.coerce.number().min(-180).max(180).optional() }), req.query);
+  res.json(await searchPlaces(b.q, b.lat != null && b.lng != null ? { lat: b.lat, lng: b.lng } : undefined));
+});
 async function saveZone(req: Request, id: number | null) {
   const b = parse(zoneSchema, req.body);
   // A branch account works inside its branch: its zones stay its own. The head office picks the branch.
   if (id) await scopeZone(req, id);
-  const keep = id ? (await one("SELECT branch_id FROM zones WHERE id=$1", [id]))?.branch_id ?? null : null;
+  const now = id ? await one("SELECT branch_id, areas FROM zones WHERE id=$1", [id]) : null;
+  const keep = now?.branch_id ?? null, areas = b.areas ?? now?.areas ?? [];
   const branchId = bid(req) ?? (b.branch_id !== undefined ? b.branch_id : keep);
   if (bid(req) && Array.isArray(req.body.captain_ids) && req.body.captain_ids.length) {
     const n = await one<{ n: number }>("SELECT count(*)::int n FROM captains WHERE id = ANY($1::uuid[]) AND branch_id = $2", [req.body.captain_ids, bid(req)]);
     if (n!.n !== new Set(req.body.captain_ids).size) throw forbidden("اختر من كباتن فرعك فقط");
   }
-  const bb = bbox(b.polygon);
+  const bb = bbox([...b.polygon, ...areas.flatMap((a: { polygon: [number, number][] }) => a.polygon)]);
   const vals = [b.name_ar, b.name_en, b.governorate, b.kind, JSON.stringify(b.polygon), bb.minLat, bb.maxLat, bb.minLng, bb.maxLng, b.is_active,
-    b.accepting_orders, b.hours ? JSON.stringify(b.hours) : null, b.required_captains, b.color ?? "#12B5CB", branchId];
+    b.accepting_orders, b.hours ? JSON.stringify(b.hours) : null, b.required_captains, b.color ?? "#12B5CB", branchId, JSON.stringify(areas)];
   return tx(async (c) => {
     const before = id ? await one("SELECT * FROM zones WHERE id=$1", [id], c) : null;
     const z = id
       ? await one(`UPDATE zones SET name_ar=$1,name_en=$2,governorate=$3,kind=$4,polygon=$5,min_lat=$6,max_lat=$7,min_lng=$8,max_lng=$9,is_active=$10,
-                     accepting_orders=$11,hours=$12,required_captains=$13,color=$14,branch_id=$15 WHERE id=$16 RETURNING *`, [...vals, id], c)
-      : await one(`INSERT INTO zones(name_ar,name_en,governorate,kind,polygon,min_lat,max_lat,min_lng,max_lng,is_active,accepting_orders,hours,required_captains,color,branch_id)
-                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`, vals, c);
+                     accepting_orders=$11,hours=$12,required_captains=$13,color=$14,branch_id=$15,areas=$16 WHERE id=$17 RETURNING *`, [...vals, id], c)
+      : await one(`INSERT INTO zones(name_ar,name_en,governorate,kind,polygon,min_lat,max_lat,min_lng,max_lng,is_active,accepting_orders,hours,required_captains,color,branch_id,areas)
+                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`, vals, c);
     if (!z) throw notFound();
     if (Array.isArray(req.body.captain_ids)) {
       await q("DELETE FROM captain_zones WHERE zone_id=$1", [z.id], c);

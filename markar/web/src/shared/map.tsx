@@ -15,6 +15,10 @@ export type MapMarker = {
 export type MapLine = { id: string; points: [number, number][]; color?: string; dashed?: boolean; weight?: number };
 export type MapPolygon = { id: string | number; points: [number, number][]; color?: string; blocked?: boolean; label?: string; onClick?: () => void };
 
+/** A zone's shapes on the map: its boundary and any areas added to it. */
+export const zoneShapes = (z: { id?: string | number; polygon: [number, number][]; areas?: { polygon: [number, number][] }[] | null }, look: Omit<MapPolygon, "id" | "points">): MapPolygon[] =>
+  [z.polygon, ...(z.areas ?? []).map((a) => a.polygon)].map((points, i) => ({ ...look, id: i ? `${z.id}-${i}` : z.id!, points }));
+
 const TILE_URL = import.meta.env.VITE_TILE_URL || "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const TILE_ATTR = import.meta.env.VITE_TILE_ATTRIBUTION || "&copy; OpenStreetMap";
 

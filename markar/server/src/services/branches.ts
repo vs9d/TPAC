@@ -32,7 +32,7 @@ const BRANCH_ROUTES: [string, RegExp][] = [
   ["POST", /^\/captains\/[\w-]+\/(status|force-offline|wallet-adjust|settle)$/],
   ["POST", /^\/documents\/[\w-]+\/review$/], ["GET", /^\/documents\/[\w-]+\/file$/],
   ["GET", /^\/withdrawals$/], ["POST", /^\/withdrawals\/[\w-]+\/process$/],
-  ["GET", /^\/zones$/], ["POST", /^\/zones$/], ["PUT", /^\/zones\/\d+$/], ["DELETE", /^\/zones\/\d+$/],
+  ["GET", /^\/zones$/], ["GET", /^\/zones\/search$/], ["POST", /^\/zones$/], ["PUT", /^\/zones\/\d+$/], ["DELETE", /^\/zones\/\d+$/],
   // read-only reference data the pages need
   ["GET", /^\/(vehicle-types|services|prices|sounds|settings|captain-share)$/],
   // their own branch
