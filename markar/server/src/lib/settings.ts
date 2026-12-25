@@ -4,6 +4,8 @@ export const VEHICLE_FIELDS = ["make", "model", "year", "color", "plate", "nickn
 export type VehicleField = (typeof VEHICLE_FIELDS)[number];
 export type CaptainDoc = { key: string; ar: string; en: string; required: boolean; selfie?: boolean };
 
+type HeroWords = { image_url: string; title_ar: string; title_en: string; subtitle_ar: string; subtitle_en: string };
+
 export type Settings = {
   dispatch: { mode: "nearest" | "zone_pool"; offer_timeout_sec: number; max_attempts: number; search_radius_km: number; location_fresh_sec: number; search_timeout_min: number; use_road_eta: boolean };
   commission: { type: "percent" | "fixed"; value: number };
@@ -24,7 +26,7 @@ export type Settings = {
   support: { phone: string; whatsapp: string; email: string; hours_ar: string; hours_en: string; chat_enabled?: boolean; chat_welcome_ar?: string; chat_welcome_en?: string };
   order_note?: { enabled: boolean; text_ar: string; text_en: string };
   welcome_offer?: { enabled: boolean; code: string; title_ar: string; title_en: string; text_ar: string; text_en: string };
-  home_hero?: { image_url: string; title_ar: string; title_en: string; subtitle_ar: string; subtitle_en: string };
+  home_hero?: HeroWords & { seconds?: number; slides?: (HeroWords & { link: string })[] };
   two_captains?: { helper_share_percent: number };
   family?: { enabled: boolean; max_cars: number; max_captains: number; captain_fees: number[] };
   stamps?: { enabled: boolean; washes_needed: number; service_id: number | null; expiry_days: number };

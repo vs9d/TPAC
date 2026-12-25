@@ -58,7 +58,7 @@ const LABELS: Record<string, Record<string, [string, string, string?]>> = {
 const SECTIONS: [string, string, string][] = [["dispatch", "توزيع الطلبات", "Dispatch"], ["booking", "الحجز المسبق وساعات العمل", "Booking & hours"],
   ["sounds", "نغمات الإشعارات", "Notification sounds"], ["photos", "تصوير السيارة", "Car photos"], ["commission", "العمولة", "Commission"], ["orders", "الطلبات والدفع", "Orders & payment"], ["coverage", "التغطية", "Coverage"],
   ["captain", "الكباتن", "Captains"], ["captain_wallet", "محافظ الكباتن", "Captain wallets"], ["wallet", "محافظ الزبائن", "Customer wallets"], ["loyalty", "الولاء والنقاط", "Loyalty"],
-  ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "الصورة الرئيسية", "Home picture"], ["welcome_offer", "عرض أول غسلة", "First-wash offer"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["family", "طلب العائلة", "Family order"], ["reminders", "التذكير الذكي", "Smart reminder"], ["alerts", "إشعارات الإدارة (تيليكرام والإيميل)", "Staff alerts (Telegram & email)"], ["stamps", "بطاقة الأختام", "Stamp card"], ["vehicle_fields", "معلومات سيارة الزبون", "Customer car details"], ["captain_documents", "مستمسكات الكابتن", "Captain documents"], ["store", "روابط المتاجر", "App stores"]];
+  ["gifts", "الهدايا", "Gifts"], ["support", "الدعم", "Support"], ["home_hero", "صور الرئيسية", "Home pictures"], ["welcome_offer", "عرض أول غسلة", "First-wash offer"], ["order_note", "ملاحظة الطلب", "Order note"], ["two_captains", "الكابتن الثاني (VIP)", "Second captain (VIP)"], ["family", "طلب العائلة", "Family order"], ["reminders", "التذكير الذكي", "Smart reminder"], ["alerts", "إشعارات الإدارة (تيليكرام والإيميل)", "Staff alerts (Telegram & email)"], ["stamps", "بطاقة الأختام", "Stamp card"], ["vehicle_fields", "معلومات سيارة الزبون", "Customer car details"], ["captain_documents", "مستمسكات الكابتن", "Captain documents"], ["store", "روابط المتاجر", "App stores"]];
 
 export function Settings() {
   const { data, error, reload } = useLoad<any>(api, "/admin/settings");
@@ -88,7 +88,7 @@ export function Settings() {
         {sec !== "vehicle_fields" && sec !== "captain_documents" && sec !== "family" && sec !== "alerts" && Object.entries(draft)
           .sort(([a], [b]) => sec !== "reminders" ? 0 : (Object.keys(labels).indexOf(a) + 1 || 99) - (Object.keys(labels).indexOf(b) + 1 || 99)).map(([k, v]) => {
           if (sec === "sounds" && k !== "enabled") return null;
-          if (sec === "home_hero" && k === "image_url") return null;
+          if (sec === "home_hero") return null; // all of it is in HeroEditor
           if (k === "zone_min") return null;
           if (k === "hours" && sec === "booking") return <HoursEditor key={k} value={v as any} onChange={(h) => setDraft({ ...draft, hours: h })} />;
           const lb = labels[k];
@@ -426,34 +426,77 @@ function SoundsEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => v
 }
 
 /** The big picture on the customer home screen: preview with the words on it, upload or go back to the built-in one. */
-function HeroEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => void }) {
-  const [busy, setBusy] = useState(false);
-  const toast = useToast();
-  const src = draft.image_url || "/img/book-wash.jpg";
+function HeroPreview({ src, title, sub }: { src: string; title: string; sub: string }) {
   return (
-    <div className="stack-sm">
-      <div style={{ position: "relative", borderRadius: 18, overflow: "hidden", aspectRatio: "2 / 1", background: "#111" }}>
-        <img src={src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-        <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to left, rgba(0,0,0,.55), transparent 70%)", color: "#fff", padding: 18, display: "flex", flexDirection: "column", justifyContent: "center" }}>
-          <b style={{ fontSize: 22 }}>{draft.title_ar || "احجز غسلة بمكانك"}</b>
-          <span className="small">{draft.subtitle_ar || "كابتن مركار يوصلك وين ما تكون"}</span>
-        </div>
+    <div style={{ position: "relative", borderRadius: 18, overflow: "hidden", aspectRatio: "2 / 1", background: "#111" }}>
+      {src && <img src={src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+      <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to right, rgba(0,0,0,.65), transparent 70%)", color: "#fff", padding: 18, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "flex-end" }}>
+        <div style={{ width: "55%" }}><b style={{ fontSize: 20, display: "block" }}>{title}</b><span className="small">{sub}</span></div>
       </div>
-      <div className="row wrap">
-        <label className="btn secondary sm" style={{ cursor: "pointer" }}>
-          {busy ? L("جاري الرفع…", "Uploading…") : L("رفع صورة جديدة", "Upload a picture")}
-          <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async (e) => {
-            const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
-            const fd = new FormData(); fd.append("file", f); setBusy(true);
-            try { const r = await api.upload("/admin/images", fd); setDraft({ ...draft, image_url: r.url }); toast.info(L("اضغط حفظ حتى تطلع الصورة بالتطبيق", "Press Save to show it in the app")); }
-            catch (err: any) { toast.error(err.message); } finally { setBusy(false); }
-          }} />
-        </label>
-        {draft.image_url && <Button size="sm" variant="secondary" onClick={() => setDraft({ ...draft, image_url: "" })}>{L("رجّع الصورة الأصلية", "Back to the original")}</Button>}
-      </div>
-      <div className="xs muted">{L("الأفضل صورة عرضية (مثلاً 1200×600)، والكلام يطلع على يمين الصورة.", "A wide picture works best (e.g. 1200×600); the words sit on the right.")}</div>
     </div>
   );
+}
+
+function PictureUpload({ onDone, label }: { onDone: (url: string) => void; label: string }) {
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  return (
+    <label className="btn secondary sm" style={{ cursor: "pointer" }}>
+      {busy ? L("جاري الرفع…", "Uploading…") : label}
+      <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy} onChange={async (e) => {
+        const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+        const fd = new FormData(); fd.append("file", f); setBusy(true);
+        try { const r = await api.upload("/admin/images", fd); onDone(r.url); toast.info(L("اضغط حفظ حتى تطلع الصورة بالتطبيق", "Press Save to show it in the app")); }
+        catch (err: any) { toast.error(err.message); } finally { setBusy(false); }
+      }} />
+    </label>
+  );
+}
+
+const HERO_LINKS: [string, string, string][] = [["/order", "الحجز", "Booking"], ["/subscriptions", "الاشتراكات", "Plans"], ["/gifts", "الهدايا", "Gifts"], ["/wheel", "عجلة الحظ", "Lucky wheel"],
+  ["/loyalty", "النقاط والمكافآت", "Points & rewards"], ["/wallet", "المحفظة", "Wallet"], ["/support", "راسل الإدارة", "Message us"]];
+
+/** The big picture on the customer home page: the first one, then the ones that take turns with it. */
+function HeroEditor({ draft, setDraft }: { draft: any; setDraft: (d: any) => void }) {
+  const slides: any[] = draft.slides ?? [];
+  const setSlides = (x: any[]) => setDraft({ ...draft, slides: x });
+  const change = (i: number, x: any) => setSlides(slides.map((s, k) => (k === i ? { ...s, ...x } : s)));
+  const first = (
+    <div className="card flat stack-sm">
+      <b className="small">{L("الصورة 1 (الأساسية)", "Picture 1 (main)")}</b>
+      <HeroPreview src={draft.image_url || "/img/book-wash.jpg"} title={draft.title_ar || "احجز غسلة بمكانك"} sub={draft.subtitle_ar || "كابتن مركار يوصلك وين ما تكون"} />
+      <div className="row wrap">
+        <PictureUpload label={L("تغيير الصورة", "Change the picture")} onDone={(url) => setDraft({ ...draft, image_url: url })} />
+        {draft.image_url && <Button size="sm" variant="secondary" onClick={() => setDraft({ ...draft, image_url: "" })}>{L("رجّع الصورة الأصلية", "Back to the original")}</Button>}
+      </div>
+      <HeroWords v={draft} onChange={(x) => setDraft({ ...draft, ...x })} />
+    </div>
+  );
+  return (
+    <div className="stack">
+      <div className="xs muted">{L("الصور تتبدل وحدها بالصفحة الرئيسية، والزبون يكدر يسحبها بإصبعه. الأفضل صورة عرضية (مثلاً 1200×600)، والكلام يطلع على يسارها.", "The pictures take turns on the home page and customers can swipe them. Wide pictures work best (e.g. 1200×600); the words sit on the left in Arabic.")}</div>
+      {first}
+      {slides.map((s, i) => (
+        <div key={i} className="card flat stack-sm">
+          <div className="row between"><b className="small">{L(`الصورة ${i + 2}`, `Picture ${i + 2}`)}</b><div className="row" style={{ gap: 6 }}>
+            {i > 0 && <Button size="sm" variant="secondary" onClick={() => { const x = [...slides]; [x[i - 1], x[i]] = [x[i], x[i - 1]]; setSlides(x); }}>{L("قدّمها", "Move up")}</Button>}
+            <Button size="sm" variant="soft-danger" onClick={() => setSlides(slides.filter((_, k) => k !== i))}>{L("حذف", "Remove")}</Button></div></div>
+          <HeroPreview src={s.image_url} title={s.title_ar} sub={s.subtitle_ar} />
+          <div className="row wrap"><PictureUpload label={L("تغيير الصورة", "Change the picture")} onDone={(url) => change(i, { image_url: url })} /></div>
+          <HeroWords v={s} onChange={(x) => change(i, x)} />
+          <Field label={L("من يدوس عليها يروح إلى", "Tapping it opens")}><select className="input" value={s.link || "/order"} onChange={(e) => change(i, { link: e.target.value })}>
+            {HERO_LINKS.map(([v, ar, en]) => <option key={v} value={v}>{L(ar, en)}</option>)}</select></Field>
+        </div>
+      ))}
+      {slides.length < 7 && <div className="row"><PictureUpload label={L("+ أضف صورة جديدة", "+ Add a picture")} onDone={(url) => setSlides([...slides, { image_url: url, title_ar: "", title_en: "", subtitle_ar: "", subtitle_en: "", link: "/order" }])} /></div>}
+      {slides.length > 0 && <Field label={L("كل صورة تبقى (ثانية)", "Seconds per picture")} hint={L("من 3 إلى 30", "3 to 30")}><input className="input ltr num" type="number" min={3} max={30} value={String(draft.seconds ?? 5)} onChange={(e) => setDraft({ ...draft, seconds: Number(e.target.value) || 0 })} /></Field>}
+    </div>
+  );
+}
+
+function HeroWords({ v, onChange }: { v: any; onChange: (x: any) => void }) {
+  const f = (k: string, ar: string, en: string, ltr?: boolean) => <Field label={L(ar, en)}><input className="input" dir={ltr ? "ltr" : undefined} maxLength={80} value={v[k] ?? ""} onChange={(e) => onChange({ [k]: e.target.value })} /></Field>;
+  return <div className="hero-words">{f("title_ar", "العنوان (عربي)", "Title (Arabic)")}{f("subtitle_ar", "الوصف (عربي)", "Text (Arabic)")}{f("title_en", "العنوان (إنجليزي)", "Title (English)", true)}{f("subtitle_en", "الوصف (إنجليزي)", "Text (English)", true)}</div>;
 }
 
 // ---------------------------------------------------------------- what customers / captains are asked for

@@ -1559,3 +1559,16 @@ html.app-ui input, html.app-ui textarea, html.app-ui [contenteditable="true"], h
 .welcome-offer .code { justify-self: center; border: 2px dashed #d9ac00; background: #fff8dc; color: #151517; border-radius: 14px; padding: 9px 26px; font-weight: 800; font-size: 22px; letter-spacing: 4px; }
 .welcome-offer .x { position: absolute; top: 12px; inset-inline-end: 12px; width: 38px; height: 38px; border-radius: 50%; border: 0; background: rgba(21,21,23,.1); color: #151517; display: grid; place-items: center; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .welcome-offer, .welcome-offer .box { animation: none; } }
+
+/* home pictures that take turns */
+.hero-slides { position: relative; height: 178px; border-radius: 28px; box-shadow: var(--sh-2); touch-action: pan-y; }
+.hero-slides .book-hero { position: absolute; inset: 0; height: 100%; box-shadow: none; opacity: 0; pointer-events: none; transition: opacity .6s ease; }
+.hero-slides .book-hero.on { opacity: 1; pointer-events: auto; z-index: 1; }
+.hero-slides .dots { position: absolute; z-index: 2; bottom: 4px; inset-inline-start: 14px; display: flex; }
+.hero-slides .dots button { border: 0; background: none; padding: 8px 3px; cursor: pointer; }
+.hero-slides .dots button::before { content: ""; display: block; width: 7px; height: 7px; border-radius: 9px; background: rgba(255,255,255,.75); box-shadow: 0 0 0 1px rgba(0,0,0,.18); transition: width .3s, background .3s; }
+.hero-slides .dots button.on::before { width: 20px; background: var(--sun-500); }
+.hero-words { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.hero-slides .go { flex: none; }
+.hero-slides .copy b, .hero-slides .copy .small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; flex: none; }
+@media (max-width: 350px) { .hero-slides .copy { gap: 6px; padding: 12px 14px; } .hero-slides .copy b { font-size: 18px; } .hero-slides .go { width: 40px; height: 40px; } }

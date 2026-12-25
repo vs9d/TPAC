@@ -1138,8 +1138,20 @@ function checkSetting(key: string, v: any) {
     for (const k of ["text_ar", "text_en"]) if (String(v[k] ?? "").length > 200) throw bad("setting_range", "النص لازم يكون أقل من 200 حرف");
   }
   if (key === "home_hero") {
-    if (v.image_url && !/^\/uploads\/public\/images\/[\w-]+\.(jpe?g|png|webp)$/.test(v.image_url) && !/^https:\/\/\S+$/.test(v.image_url)) throw bad("setting_range", "رابط الصورة غير صحيح");
-    for (const k of ["title_ar", "title_en", "subtitle_ar", "subtitle_en"]) if (String(v[k] ?? "").length > 80) throw bad("setting_range", "النص لازم يكون أقل من 80 حرف");
+    const words = (x: any) => { for (const k of ["title_ar", "title_en", "subtitle_ar", "subtitle_en"]) if (x[k] != null && (typeof x[k] !== "string" || x[k].length > 80)) throw bad("setting_range", "النص لازم يكون أقل من 80 حرف"); };
+    const picture = (u: unknown) => typeof u === "string" && (/^\/(uploads\/public\/images|img)\/[\w-]+\.(jpe?g|png|webp)$/.test(u) || /^https:\/\/\S+$/.test(u));
+    if (v.image_url && !picture(v.image_url)) throw bad("setting_range", "رابط الصورة غير صحيح");
+    words(v);
+    if (v.seconds != null && (!Number.isFinite(v.seconds) || v.seconds < 3 || v.seconds > 30)) throw bad("setting_range", "مدة الصورة لازم تكون من 3 إلى 30 ثانية");
+    if (v.slides != null) {
+      if (!Array.isArray(v.slides) || v.slides.length > 7) throw bad("setting_range", "8 صور كحد أقصى");
+      v.slides = v.slides.map((x: any) => {
+        if (!picture(x?.image_url)) throw bad("setting_range", "كل صورة إضافية لازم ترفع إلها صورة");
+        words(x);
+        if (x.link && !/^\/[a-z][\w/-]{0,60}$/.test(x.link)) throw bad("setting_range", "رابط الصورة غير صحيح");
+        return { image_url: x.image_url, title_ar: x.title_ar ?? "", title_en: x.title_en ?? "", subtitle_ar: x.subtitle_ar ?? "", subtitle_en: x.subtitle_en ?? "", link: x.link || "/order" };
+      });
+    }
   }
   if (key === "store") for (const [k, u] of Object.entries(v)) {
     if (typeof u !== "string" || (u.trim() && !/^https:\/\/(apps\.apple\.com|play\.google\.com)\/\S+$/.test(u.trim()))) throw bad("setting_range", `رابط المتجر لازم يبدي بـ https://apps.apple.com أو https://play.google.com (${k})`);

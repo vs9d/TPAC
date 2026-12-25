@@ -8,13 +8,14 @@ export const sock = createSocket(api);
 export type Catalog = {
   branch_id?: number | null; vehicleTypes: any[]; services: any[]; plans: any[]; banners: any[]; tiers: any[]; rewards: any[]; faqs: any[];
 };
+type HeroWords = { image_url: string; title_ar: string; title_en: string; subtitle_ar: string; subtitle_en: string };
 export type Config = { gateways: { key: string; name_ar: string; name_en: string }[]; payment: { cash: boolean; wallet: boolean; gateway: boolean };
   support: any; loyalty: any; wallet: { min_topup: number; max_topup: number }; gifts: any; vapidPublicKey: string | null;
   booking?: { enabled: boolean; days_ahead: number; change_until_min: number; cancel_until_min: number }; dispatch_mode?: string; wheel?: { enabled: boolean }; reminders?: { enabled: boolean }; instant?: { enabled: boolean; message_ar: string; message_en: string };
   family?: { enabled: boolean; max_cars: number; max_captains: number; captain_fees: number[] };
   photos?: { enabled: boolean; show_to_customer: boolean }; sounds?: any; push?: { apns: boolean; fcm: boolean };
   welcome_offer?: { code: string; kind: "percent" | "fixed"; value: number; title_ar: string; title_en: string; text_ar: string; text_en: string } | null;
-  order_note?: { text_ar: string; text_en: string } | null; home_hero?: { image_url: string; title_ar: string; title_en: string; subtitle_ar: string; subtitle_en: string } | null };
+  order_note?: { text_ar: string; text_en: string } | null; home_hero?: HeroWords & { seconds?: number; slides?: (HeroWords & { link: string })[] } | null };
 
 type Area = { lat: number; lng: number; branch: number | null };
 const Ctx = createContext<{ catalog: Catalog | null; config: Config | null; refresh: () => void; setArea: (lat: number, lng: number, coverage: any) => void }>(

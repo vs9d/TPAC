@@ -14,6 +14,7 @@ import { clock, countdown, dayName, dayNum, monthName } from "./Schedule";
 import { StampCard } from "./Stamps";
 import { AreaWait, BranchSoon, canWait } from "./BranchSoon";
 import { CustomerAvatar } from "./Avatar";
+import { HeroSlides } from "./HeroSlides";
 import { WelcomeOffer } from "./WelcomeOffer";
 
 export type PickedPlace = { lat: number; lng: number; title: string; addressText?: string | null; notes?: string | null };
@@ -29,7 +30,6 @@ function greeting() {
 export function Home() {
   const { data, loading, error, reload } = useLoad<any>(api, api.loggedIn ? "/customer/home" : null);
   const { catalog, config, setArea } = useData();
-  const hero = config?.home_hero;
   const nav = useNavigate();
   const [place, setP] = useState<PickedPlace | null>(getPlace());
   const [coverage, setCoverage] = useState<{ ok: boolean; message?: string; zone?: any; code?: string; branch?: any } | null>(null);
@@ -116,15 +116,8 @@ export function Home() {
         {coverage?.code === "branch_soon" && <div style={{ marginTop: 10 }}><BranchSoon coverage={coverage} /></div>}
         {canWait(coverage) && place && <div style={{ marginTop: 10 }}><AreaWait coverage={coverage} at={place} /></div>}
 
-        <button className="book-hero rise" style={{ marginTop: 14 }} onClick={() => nav(chosen ? `/order?service=${chosen}` : "/order")}>
-          <img className="photo" src={hero?.image_url || PHOTOS.book} alt="" />
-          <span className="copy">
-            <b>{(hero && pick(hero, "title")) || L("احجز غسلة بمكانك", "Book a wash where you are")}</b>
-            <span className="small" style={{ opacity: .9 }}>{(hero && pick(hero, "subtitle")) || L("كابتن مركار يوصلك وين ما تكون", "An mrcar captain comes to you")}</span>
-            <span className="go"><Arrow size={22} /></span>
-          </span>
-        </button>
-        {instantOff(config) && <div className="card row rise" style={{ gap: 10, background: "#fff4e5", borderColor: "transparent" }}>
+        <HeroSlides hero={config?.home_hero} orderLink={chosen ? `/order?service=${chosen}` : "/order"} />
+        {instantOff(config) && <div className="card row rise" style={{ gap: 10, marginTop: 10, background: "#fff4e5", borderColor: "transparent" }}>
           <Clock size={18} color="#b26a00" /><span className="small grow">{instantMessage(config, L)}</span></div>}
         {config?.booking?.enabled && <div className="quick-when rise">
           <button disabled={instantOff(config)} style={instantOff(config) ? { opacity: 0.55 } : undefined}
