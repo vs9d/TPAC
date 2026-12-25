@@ -1572,3 +1572,42 @@ html.app-ui input, html.app-ui textarea, html.app-ui [contenteditable="true"], h
 .hero-slides .go { flex: none; }
 .hero-slides .copy b, .hero-slides .copy .small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; flex: none; }
 @media (max-width: 350px) { .hero-slides .copy { gap: 6px; padding: 12px 14px; } .hero-slides .copy b { font-size: 18px; } .hero-slides .go { width: 40px; height: 40px; } }
+
+/* Thank-the-captain stickers */
+.sticker { display: block; filter: drop-shadow(0 5px 7px rgba(0,0,0,.2)); }
+.sticker text { font-family: var(--font-display); }
+.soap { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.soap i { position: absolute; bottom: -70px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.75);
+  background: radial-gradient(circle at 32% 28%, rgba(255,255,255,.95) 0 9%, rgba(255,255,255,.28) 30%, rgba(255,255,255,.12) 65%, rgba(255,255,255,.4)); animation: soap linear 2 both; }
+@keyframes soap { 0% { transform: translate(0, 0); opacity: 0; } 12% { opacity: 1; } 50% { transform: translate(14px, -55vh); } 85% { opacity: .9; } 100% { transform: translate(-6px, -108vh); opacity: 0; } }
+.thank { position: fixed; inset: 0; z-index: 1300; display: flex; flex-direction: column; overflow: hidden; color: #151517;
+  background: radial-gradient(circle at 50% 18%, #ffe36b, #feca02 60%); animation: wpFade .25s; }
+.thank-x { all: unset; cursor: pointer; position: absolute; z-index: 5; top: calc(14px + var(--safe-t)); inset-inline-start: 16px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.75); }
+.thank-top { flex: 1; min-height: 190px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: calc(16px + var(--safe-t)) 16px 16px; position: relative; }
+.thank-top b { font-family: var(--font-display); font-size: 21px; margin-top: 10px; }
+.thank-top > span { font-size: 14px; opacity: .7; }
+.thank-face { position: relative; }
+.thank-face .avatar { width: 108px; height: 108px; font-size: 38px; border: 5px solid #fff; box-shadow: 0 10px 26px rgba(110,80,0,.25); }
+.thank-face.hop { animation: hop .5s var(--ease); }
+@keyframes hop { 40% { transform: scale(1.12); } }
+.thank-stuck { position: absolute; left: calc(100% - 50px); top: -18px; }
+.thank-panel { position: relative; background: #fff; border-radius: 32px 32px 0 0; box-shadow: 0 -10px 28px rgba(0,0,0,.1); padding: 22px 18px calc(18px + var(--safe-b)); width: min(560px, 100%); margin: 0 auto; display: flex; flex-direction: column; }
+.thank-panel h2 { font-size: 22px; margin: 0; }
+.thank-panel p { font-size: 14px; color: var(--text-2); margin: 4px 0 0; }
+.thank-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 6px; margin: 14px 0 18px; }
+.thank-grid button { all: unset; cursor: pointer; display: grid; place-items: center; border-radius: 24px; padding: 8px 0 6px; border: 2.5px solid transparent; transition: background .2s, border-color .2s; }
+.thank-grid button.on { background: #fff4c7; border-color: #feca02; }
+.thank-grid button:focus-visible { outline: 3px solid var(--aqua-500); }
+.thank-grid .sticker { max-width: 100%; position: relative; z-index: 6; }
+.thank-done { flex: 1; display: grid; justify-items: center; align-content: center; text-align: center; gap: 8px; padding: 34px 0 40px; animation: wpFade .3s; }
+.thank-done .ok { width: 66px; height: 66px; border-radius: 50%; background: #13a35b; color: #fff; display: grid; place-items: center; }
+.thank.got { padding: calc(20px + var(--safe-t)) 22px calc(26px + var(--safe-b)); align-items: center; }
+.thank.got .btn { width: min(460px, 100%); position: relative; background: #151517; color: #fff; }
+.got-in { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; position: relative; }
+.got-in .sticker { animation: wpPop .5s cubic-bezier(.3,1.6,.5,1); }
+.got-in h1 { font-size: 30px; margin: 24px 0 0; }
+.got-in p { margin: 6px 0 0; opacity: .75; }
+.thanks-n { font-size: 13px; font-weight: 600; background: #fff4c7; color: #151517; border-radius: 20px; padding: 5px 12px; }
+.thanks-row { display: flex; flex-wrap: wrap; justify-content: space-evenly; gap: 14px 8px; margin-top: 12px; }
+.thanks-row > div { display: grid; justify-items: center; gap: 4px; }
+@media (max-height: 700px) { .thank-top { min-height: 150px; } .thank-stuck { top: 4px; left: calc(100% - 38px); } .thank-face .avatar { width: 80px; height: 80px; font-size: 28px; } .thank-grid .sticker { width: 86px; height: 94px; } }

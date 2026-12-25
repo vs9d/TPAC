@@ -29,6 +29,7 @@ export type Settings = {
   home_hero?: HeroWords & { seconds?: number; slides?: (HeroWords & { link: string })[] };
   two_captains?: { helper_share_percent: number };
   family?: { enabled: boolean; max_cars: number; max_captains: number; captain_fees: number[] };
+  thanks?: { enabled: boolean };
   stamps?: { enabled: boolean; washes_needed: number; service_id: number | null; expiry_days: number };
   vehicle_fields?: Record<VehicleField, { show: boolean; required: boolean }>;
   captain_documents?: { docs: CaptainDoc[] };

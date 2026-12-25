@@ -12,6 +12,7 @@ import { useOnline } from "../shared/socket";
 import { ToastProvider } from "../shared/ui";
 import { api } from "./ctx";
 import { CaptainProvider, useCaptain } from "./state";
+import { ThanksPop } from "./Thanks";
 import { Work } from "./Work";
 import { CaptainWallet, Rewards, Stats } from "./Money";
 import { CaptainProfile, History, HistoryDetail } from "./Profile";
@@ -23,6 +24,7 @@ function Shell() {
     <div className="app">
       {!online && <div className="offline-bar">{L("لا يوجد اتصال — مواقعك تُحفظ وتُرسل عند عودة الاتصال", "Offline — your locations are saved and sent when you reconnect")}</div>}
       <Outlet />
+      <ThanksPop />
       <PillNav items={[
         { to: "/", end: true, icon: <Briefcase size={21} />, label: order ? L("الطلب الحالي", "Current job") : L("العمل", "Work"), dot: !!order },
         { to: "/schedule", icon: <CalendarDays size={21} />, label: L("جدولي", "Schedule") },

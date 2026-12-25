@@ -1,3 +1,4 @@
+import { captainThanks } from "../services/thanks.js";
 import { customerCars } from "../services/customerCars.js";
 import { announceAreasSafely, waitingAreas } from "../services/areaWaitlist.js";
 import { familySummary } from "../services/family.js";
@@ -391,6 +392,7 @@ adminRouter.get("/captains", requirePerm("captains.view"), async (req, res) => {
             (SELECT count(*)::int FROM orders o WHERE o.captain_id=c.id AND o.status='closed') AS completed,
             (SELECT COALESCE(sum(balance),0)::bigint FROM ledger_accounts a WHERE a.owner_type='captain' AND a.owner_id=c.id) AS balance,
             (SELECT count(*)::int FROM captain_documents d WHERE d.captain_id=c.id AND d.status='pending') AS pending_docs,
+            (SELECT count(*)::int FROM captain_thanks k WHERE k.captain_id=c.id) AS thanks,
             c.branch_id, (SELECT name_ar FROM branches b WHERE b.id=c.branch_id) AS branch_name_ar
        FROM captains c
       WHERE ($1::text IS NULL OR c.name ILIKE $1 OR c.phone ILIKE $1) AND (CASE WHEN $2::text IS NULL THEN c.status<>'deleted' ELSE c.status=$2 END)
@@ -443,7 +445,7 @@ adminRouter.get("/captains/:id", requirePerm("captains.view"), async (req, res) 
   const doc_labels = Object.fromEntries(docDefs.map((d) => [d.key, [d.ar, d.en]]));
   const need = docDefs.filter((d) => d.required);
   const missing_docs = need.filter((d) => !docs.some((x: any) => x.kind === d.key && x.status !== "rejected")).map((d) => ({ key: d.key, ar: d.ar, en: d.en }));
-  res.json({ captain: c, documents: docs, missing_docs, doc_labels, zone_ids: zones.map((z) => z.zone_id), orders, stats, balances, withdrawals, grants, shifts, entries });
+  res.json({ captain: c, documents: docs, missing_docs, doc_labels, zone_ids: zones.map((z) => z.zone_id), thanks: await captainThanks(id), orders, stats, balances, withdrawals, grants, shifts, entries });
 });
 adminRouter.patch("/captains/:id", requirePerm("captains.manage"), async (req, res) => {
   const b = parse(captainSchema.partial(), req.body);

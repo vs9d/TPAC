@@ -85,7 +85,7 @@ export function CaptainProvider({ children }: { children: ReactNode }) {
       return null;
     });
   });
-  useSocketEvent(sock, "notification", (n: any) => { if (!["offer", "pool", "order_cancelled", "order_reassigned", "helper_request"].includes(n.kind)) toast.info(n.body, n.title); if (["account", "auto_offline", "assigned", "document"].includes(n.kind)) void refresh();
+  useSocketEvent(sock, "notification", (n: any) => { if (!["offer", "pool", "order_cancelled", "order_reassigned", "helper_request", "thanks"].includes(n.kind)) toast.info(n.body, n.title); if (["account", "auto_offline", "assigned", "document"].includes(n.kind)) void refresh();
     if (["booking_new", "booking_start", "assigned", "order_cancelled", "order_reassigned"].includes(n.kind)) { setScheduleVersion((v) => v + 1); if (n.kind !== "order_cancelled") playTone(sounds, "important"); } });
 
   return <C.Provider value={{ me, setMe, order, setOrder, offer, setOffer, refresh, loading, error, config, pool, setPool, helpers, setHelpers, scheduleVersion }}>{children}</C.Provider>;

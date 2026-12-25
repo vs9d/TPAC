@@ -23,6 +23,7 @@ import { advanceOrder, completeOrder, reportIssue } from "../services/orders.js"
 import { route } from "../services/routing.js";
 import { acceptHelp, dropSecondCaptain, helperRequestsFor } from "../services/helpers.js";
 import { captainStats } from "../services/stats.js";
+import { captainThanks, markThanksSeen } from "../services/thanks.js";
 
 export const captainRouter = Router();
 captainRouter.use(requireAuth("captain"));
@@ -248,6 +249,9 @@ captainRouter.get("/orders/:id/route", async (req, res) => {
 });
 
 captainRouter.get("/stats", async (req, res) => res.json(await captainStats(cid(req))));
+
+captainRouter.get("/thanks", async (req, res) => res.json(await captainThanks(cid(req))));
+captainRouter.post("/thanks/seen", async (req, res) => { await markThanksSeen(cid(req)); res.json({ ok: true }); });
 
 captainRouter.get("/wallet", async (req, res) => {
   const [balances, entries, withdrawals, earnings] = await Promise.all([

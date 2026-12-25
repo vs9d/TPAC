@@ -1,3 +1,4 @@
+import { orderThanks, STICKER_KEYS, thankCaptain } from "../services/thanks.js";
 import { applyVehicleRules } from "../services/vehicles.js";
 import { Router } from "express";
 import { unlink } from "node:fs/promises";
@@ -315,7 +316,7 @@ customerRouter.get("/orders/:id", async (req, res) => {
   const o = await ownOrder(req);
   const tracking = ["accepted", "en_route", "arrived", "washing"].includes(o.status);
   res.json({ order: forAudience(o, "customer"), events: await orderEvents(pool, o.id), trail: tracking ? await listOrderTrail(pool, o.id) : [],
-    photos: await orderPhotos(pool, o, "customer") });
+    photos: await orderPhotos(pool, o, "customer"), thanks: await orderThanks(o.id) });
 });
 customerRouter.post("/orders/:id/reschedule", async (req, res) => {
   const b = parse(z.object({ scheduledAt: z.string().datetime({ offset: true }) }), req.body);
@@ -360,6 +361,11 @@ customerRouter.post("/orders/:id/rate", async (req, res) => {
   const b = parse(z.object({ rating: z.coerce.number().int().min(1).max(5), comment: z.string().max(500).nullable().optional() }), req.body);
   await rateOrder(uid(req), String(req.params.id), b.rating, b.comment);
   res.json({ ok: true });
+});
+customerRouter.post("/orders/:id/thanks", async (req, res) => {
+  const b = parse(z.object({ sticker: z.enum(STICKER_KEYS) }), req.body);
+  await thankCaptain(uid(req), String(req.params.id), b.sticker);
+  res.status(201).json({ ok: true });
 });
 customerRouter.post("/orders/:id/issue", async (req, res) => {
   const b = parse(z.object({ text: z.string().trim().min(3).max(300) }), req.body);

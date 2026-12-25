@@ -11,6 +11,8 @@ import { CUSTOMER_STEPS, paymentLabel, statusLabel, StatusBadge } from "../share
 import { Avatar, Button, ErrorBox, Field, Ring, Sheet, Skeleton, StarInput, Stars, useConfirm, useToast } from "../shared/ui";
 import { api, sock, useData } from "./ctx";
 import { Page } from "./Shell";
+import { Sticker } from "../shared/thanks";
+import { ThankCaptain } from "./ThankCaptain";
 import { countdown, RescheduleSheet, slotLabel } from "./Schedule";
 
 const LIVE_STALE_MS = 30_000;
@@ -32,6 +34,8 @@ export function Tracking() {
   const [live, setLive] = useState<{ lat: number; lng: number; heading?: number | null; at: string; eta_seconds?: number; distance_m?: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [rateOpen, setRateOpen] = useState(false);
+  const [thanks, setThanks] = useState<string | null>(null);
+  const [thankOpen, setThankOpen] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [photos, setPhotos] = useState<any[]>([]);
@@ -40,7 +44,7 @@ export function Tracking() {
   const load = async () => {
     try {
       const r = await api.get(`/customer/orders/${id}`);
-      setOrder(r.order); setEvents(r.events); setTrail(r.trail.map((p: any) => [p.lat, p.lng])); setPhotos(r.photos ?? []);
+      setOrder(r.order); setEvents(r.events); setTrail(r.trail.map((p: any) => [p.lat, p.lng])); setPhotos(r.photos ?? []); setThanks(r.thanks ?? null);
       if (r.order.captain_lat != null) setLive({ lat: r.order.captain_lat, lng: r.order.captain_lng, heading: r.order.captain_heading, at: r.order.captain_location_at,
         eta_seconds: r.order.eta_seconds, distance_m: r.order.distance_m });
       if (r.order.status === "closed" && !r.order.rated_at) setRateOpen(true);
@@ -207,8 +211,11 @@ export function Tracking() {
         </div>
 
         {order.status === "closed" && (order.rated_at ? (
-          <div className="card row"><Star size={18} color="var(--gold)" /><span className="small grow">{L("قيّمت هذا الطلب", "You rated this order")}</span><Stars value={order.rating} /></div>
+          <div className="card row"><Star size={18} color="var(--gold)" /><span className="small grow">{L("قيّمت هذا الطلب", "You rated this order")}</span><Stars value={order.rating} />{thanks && <Sticker name={thanks} size={46} />}</div>
         ) : <Button variant="primary" block icon={<Star size={18} />} onClick={() => setRateOpen(true)}>{L("قيّم الخدمة", "Rate the service")}</Button>)}
+
+        {order.status === "closed" && order.rating >= 4 && order.captain_id && !thanks && config?.thanks?.enabled &&
+          <Button variant="primary" block onClick={() => setThankOpen(true)}>{L("اشكر كابتنك بملصق", "Thank your captain with a sticker")}</Button>}
 
         <div className="row">
           {cancellable && <Button className="grow" variant="soft-danger" onClick={async () => {
@@ -227,7 +234,8 @@ export function Tracking() {
         <Button variant="ghost" block onClick={() => nav("/")}>{L("العودة للرئيسية", "Back to home")}</Button>
       </div>
 
-      <RateSheet open={rateOpen} onClose={() => setRateOpen(false)} order={order} onDone={() => { setRateOpen(false); void load(); }} />
+      <RateSheet open={rateOpen} onClose={() => setRateOpen(false)} order={order} onDone={(stars: number) => { setRateOpen(false); if (stars >= 4 && order.captain_id && config?.thanks?.enabled) setThankOpen(true); else toast.success(L("شكراً لتقييمك 💚", "Thanks for your rating 💚")); void load(); }} />
+      {thankOpen && <ThankCaptain order={order} onClose={() => setThankOpen(false)} onSent={setThanks} />}
       <IssueSheet open={issueOpen} onClose={() => setIssueOpen(false)} orderId={order.id} />
       {booked && <RescheduleSheet open={moveOpen} onClose={() => setMoveOpen(false)} order={order} onDone={(o) => { setMoveOpen(false); setOrder(o); }} />}
       {viewer && <div className="overlay" onClick={() => setViewer(null)} style={{ alignItems: "center" }}><img src={viewer} alt="" style={{ maxWidth: "94vw", maxHeight: "86vh", borderRadius: 18 }} /></div>}
@@ -289,7 +297,7 @@ function RateSheet({ open, onClose, order, onDone }: any) {
         <Field><textarea className="input" placeholder={L("أخبرنا بالمزيد (اختياري)", "Tell us more (optional)")} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
         <Button variant="primary" size="lg" block loading={busy} onClick={async () => {
           setBusy(true);
-          try { await api.post(`/customer/orders/${order.id}/rate`, { rating, comment: comment || null }); toast.success(L("شكراً لتقييمك 💚", "Thanks for your rating 💚")); onDone(); }
+          try { await api.post(`/customer/orders/${order.id}/rate`, { rating, comment: comment || null }); onDone(rating); }
           catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
         }}>{L("إرسال التقييم", "Submit")}</Button>
       </div>

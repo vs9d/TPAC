@@ -10,6 +10,7 @@ import { Sessions } from "../customer/Profile";
 import { api } from "./ctx";
 import { useCaptain } from "./state";
 import { useDocs } from "./docs";
+import { ThanksCard } from "./Thanks";
 
 const DAYS: [string, string][] = [["الأحد", "Sun"], ["الاثنين", "Mon"], ["الثلاثاء", "Tue"], ["الأربعاء", "Wed"], ["الخميس", "Thu"], ["الجمعة", "Fri"], ["السبت", "Sat"]];
 const ACC: Record<string, [string, string, string]> = { active: ["فعّال", "Active", "success"], pending_review: ["قيد المراجعة", "Under review", "warning"], suspended: ["موقوف", "Suspended", "danger"] };
@@ -62,6 +63,8 @@ export function CaptainProfile() {
           <button className="card tap center" style={{ padding: 12 }} onClick={() => nav("/rewards")}><Award size={20} color="var(--aqua-500)" /><div className="small bold">{L("المكافآت", "Rewards")}</div></button>
           <button className="card tap center" style={{ padding: 12 }} onClick={() => nav("/history")}><FileText size={20} color="var(--aqua-500)" /><div className="small bold">{L("سجل الطلبات", "History")}</div></button>
         </div>
+
+        <ThanksCard />
 
         <div className="card stack">
           <div className="card-title"><h3>{L("بياناتي ومركبتي", "Me & my vehicle")}</h3></div>

@@ -6,6 +6,7 @@ import { BarChart } from "../shared/charts";
 import { useLoad } from "../shared/hooks";
 import { ago, date, dateTime, L, money, num, pick } from "../shared/i18n";
 import { ledgerKind, paymentLabel, StatusBadge } from "../shared/status";
+import { Sticker } from "../shared/thanks";
 import { Avatar, Badge, Button, ErrorBox, Field, Segmented, Sheet, SkeletonCards, Stars, Switch, Tabs, useConfirm, useToast } from "../shared/ui";
 import { api, useAdmin } from "./ctx";
 import { PageHead, Table } from "./kit";
@@ -31,7 +32,7 @@ export function Captains() {
         <Segmented value={status} onChange={setStatus} options={[{ value: "", label: L("الكل", "All") }, { value: "pending_review", label: L("قيد المراجعة", "Review") }, { value: "active", label: L("فعّال", "Active") }, { value: "suspended", label: L("موقوف", "Suspended") }]} />
       </div>
       {error ? <ErrorBox message={error} onRetry={reload} /> : loading && !data ? <SkeletonCards n={6} h={50} /> : (
-        <Table head={[L("الكابتن", "Captain"), L("الحالة", "Status"), L("الاتصال", "Online"), L("الطلب الحالي", "Current job"), L("المكتملة", "Completed"), L("التقييم", "Rating"), L("الرصيد", "Balance"), L("آخر موقع", "Last fix")]} empty={!data?.length}>
+        <Table head={[L("الكابتن", "Captain"), L("الحالة", "Status"), L("الاتصال", "Online"), L("الطلب الحالي", "Current job"), L("المكتملة", "Completed"), L("التقييم", "Rating"), L("ملصقات الشكر", "Thanks"), L("الرصيد", "Balance"), L("آخر موقع", "Last fix")]} empty={!data?.length}>
           {data?.map((c) => (
             <tr key={c.id} className="tap" onClick={() => nav(`/captains/${c.id}`)}>
               <td><div className="row"><Avatar src={c.photo_url} name={c.name} /><div><div className="bold">{c.name || "—"}</div><div className="xs faint ltr" style={{ textAlign: "start" }}>{c.phone}</div></div></div></td>
@@ -39,6 +40,7 @@ export function Captains() {
               <td><Badge dot tone={c.is_online ? "success" : ""}>{c.is_online ? L("متصل", "Online") : L("غير متصل", "Offline")}</Badge></td>
               <td className="num">{c.current_order ?? "—"}</td><td className="num">{c.completed}</td>
               <td><span className="num">{Number(c.rating_avg).toFixed(1)}</span> <span className="xs faint">({c.rating_count})</span></td>
+              <td className="num">{c.thanks || "—"}</td>
               <td className="num" style={{ color: c.balance < 0 ? "var(--danger)" : undefined }}>{money(c.balance)}</td>
               <td className="xs">{c.location_at ? ago(c.location_at) : "—"}</td>
             </tr>
@@ -190,6 +192,8 @@ export function CaptainDetail() {
         <div className="stack">
           <div className="card"><div className="card-title"><h3>{L("أرباح الشهر يومياً", "Daily earnings")}</h3></div>
             {s.daily.length ? <BarChart data={s.daily.map((d: any) => ({ ...d, label: d.day.slice(8) }))} x="label" series={[{ key: "earnings", label: L("الأرباح", "Earnings"), color: "var(--aqua-500)" }]} /> : <div className="small muted">—</div>}</div>
+          {data.thanks?.total > 0 && <div className="card"><div className="card-title"><h3>{L("شكر الزبائن", "Customer thanks")}</h3><span className="thanks-n">{L(`${data.thanks.total} ملصق`, `${data.thanks.total} stickers`)}</span></div>
+            <div className="thanks-row">{data.thanks.counts.map((t: any) => <div key={t.sticker}><Sticker name={t.sticker} size={64} /><b className="num ltr">×{t.count}</b></div>)}</div></div>}
           <div className="card"><dl className="kv">
             <dt>{L("المركبة", "Vehicle")}</dt><dd>{[c.vehicle?.kind, c.vehicle?.make, c.vehicle?.model, c.vehicle?.plate, c.vehicle?.color].filter(Boolean).join(" • ") || "—"}</dd>
             <dt>{L("رقم الهوية", "National ID")}</dt><dd>{c.national_id || "—"}</dd>
