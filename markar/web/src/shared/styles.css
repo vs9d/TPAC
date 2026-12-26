@@ -1649,3 +1649,4 @@ html.app-ui input, html.app-ui textarea, html.app-ui [contenteditable="true"], h
 .fin-row > span { white-space: nowrap; font-weight: 600; }
 .fin-kpis .stat .value { font-size: clamp(15px, 4.5vw, 26px); }
 .stack > .fin-h { margin-top: 14px; }
+.chip:disabled { opacity: .4; cursor: not-allowed; }

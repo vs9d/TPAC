@@ -15,7 +15,7 @@ import { emitHelperGone, requestHelper } from "./helpers.js";
 import { assertCompanyCredit, companyRefund, MY_VEHICLE } from "./company.js";
 import { estimate } from "./routing.js";
 import { chainNextCar, promoteNextCar } from "./family.js";
-import { assertBookable, emitScheduleChange, holdOnDemand, jobMinutes, releaseBooking, reserveCaptain, reserveExact, reserveHelper } from "./booking.js";
+import { assertBookable, emitScheduleChange, holdOnDemand, jobMinutes, releaseBooking, reserveCaptain, reserveExact, reserveForStaff, reserveHelper } from "./booking.js";
 
 export type CreateOrderInput = {
   vehicleId: string;
@@ -550,6 +550,56 @@ export async function adminRefund(orderId: string, amount: number, reason: strin
   });
 }
 
+const whenText = (d: Date) => new Intl.DateTimeFormat("ar-IQ", { timeZone: "Asia/Baghdad", weekday: "long", hour: "numeric", minute: "2-digit" }).format(d);
+
+/**
+ * Staff's own choice of time: any minute from now on, whatever the slot grid, notice period, hours and closures say.
+ * What still holds: no captain is ever booked twice. A job the captain already started preparing for goes back to
+ * «scheduled» when the new time is later than his set-off time or another captain takes it; it starts again by itself.
+ */
+async function staffReschedule(c: Db, fx: Effects, o: any, adminId: string, start: Date, leadMin: number) {
+  const orderId = o.id as string;
+  if (!o.scheduled_at || !STAFF_MOVABLE.includes(o.status)) {
+    throw conflict("not_reschedulable", ["arrived", "washing"].includes(o.status) ? "الكابتن وصل للزبون، ما يمكن تغيير الموعد هسه" : "لا يمكن تعديل موعد هذا الطلب");
+  }
+  const t = start.getTime();
+  if (Number.isNaN(t)) throw bad("slot_invalid", "موعد غير صالح");
+  if (t < Date.now() - 60_000) throw bad("slot_past", "هذا الوقت فات، اختر وقت جاي");
+  if (t > Date.now() + STAFF_MAX_DAYS * 86400_000) throw bad("slot_too_far", `أبعد موعد ممكن هو بعد ${STAFF_MAX_DAYS} يوم`);
+  if (t === new Date(o.scheduled_at).getTime()) throw bad("same_time", "هذا نفس الموعد الحالي");
+
+  const prev = o.captain_id as string | null, prevHelper = o.helper_id as string | null;
+  const minutes = o.duration_min ?? await jobMinutes(c, o.service_id, o.addon_ids);
+  // It had fallen back to searching for a captain: that search ends, a captain is booked for the new time.
+  if (["searching", "no_captain"].includes(o.status)) {
+    const offered = await q<{ captain_id: string }>("UPDATE dispatch_offers SET status='cancelled', responded_at=now() WHERE order_id=$1 AND status='pending' RETURNING captain_id", [orderId], c);
+    fx.add(() => { for (const f of offered) emit(rooms.captain(f.captain_id), "offer:cancelled", { order_id: orderId, reason: "reassigned" }); if (o.pool_until) emitPoolGone(orderId, "gone"); });
+  }
+  await releaseBooking(c, orderId, "drop");
+  const cap = await reserveForStaff(c, orderId, start, minutes, o.zone_id, prev);
+  const helper = o.captains_needed === 2 ? await reserveForStaff(c, orderId, start, minutes, o.zone_id, prevHelper, "helper", [cap.id]) : null;
+
+  const started = ["accepted", "en_route"].includes(o.status);
+  const goesOn = started && cap.id === prev && (helper?.id ?? null) === prevHelper && t - leadMin * 60_000 <= Date.now();
+  const status = goesOn || o.status === "awaiting_payment" ? o.status : "scheduled";
+  await q(`UPDATE orders SET scheduled_at=$2, captain_id=$3, helper_id=$4, status=$5, late_alerted_at=NULL, updated_at=now() WHERE id=$1`, [orderId, start, cap.id, helper?.id ?? null, status], c);
+  if (!goesOn) await q(`UPDATE orders SET accepted_at=NULL, en_route_at=NULL, helper_joined_at=NULL, eta_seconds=NULL, distance_m=NULL, pool_until=NULL WHERE id=$1`, [orderId], c);
+  await addEvent(c, orderId, "rescheduled", "admin", adminId, null, { from: o.scheduled_at, to: start.toISOString() });
+
+  fx.add(async () => {
+    const when = whenText(start);
+    const before = [prev, prevHelper].filter(Boolean) as string[], after = [cap.id, helper?.id].filter(Boolean) as string[];
+    for (const id of new Set([...before, ...after])) emitScheduleChange(id);
+    for (const id of after) await notify({ to: { type: "captain", id }, kind: "booking_changed", title: "تغيّر موعد حجز", body: `الطلب ${o.order_no} أصبح ${when}`, data: { order_id: orderId } });
+    for (const id of before.filter((x) => !after.includes(x))) {
+      if (started) emit(rooms.captain(id), "order:cancelled", { order_id: orderId, reason: "reassigned" });
+      await notify({ to: { type: "captain", id }, kind: "order_reassigned", title: "أُزيل حجز من جدولك", body: `الحجز ${o.order_no} انتقل إلى كابتن آخر`, data: {} });
+    }
+    await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "تغيّر موعد غسلتك", body: `الموعد الجديد ${when}`, data: { order_id: orderId } });
+    await notifyAdmins("booking_changed", `تعديل موعد ${o.order_no}`, when, { order_id: orderId });
+  });
+}
+
 /** Admin moves an order to another captain: a specific one, or back to automatic search excluding the current one. */
 export async function adminReassign(orderId: string, adminId: string, targetCaptainId: string | null, reason: string) {
   const fx = new Effects();
@@ -639,14 +689,19 @@ export async function listOrderTrail(db: Db, orderId: string) {
 }
 
 /** Moves an appointment to another slot, keeping the same captain when they are free then. */
+/** Until the captain arrives, staff can still move a booked order. Customers are limited to `customer_change_until_min` before it. */
+const STAFF_MOVABLE = ["awaiting_payment", "scheduled", "searching", "no_captain", "accepted", "en_route"];
+const STAFF_MAX_DAYS = 60; // catches a mistyped date
+
 export async function rescheduleOrder(orderId: string, actor: { type: "customer" | "admin"; id: string }, newStart: Date) {
   const s = await getSettings();
   const fx = new Effects();
   await tx(async (c) => {
     const o = await one("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [orderId], c);
     if (!o || (actor.type === "customer" && o.user_id !== actor.id)) throw notFound("الطلب غير موجود");
+    if (actor.type === "admin") { await staffReschedule(c, fx, o, actor.id, newStart, s.booking.start_lead_min); return; }
     if (o.status !== "scheduled" && !(o.status === "awaiting_payment" && o.scheduled_at)) throw conflict("not_reschedulable", "لا يمكن تعديل موعد هذا الطلب");
-    if (actor.type === "customer" && new Date(o.scheduled_at).getTime() - Date.now() < s.booking.customer_change_until_min * 60_000) {
+    if (new Date(o.scheduled_at).getTime() - Date.now() < s.booking.customer_change_until_min * 60_000) {
       throw conflict("too_late_to_change", `يمكن تعديل الموعد حتى ${s.booking.customer_change_until_min} دقيقة قبله، تواصل مع الدعم`);
     }
     if (Number.isNaN(newStart.getTime())) throw bad("slot_invalid", "موعد غير صالح");
@@ -664,11 +719,10 @@ export async function rescheduleOrder(orderId: string, actor: { type: "customer"
     }
     await addEvent(c, orderId, "rescheduled", actor.type, actor.id, null, { from: o.scheduled_at, to: newStart.toISOString() });
     fx.add(async () => {
-      const when = new Intl.DateTimeFormat("ar-IQ", { timeZone: "Asia/Baghdad", weekday: "long", hour: "numeric", minute: "2-digit" }).format(newStart);
+      const when = whenText(newStart);
       emitScheduleChange(prev); emitScheduleChange(cap.id);
       await notify({ to: { type: "captain", id: cap.id }, kind: "booking_changed", title: "تغيّر موعد حجز", body: `الطلب ${o.order_no} أصبح ${when}`, data: { order_id: orderId } });
       if (prev && prev !== cap.id) await notify({ to: { type: "captain", id: prev }, kind: "order_reassigned", title: "أُزيل حجز من جدولك", body: `الحجز ${o.order_no} انتقل إلى كابتن آخر`, data: {} });
-      if (actor.type === "admin") await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "تغيّر موعد غسلتك", body: `الموعد الجديد ${when}`, data: { order_id: orderId } });
       await notifyAdmins("booking_changed", `تعديل موعد ${o.order_no}`, when, { order_id: orderId });
     });
   });

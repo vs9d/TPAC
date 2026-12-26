@@ -120,6 +120,7 @@ const activityTokens = (orderId: string) =>
 /** Called with every order change (broadcastOrder): pushes the new state, starts the activity remotely, or ends it. */
 export async function liveOnOrder(o: any) {
   if (!apnsReady() || !o?.id) return;
+  if (o.status === "scheduled") return liveBackToScheduled(o);
   const state = liveState(o);
   if (!state) return;
   const last = sent.get(o.id);
@@ -158,6 +159,17 @@ export async function liveOnOrder(o: any) {
       alert: { title: state.title, body: state.subtitle },
     },
   }, true);
+}
+
+/** Staff moved the appointment after it had started: the card goes away now and may start again at the new time. */
+async function liveBackToScheduled(o: any) {
+  sent.delete(o.id);
+  await q("DELETE FROM live_activity_started WHERE order_id=$1", [o.id]);
+  const tokens = await activityTokens(o.id);
+  const state = tokens.length ? liveState({ ...o, status: "accepted" }) : null;
+  if (!state) return;
+  await push(tokens, { aps: { timestamp: now(), event: "end", "content-state": state, "dismissal-date": now() } }, true);
+  await q("DELETE FROM live_activity_tokens WHERE kind='activity' AND order_id=$1", [o.id]);
 }
 
 /** Called with captain location updates: refreshes the ETA on the lock screen, at most once a minute per order. */

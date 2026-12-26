@@ -158,18 +158,42 @@ export async function reserveCaptain(c: Db, orderId: string, start: Date, minute
 }
 
 /** Reserves exactly this captain (staff's own choice: working hours and zones only warn), or says what he is busy with. */
-export async function reserveExact(c: Db, orderId: string, captainId: string, start: Date, minutes: number) {
+export async function reserveExact(c: Db, orderId: string, captainId: string, start: Date, minutes: number, role: "main" | "helper" = "main") {
   const st = await getSettings(c);
   const until = new Date(start.getTime() + (minutes + st.booking.buffer_min) * 60_000);
   const k = await one<{ id: string; name: string }>("SELECT id, name FROM captains WHERE id=$1 AND status='active'", [captainId], c);
   if (!k) throw bad("captain_unavailable", "الكابتن غير متاح");
   try {
-    await q("INSERT INTO captain_bookings(order_id, captain_id, during, kind, role) VALUES ($1, $2, tstzrange($3, $4, '[)'), 'scheduled', 'main')", [orderId, k.id, start, until], c);
+    await q("INSERT INTO captain_bookings(order_id, captain_id, during, kind, role) VALUES ($1, $2, tstzrange($3, $4, '[)'), 'scheduled', $5)", [orderId, k.id, start, until, role], c);
   } catch (e: any) {
     if (e?.code === "23P01") throw conflict("captain_busy", `الكابتن ${k.name} عنده شغل ثاني بهذا الموعد`);
     throw e;
   }
   return k;
+}
+
+/**
+ * Staff moving an appointment: the same captain is kept whenever he has no other job then (even off shift, since staff
+ * decided), otherwise any free captain who works then.
+ */
+export async function reserveForStaff(c: Db, orderId: string, start: Date, minutes: number, zoneId: number | null, prefer: string | null,
+  role: "main" | "helper" = "main", exclude: (string | null)[] = []) {
+  if (prefer && !exclude.includes(prefer)) {
+    await q("SAVEPOINT keep_captain", [], c);
+    try {
+      const k = await reserveExact(c, orderId, prefer, start, minutes, role);
+      await q("RELEASE SAVEPOINT keep_captain", [], c);
+      return k;
+    } catch (e: any) {
+      await q("ROLLBACK TO SAVEPOINT keep_captain", [], c);
+      if (!["captain_busy", "captain_unavailable"].includes(e?.code)) throw e;
+    }
+  }
+  try { return await reserveCaptain(c, orderId, start, minutes, zoneId, null, role, exclude); }
+  catch (e: any) {
+    if (e?.code !== "slot_full") throw e;
+    throw conflict("slot_full", role === "helper" ? "ماكو كابتن ثاني فارغ بهذا الوقت، اختر وقت ثاني" : "ماكو كابتن فارغ بهذا الوقت، اختر وقت ثاني");
+  }
 }
 
 /** Reserves the second captain of a two-captain appointment (never the main captain) and records them on the order. */
