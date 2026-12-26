@@ -6,6 +6,7 @@ import { dateTime, L, money, num, pick } from "../shared/i18n";
 import { LEDGER_KIND, ledgerKind } from "../shared/status";
 import { Badge, Button, ErrorBox, Segmented, SkeletonCards, Switch, useConfirm, useToast } from "../shared/ui";
 import { api, useAdmin } from "./ctx";
+import { rangeQuery, RangeBar, rangeText, useRange } from "./DateRange";
 import { PageHead, Pager, Table } from "./kit";
 
 const SYS: Record<string, [string, string, string]> = {
@@ -18,31 +19,72 @@ const SYS: Record<string, [string, string, string]> = {
   captain_payouts: ["مدفوعات وتسويات الكباتن", "Captain payouts & settlements", ""],
   rewards_expense: ["مكافآت الكباتن", "Captain bonuses", ""],
   refund_expense: ["تعويضات", "Goodwill refunds", ""],
-  adjustments: ["تعديلات يدوية", "Manual adjustments", ""],
+  adjustments: ["تعديلات يدوية", "Manual adjustments", "رصيد أضافته الإدارة للزبائن أو خصمته"],
+  company_receivable: ["ديون الشركات (فواتير)", "Owed by companies", "سالب = مبالغ لم تسددها الشركات بعد"],
+  company_receipts: ["تسديدات الشركات", "Company payments received", ""],
 };
 
+const PAID_BY: Record<string, [string, string]> = {
+  cash: ["نقداً", "Cash"], wallet: ["من المحفظة", "Wallet"], gateway: ["دفع إلكتروني", "Online"], company: ["على حساب الشركات", "Company account"],
+  subscription: ["غسلات من الاشتراكات", "Subscription washes"], credit: ["غسلات مجانية", "Free washes"],
+};
+const Stat = ({ label, value, sub, bad }: { label: string; value: string; sub?: string; bad?: boolean }) => (
+  <div className="card"><div className="stat"><span className="label">{label}</span><span className="value num" style={{ color: bad ? "var(--danger)" : undefined }}>{value}</span>{sub && <span className="xs faint">{sub}</span>}</div></div>
+);
+
+/** What the company sold and earned between the two chosen dates. */
+function Period({ p }: { p: any }) {
+  const line = (label: string, value: string, hint?: string) => <div className="fin-row" key={label}><div><b>{label}</b>{hint && <div className="xs faint">{hint}</div>}</div><span className="num">{value}</span></div>;
+  return (
+    <>
+      <div className="kpis fin-kpis">
+        <Stat label={L("المبيعات", "Sales")} value={money(p.sales)} />
+        <Stat label={L("حصة الشركة (عمولات)", "Company share (commission)")} value={money(p.commission)} />
+        <Stat label={L("ربح الشركة", "Company profit")} value={money(p.net)} bad={p.net < 0} sub={L("بعد الخصومات والمكافآت والتعويضات", "After discounts, bonuses and goodwill")} />
+        <Stat label={L("غسلات مكتملة", "Completed washes")} value={num(p.washes)} sub={p.cancelled ? L(`ملغية: ${num(p.cancelled)}`, `Cancelled: ${num(p.cancelled)}`) : undefined} />
+      </div>
+      <div className="card fin-list">
+        {p.methods.map((m: any) => line(PAID_BY[m.method] ? L(PAID_BY[m.method][0], PAID_BY[m.method][1]) : m.method, money(m.sales), L(`عدد الغسلات: ${num(m.n)}`, `Washes: ${num(m.n)}`)))}
+        {line(L("أرباح الكباتن من الغسلات", "Captains' earnings"), money(p.captain_earnings))}
+        {line(L("تكلفة الخصومات والجوائز", "Discounts and prizes"), money(p.promo_cost), L("خصومات، كاش باك، عجلة الحظ، مكافآت النقاط", "Discounts, cashback, wheel, points rewards"))}
+        {line(L("مكافآت الكباتن", "Captain bonuses"), money(p.captain_bonuses))}
+        {line(L("تعويضات الزبائن", "Goodwill refunds"), money(p.goodwill))}
+        {line(L("اشتراكات مباعة", "Subscriptions sold"), money(p.subscriptions.total), L(`العدد: ${num(p.subscriptions.n)}. لا تدخل بالمبيعات، وربحها يُحسب مع كل غسلة تُستخدم`, `Count: ${num(p.subscriptions.n)}. Not part of sales; profit is counted as each wash is used`))}
+      </div>
+      <p className="xs faint" style={{ margin: 0 }}>{L("ربح الشركة قبل مصاريفك الخارجية مثل المواد والإعلانات ورسوم بوابة الدفع.", "Profit is before outside costs such as supplies, ads and gateway fees.")}</p>
+    </>
+  );
+}
+
 export function Finance() {
-  const { data, error, reload } = useLoad<any>(api, "/admin/finance/summary");
-  if (error) return <ErrorBox message={error} onRetry={reload} />;
+  const [range, setRange] = useRange();
+  const qs = rangeQuery(range);
+  const { data, error, loading, reload } = useLoad<any>(api, `/admin/finance/summary${qs ? `?${qs}` : ""}`, [qs]);
+  if (error && !data) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <SkeletonCards n={4} h={90} />;
   const t = data.totals;
   return (
     <div className="stack">
       <PageHead title={L("الملخص المالي", "Finance overview")} sub={L("كل الأرقام محسوبة من دفتر القيود المزدوج غير القابل للتعديل", "All figures come from the immutable double-entry ledger")} />
-      <div className={`card row`} style={{ background: t.integrity_issues ? "var(--danger-bg)" : "var(--success-bg)" }}>
-        {t.integrity_issues ? <ShieldAlert color="var(--danger)" /> : <ShieldCheck color="var(--success)" />}
-        <div className="grow"><b>{t.integrity_issues ? L(`تنبيه: ${t.integrity_issues} حساب لا يطابق مجموع قيوده`, `Warning: ${t.integrity_issues} accounts don't match their entries`) : L("سلامة الدفتر: كل الأرصدة مطابقة لقيودها وكل معاملة متوازنة", "Ledger integrity: every balance matches its entries and every transaction balances")}</b></div>
-      </div>
-      <div className="kpis">
+      <RangeBar value={range} onChange={setRange} />
+      {error && <ErrorBox message={error} onRetry={reload} />}
+      <h2 className="fin-h">{L("حساب الفترة", "This period")} <small>{rangeText(range)}</small></h2>
+      <div className="stack" style={{ opacity: loading ? .55 : 1, transition: "opacity .15s" }}><Period p={data.period} /></div>
+      <h2 className="fin-h">{L("الأرصدة الحالية", "Balances now")} <small>{L("ما تتغير بتغيير التاريخ", "Not affected by the dates")}</small></h2>
+      <div className="kpis fin-kpis">
         <div className="card"><div className="stat"><span className="label">{L("محافظ الزبائن", "Customer wallets")}</span><span className="value num">{money(t.customer_wallets)}</span></div></div>
         <div className="card"><div className="stat"><span className="label">{L("أرصدة كباتن متاحة", "Captain available")}</span><span className="value num">{money(t.captain_available)}</span></div></div>
         <div className="card"><div className="stat"><span className="label">{L("أرباح كباتن معلّقة", "Captain pending")}</span><span className="value num">{money(t.captain_pending)}</span></div></div>
         <div className="card"><div className="stat"><span className="label">{L("نقد بذمة الكباتن", "Cash owed by captains")}</span><span className="value num" style={{ color: t.captain_cash_debt ? "var(--danger)" : undefined }}>{money(t.captain_cash_debt)}</span></div></div>
       </div>
-      <Table head={[L("الحساب", "Account"), L("الرصيد", "Balance"), ""]}>
+      <div className={`card row`} style={{ background: t.integrity_issues ? "var(--danger-bg)" : "var(--success-bg)" }}>
+        {t.integrity_issues ? <ShieldAlert color="var(--danger)" /> : <ShieldCheck color="var(--success)" />}
+        <div className="grow"><b>{t.integrity_issues ? L(`تنبيه: ${t.integrity_issues} حساب لا يطابق مجموع قيوده`, `Warning: ${t.integrity_issues} accounts don't match their entries`) : L("سلامة الدفتر: كل الأرصدة مطابقة لقيودها وكل معاملة متوازنة", "Ledger integrity: every balance matches its entries and every transaction balances")}</b></div>
+      </div>
+      <Table head={[L("الحساب", "Account"), L("حركة الفترة", "Moved in period"), L("الرصيد الحالي", "Balance now"), ""]}>
         {data.system.map((a: any) => <tr key={a.id}><td><b>{SYS[a.kind] ? L(SYS[a.kind][0], SYS[a.kind][1]) : a.kind}</b>{SYS[a.kind]?.[2] && <div className="xs faint">{SYS[a.kind][2]}</div>}</td>
-          <td className="num" style={{ color: a.balance < 0 ? "var(--danger)" : undefined }}>{num(a.balance)}</td><td><Link className="link small" to={`/transactions`}>{L("المعاملات", "Transactions")}</Link></td></tr>)}
-        <tr><td><b>{L("أموال محجوزة لطلبات سحب", "Held for withdrawals")}</b></td><td className="num">{num(t.captain_hold)}</td><td><Link className="link small" to="/withdrawals">{L("السحوبات", "Withdrawals")}</Link></td></tr>
+          <td className="num">{num(data.period.movement[a.kind] ?? 0)}</td><td className="num" style={{ color: a.balance < 0 ? "var(--danger)" : undefined }}>{num(a.balance)}</td><td><Link className="link small" to={`/transactions`}>{L("المعاملات", "Transactions")}</Link></td></tr>)}
+        <tr><td><b>{L("أموال محجوزة لطلبات سحب", "Held for withdrawals")}</b></td><td>—</td><td className="num">{num(t.captain_hold)}</td><td><Link className="link small" to="/withdrawals">{L("السحوبات", "Withdrawals")}</Link></td></tr>
       </Table>
     </div>
   );
@@ -54,11 +96,14 @@ export function Transactions() {
   const [q, setQ] = useState("");
   const [term, setTerm] = useState("");
   const [offset, setOffset] = useState(0);
-  const qs = new URLSearchParams({ limit: String(LIMIT), offset: String(offset), ...(kind ? { kind } : {}), ...(term ? { q: term } : {}) }).toString();
+  const [range, setRange] = useRange();
+  const dates = rangeQuery(range);
+  const qs = new URLSearchParams({ limit: String(LIMIT), offset: String(offset), ...(kind ? { kind } : {}), ...(term ? { q: term } : {}), ...Object.fromEntries(new URLSearchParams(dates)) }).toString();
   const { data, error, reload } = useLoad<any[]>(api, `/admin/finance/transactions?${qs}`, [qs]);
   return (
     <>
       <PageHead title={L("سجل المعاملات المالية", "Ledger")} sub={L("كل معاملة متوازنة (مجموع قيودها صفر) ولا يمكن تعديلها أو حذفها", "Every transaction balances to zero and can never be edited or deleted")} />
+      <RangeBar value={range} onChange={(v) => { setOffset(0); setRange(v); }} />
       <div className="toolbar">
         <form className="input-group" style={{ flex: 1, minWidth: 240 }} onSubmit={(e) => { e.preventDefault(); setOffset(0); setTerm(q.trim()); }}><span className="addon"><Search size={16} /></span><input className="input" placeholder={L("رقم الطلب أو الوصف أو السبب", "Order no, description or reason")} value={q} onChange={(e) => setQ(e.target.value)} /></form>
         <select className="input" value={kind} onChange={(e) => { setOffset(0); setKind(e.target.value); }}><option value="">{L("كل الأنواع", "All kinds")}</option>{Object.keys(LEDGER_KIND).map((k) => <option key={k} value={k}>{ledgerKind(k)}</option>)}</select>
@@ -83,10 +128,13 @@ export function Transactions() {
 
 const PAY: Record<string, string> = { created: "", pending: "warning", succeeded: "success", failed: "danger", cancelled: "" };
 export function Payments() {
-  const { data, error, reload } = useLoad<any[]>(api, "/admin/payments");
+  const [range, setRange] = useRange();
+  const qs = rangeQuery(range);
+  const { data, error, reload } = useLoad<any[]>(api, `/admin/payments${qs ? `?${qs}` : ""}`, [qs]);
   return (
     <>
       <PageHead title={L("المدفوعات الإلكترونية", "Online payments")} sub={L("تُعتمد العملية فقط بعد التحقق منها مع بوابة الدفع", "A payment counts only after server-side verification with the gateway")} />
+      <RangeBar value={range} onChange={setRange} />
       {error ? <ErrorBox message={error} onRetry={reload} /> : !data ? <SkeletonCards n={6} h={44} /> : (
         <Table head={[L("التاريخ", "Date"), L("الزبون", "Customer"), L("الغرض", "Purpose"), L("البوابة", "Gateway"), L("المبلغ", "Amount"), L("الحالة", "Status"), L("مرجع البوابة", "Gateway ref"), L("تحقق", "Verified")]} empty={!data.length}>
           {data.map((p) => <tr key={p.id}><td className="xs">{dateTime(p.created_at)}</td><td>{p.customer_name || "—"}<div className="xs faint ltr" style={{ textAlign: "start" }}>{p.customer_phone}</div></td>

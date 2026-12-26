@@ -1631,3 +1631,21 @@ html.app-ui input, html.app-ui textarea, html.app-ui [contenteditable="true"], h
 .bk-row .xs { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bk-row:focus-visible, .bk-head:focus-visible { outline: 3px solid var(--aqua-500); border-radius: 8px; }
 @media (max-width: 960px) { .livemap.tabbed, .livemap.bk { height: auto; } .livemap.tabbed > div:first-child, .livemap.bk > div:first-child { height: 50vh; } }
+
+/* finance: date range and section headings */
+.range-bar { display: grid; gap: 10px; margin-bottom: 14px; }
+.stack > .range-bar { margin-bottom: 0; }
+.range-bar .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.range-bar .chips::-webkit-scrollbar { display: none; }
+.range-bar .chip { white-space: nowrap; min-height: 40px; flex: none; }
+.range-days { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.range-days label { display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--text-2); flex: 1 1 140px; max-width: 220px; min-width: 0; }
+.range-days .input { width: 100%; min-width: 0; min-height: 44px; }
+.fin-h { font-size: 18px; font-weight: 700; margin: 6px 0 0; }
+.fin-h small { font-size: 13px; font-weight: 500; color: var(--text-2); margin-inline-start: 6px; }
+.fin-list { padding-block: 4px; }
+.fin-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.fin-row:last-child { border-bottom: 0; }
+.fin-row > span { white-space: nowrap; font-weight: 600; }
+.fin-kpis .stat .value { font-size: clamp(15px, 4.5vw, 26px); }
+.stack > .fin-h { margin-top: 14px; }

@@ -1,3 +1,4 @@
+import { dateRange, financePeriod, inRange } from "../services/finance.js";
 import { captainThanks } from "../services/thanks.js";
 import { customerCars } from "../services/customerCars.js";
 import { announceAreasSafely, waitingAreas } from "../services/areaWaitlist.js";
@@ -878,7 +879,9 @@ adminRouter.get("/gifts", requirePerm("customers.view"), async (_req, res) => {
 });
 
 // ------------------------------------------------------------------ finance
-adminRouter.get("/finance/summary", requirePerm("finance.view"), async (_req, res) => {
+adminRouter.get("/finance/summary", requirePerm("finance.view"), async (req, res) => {
+  // Balances are always the current ones; `period` is what moved between ?from= and ?to=.
+  const period = await financePeriod(dateRange(req.query));
   const system = await q("SELECT id, kind, balance FROM ledger_accounts WHERE owner_type='system' ORDER BY kind");
   const totals = await one(`SELECT
       (SELECT COALESCE(sum(balance),0)::bigint FROM ledger_accounts WHERE owner_type='customer') AS customer_wallets,
@@ -887,23 +890,26 @@ adminRouter.get("/finance/summary", requirePerm("finance.view"), async (_req, re
       (SELECT COALESCE(sum(balance),0)::bigint FROM ledger_accounts WHERE owner_type='captain' AND kind='withdrawal_hold') AS captain_hold,
       (SELECT COALESCE(sum(-balance),0)::bigint FROM ledger_accounts WHERE owner_type='captain' AND kind='available' AND balance < 0) AS captain_cash_debt,
       (SELECT count(*)::int FROM ledger_integrity) AS integrity_issues`);
-  res.json({ system, totals });
+  res.json({ system, totals, period });
 });
 adminRouter.get("/finance/transactions", requirePerm("finance.view"), async (req, res) => {
   const { limit, offset } = page(req, 200);
   const kind = req.query.kind ? String(req.query.kind) : null;
   const term = req.query.q ? `%${String(req.query.q)}%` : null;
+  const r = dateRange(req.query);
   res.json(await q(
     `SELECT t.id, t.kind, t.description, t.reason, t.actor_type, t.created_at, o.order_no, ad.name AS admin_name,
             json_agg(json_build_object('owner_type', a.owner_type, 'owner_id', a.owner_id, 'kind', a.kind, 'amount', e.amount, 'balance_after', e.balance_after) ORDER BY e.id) AS entries
        FROM ledger_transactions t JOIN ledger_entries e ON e.transaction_id=t.id JOIN ledger_accounts a ON a.id=e.account_id
        LEFT JOIN orders o ON o.id=t.order_id LEFT JOIN admins ad ON ad.id=t.actor_id AND t.actor_type='admin'
       WHERE ($1::text IS NULL OR t.kind=$1) AND ($2::text IS NULL OR t.description ILIKE $2 OR o.order_no ILIKE $2 OR t.reason ILIKE $2)
-      GROUP BY t.id, o.order_no, ad.name ORDER BY t.created_at DESC LIMIT ${limit} OFFSET ${offset}`, [kind, term]));
+        AND ${inRange("t.created_at", 3, 4)}
+      GROUP BY t.id, o.order_no, ad.name ORDER BY t.created_at DESC LIMIT ${limit} OFFSET ${offset}`, [kind, term, r.from, r.to]));
 });
-adminRouter.get("/payments", requirePerm("finance.view"), async (_req, res) => {
+adminRouter.get("/payments", requirePerm("finance.view"), async (req, res) => {
+  const r = dateRange(req.query);
   res.json(await q(`SELECT p.id, p.purpose, p.ref_id, p.gateway, p.amount, p.status, p.gateway_ref, p.created_at, p.verified_at, p.raw->>'error' AS error, u.name AS customer_name, u.phone AS customer_phone
-                     FROM payments p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC LIMIT 300`));
+                     FROM payments p JOIN users u ON u.id=p.user_id WHERE ${inRange("p.created_at", 1, 2)} ORDER BY p.created_at DESC LIMIT 300`, [r.from, r.to]));
 });
 adminRouter.get("/gateways", requirePerm("payments.manage"), async (_req, res) => {
   const { gateway } = await import("../services/payments/index.js");
