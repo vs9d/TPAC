@@ -38,7 +38,7 @@ export async function cancelDay(adminId: string, i: DayCancelInput) {
   // Closed first, so nobody books the day while its bookings are being called off.
   if (i.closeDay) {
     await q(`INSERT INTO booking_blocks(day, zone_id, reason, created_by) SELECT $1,$2,$3,$4
-              WHERE NOT EXISTS (SELECT 1 FROM booking_blocks WHERE day=$1 AND start_time IS NULL AND (zone_id IS NULL OR zone_id=$2))`, [i.day, i.zoneId, "ظروف قاهرة", adminId]);
+              WHERE NOT EXISTS (SELECT 1 FROM booking_blocks WHERE day=$1 AND start_time IS NULL AND kind='closed' AND (zone_id IS NULL OR zone_id=$2))`, [i.day, i.zoneId, "ظروف قاهرة", adminId]);
   }
   const people = new Map<string, { id: string; name: string | null; phone: string; reach: boolean; refund: number; subscription: boolean; cancelled: number }>();
   const person = (o: any) => {

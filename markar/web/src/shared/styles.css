@@ -867,6 +867,10 @@ html, body { overflow-x: clip; max-width: 100%; }
 .slot:active { transform: scale(.95); }
 .slot:disabled, .day:disabled { background: #e6e6e4; border-color: #e6e6e4; color: #6f6f6b; cursor: not-allowed; transform: none; }
 .day:disabled .dn, .day:disabled .mn { color: inherit; }
+.day.full:not(.on) { background: #e6e6e4; border-color: #e6e6e4; color: #6f6f6b; }
+.near-slot { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 18px; border: 1.5px solid var(--sun-500); background: var(--sun-50); font: inherit; color: var(--text); text-align: start; cursor: pointer; }
+.near-slot b { display: block; margin-top: 2px; } .near-slot .dot-ic { flex: none; }
+.near-go { flex: none; padding: 8px 14px; border-radius: 999px; background: var(--sun-500); color: var(--ink-900); font-weight: 700; font-size: 13px; }
 .slot-why { display: block; font-size: 10.5px; line-height: 1.2; font-weight: 500; }
 .slot.on { background: var(--sun-500); border-color: var(--sun-500); color: var(--ink-900); box-shadow: 0 6px 16px -8px rgba(254,202,2,.9); }
 .tile.when { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-height: 132px; }

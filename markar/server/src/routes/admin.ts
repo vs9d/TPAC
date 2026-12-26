@@ -243,12 +243,13 @@ adminRouter.post("/day-cancel", requirePerm("orders.manage"), requirePerm("notif
 adminRouter.get("/late-orders", requirePerm("orders.view"), async (req, res) => res.json(await lateOrders(pool, bid(req))));
 adminRouter.post("/booking-blocks", requirePerm("orders.manage"), async (req, res) => {
   const b = parse(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), startTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
-    endTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(), zoneId: z.coerce.number().int().nullable().optional(), reason: z.string().max(200).optional() }), req.body);
+    endTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(), zoneId: z.coerce.number().int().nullable().optional(), reason: z.string().max(200).optional(),
+    kind: z.enum(["closed", "full"]).default("closed") }), req.body);
   if (!!b.startTime !== !!b.endTime || (b.startTime && b.endTime! <= b.startTime)) throw bad("range_invalid", "حدد وقت البداية والنهاية بشكل صحيح");
   if (bid(req) && !b.zoneId) throw bad("zone_required", "اختر منطقة من مناطق فرعك");
   if (b.zoneId) await scopeZone(req, b.zoneId);
-  const row = await one(`INSERT INTO booking_blocks(day, start_time, end_time, zone_id, reason, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-    [b.day, b.startTime ?? null, b.endTime ?? null, b.zoneId ?? null, b.reason ?? null, aid(req)]);
+  const row = await one(`INSERT INTO booking_blocks(day, start_time, end_time, zone_id, reason, created_by, kind) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+    [b.day, b.startTime ?? null, b.endTime ?? null, b.zoneId ?? null, b.reason ?? null, aid(req), b.kind]);
   await audit(pool, req, "booking.block", "booking_blocks", String(row.id), null, row);
   res.status(201).json(row);
 });

@@ -24,7 +24,7 @@ export function Availability() {
   const [zone, setZone] = useState<string>("");
   const board = useLoad<any>(api, `/admin/availability?date=${date}${zone ? `&zone=${zone}` : ""}`, [date, zone]);
   const late = useLoad<any[]>(api, "/admin/late-orders");
-  const [block, setBlock] = useState<{ start?: string; end?: string } | null>(null);
+  const [block, setBlock] = useState<{ start?: string; end?: string; kind?: "full" } | null>(null);
   const [staff, setStaff] = useState(false);
   const [dayOff, setDayOff] = useState(false);
   const toast = useToast();
@@ -46,6 +46,7 @@ export function Availability() {
       <PageHead title={L("التوفر والمواعيد", "Availability & bookings")} sub={L("كم كابتن فارغ بكل ساعة، وجدول كل كابتن، وإيقاف الحجز", "Free captains per hour, each captain's day, and closures")}
         actions={<>{can("map.view") && <Link className="btn secondary" to={`/map?view=bookings&date=${date}`}><MapPin size={16} />{L("على الخريطة", "On the map")}</Link>}
           {manage && <Button variant="secondary" icon={<CalendarX size={16} />} onClick={() => setBlock({})}>{L("إيقاف الحجز", "Close bookings")}</Button>}
+          {manage && <Button variant="secondary" icon={<Ban size={16} />} onClick={() => setBlock({ kind: "full" })}>{L("خلي الموعد ممتلئ", "Mark as full")}</Button>}
           {manage && can("notifications.send") && !me?.branch_id && <Button variant="soft-danger" icon={<Megaphone size={16} />} onClick={() => setDayOff(true)}>{L("إلغاء حجوزات يوم", "Call off a day")}</Button>}</>} />
 
       {(late.data?.length ?? 0) > 0 && (
@@ -92,7 +93,7 @@ export function Availability() {
         </div>
 
         <div className="card">
-          <div className="row between" style={{ marginBottom: 10 }}><b>{L("الكباتن الفارغون بكل وقت", "Free captains per time")}</b><span className="xs muted">{L("اضغط على وقت لإيقاف الحجز فيه", "Tap a time to close it")}</span></div>
+          <div className="row between" style={{ marginBottom: 10 }}><b>{L("الكباتن الفارغون بكل وقت", "Free captains per time")}</b><span className="xs muted">{L("اضغط على وقت حتى توقفه أو تخليه ممتلئ", "Tap a time to close it or mark it full")}</span></div>
           {!d.slots.length ? <div className="small muted">{L("لا توجد ساعات عمل في هذا اليوم", "No working hours on this day")}</div> : (
             <div className="cap-grid">
               {d.slots.map((s: any) => {
@@ -102,23 +103,24 @@ export function Availability() {
                   onClick={() => { const end = new Date(new Date(s.start).getTime() + (d.settings.slot_min ?? 30) * 60000); setBlock({ start: s.time, end: hhmm(end) }); }}>
                   <span className="num t">{s.time}</span>
                   <span className="bar"><i style={{ width: `${s.blocked ? 100 : pct}%` }} /></span>
-                  <span className="xs num">{s.blocked ? L("موقوف", "Closed") : s.past ? "—" : `${s.free}/${s.total}`}</span>
+                  <span className="xs num">{s.marked ? L("ممتلئ (منك)", "Marked full") : s.blocked ? L("موقوف", "Closed") : s.past ? "—" : `${s.free}/${s.total}`}</span>
                 </button>;
               })}
             </div>
           )}
           <div className="row wrap legend xs muted" style={{ marginTop: 10 }}>
-            <span><i className="ok" />{L("متاح", "Free")}</span><span><i className="low" />{L("قليل", "Few left")}</span><span><i className="full" />{L("ممتلئ — مخفي عن الزبائن", "Full — hidden from customers")}</span><span><i className="blocked" />{L("موقوف", "Closed")}</span>
+            <span><i className="ok" />{L("متاح", "Free")}</span><span><i className="low" />{L("قليل", "Few left")}</span><span><i className="full" />{L("ممتلئ — يطلع رصاصي للزبون", "Full — grey for customers")}</span><span><i className="blocked" />{L("موقوف", "Closed")}</span>
           </div>
         </div>
 
         {d.blocks.length > 0 && <div className="card">
-          <b>{L("أوقات موقوفة", "Closures")}</b>
+          <b>{L("أوقات موقوفة أو ممتلئة", "Closed or marked full")}</b>
           <div className="stack-sm" style={{ marginTop: 10 }}>{d.blocks.map((b: any) => (
             <div key={b.id} className="row block-row">
               <CalendarX size={16} />
               <span className="grow small">{b.start_time ? <span className="num" dir="ltr">{b.start_time.slice(0, 5)}–{b.end_time.slice(0, 5)}</span> : L("اليوم كامل", "Whole day")}
                 {b.zone_name_ar ? ` • ${b.zone_name_ar}` : ` • ${L("كل المناطق", "All zones")}`}{b.reason ? ` — ${b.reason}` : ""}</span>
+              <Badge tone={b.kind === "full" ? "warning" : ""}>{b.kind === "full" ? L("ممتلئ", "Full") : L("مغلق", "Closed")}</Badge>
               {manage && <button className="btn sm ghost" aria-label={L("حذف", "Delete")} onClick={async () => {
                 if (!(await confirm.ask({ title: L("فتح الحجز مرة ثانية؟", "Reopen bookings?"), confirm: L("فتح", "Reopen") }))) return;
                 try { await api.del(`/admin/booking-blocks/${b.id}`); void board.reload(); } catch (e: any) { toast.error(e.message); }
@@ -158,17 +160,20 @@ export function Availability() {
 
 const hhmm = (d: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Baghdad", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
 
-function BlockSheet({ open, init, date, zones, onClose, onDone }: { open: boolean; init: { start?: string; end?: string } | null; date: string; zones: any[]; onClose: () => void; onDone: () => void }) {
+function BlockSheet({ open, init, date, zones, onClose, onDone }: { open: boolean; init: { start?: string; end?: string; kind?: "full" } | null; date: string; zones: any[]; onClose: () => void; onDone: () => void }) {
   const [whole, setWhole] = useState(false);
+  const [full, setFull] = useState(false);
   const [f, setF] = useState<any>({});
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const key = JSON.stringify(init);
   const [seen, setSeen] = useState("");
-  if (open && seen !== key) { setSeen(key); setWhole(!init?.start); setF({ day: date, startTime: init?.start ?? "12:00", endTime: init?.end ?? "13:00", zoneId: "", reason: "" }); }
+  if (open && seen !== key) { setSeen(key); setFull(init?.kind === "full"); setWhole(!init?.start); setF({ day: date, startTime: init?.start ?? "12:00", endTime: init?.end ?? "13:00", zoneId: "", reason: "" }); }
   return (
     <Sheet open={open} onClose={onClose} title={L("إيقاف استقبال الحجوزات", "Close bookings")}>
       <div className="stack">
+        <Field label={L("شلون يطلع للزبون؟", "How customers see it")}><div className="row wrap">
+          <button className={`chip ${full ? "on" : ""}`} onClick={() => setFull(true)}>{L("ممتلئ", "Full")}</button><button className={`chip ${!full ? "on" : ""}`} onClick={() => setFull(false)}>{L("مغلق", "Closed")}</button></div></Field>
         <Field label={L("اليوم", "Day")}><input className="input ltr" type="date" value={f.day ?? ""} onChange={(e) => setF({ ...f, day: e.target.value })} /></Field>
         <div className="row wrap"><button className={`chip ${whole ? "on" : ""}`} onClick={() => setWhole(true)}>{L("اليوم كامل", "Whole day")}</button><button className={`chip ${!whole ? "on" : ""}`} onClick={() => setWhole(false)}>{L("ساعات معينة", "Some hours")}</button></div>
         {!whole && <div className="grid-2">
@@ -178,14 +183,14 @@ function BlockSheet({ open, init, date, zones, onClose, onDone }: { open: boolea
         <Field label={L("المنطقة", "Zone")}><select className="input" value={f.zoneId} onChange={(e) => setF({ ...f, zoneId: e.target.value })}>
           <option value="">{L("كل المناطق", "All zones")}</option>{zones.map((z) => <option key={z.id} value={z.id}>{pick(z, "name")}</option>)}</select></Field>
         <Field label={L("السبب (اختياري)", "Reason (optional)")}><input className="input" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder={L("عطلة رسمية", "Public holiday")} /></Field>
-        <div className="xs muted">{L("الحجوزات الموجودة تبقى؛ الإيقاف يمنع الحجوزات الجديدة فقط.", "Existing bookings stay; this only stops new ones.")}</div>
+        <div className="xs muted">{L("يطلع رصاصي وما ينحجز، ويقترح التطبيق أقرب موعد فارغ. الحجوزات الموجودة تبقى.", "It shows in grey and can't be booked; the app suggests the nearest free time. Existing bookings stay.")}</div>
         <Button variant="primary" loading={busy} onClick={async () => {
           setBusy(true);
           try {
-            await api.post("/admin/booking-blocks", { day: f.day, startTime: whole ? null : f.startTime, endTime: whole ? null : f.endTime, zoneId: f.zoneId ? Number(f.zoneId) : null, reason: f.reason || undefined });
-            toast.success(L("تم إيقاف الحجز", "Bookings closed")); onDone();
+            await api.post("/admin/booking-blocks", { day: f.day, startTime: whole ? null : f.startTime, endTime: whole ? null : f.endTime, zoneId: f.zoneId ? Number(f.zoneId) : null, reason: f.reason || undefined, kind: full ? "full" : "closed" });
+            toast.success(full ? L("صار يطلع ممتلئ للزبائن", "Now shown as full") : L("تم إيقاف الحجز", "Bookings closed")); onDone();
           } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
-        }}>{L("إيقاف", "Close")}</Button>
+        }}>{full ? L("خليه ممتلئ", "Mark as full") : L("إيقاف", "Close")}</Button>
       </div>
     </Sheet>
   );

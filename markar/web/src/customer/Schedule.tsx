@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarClock, Moon, Sun, Sunrise, Zap } from "lucide-react";
+import { CalendarCheck, CalendarClock, Moon, Sun, Sunrise, Zap } from "lucide-react";
 import { L, locale } from "../shared/i18n";
 import { Button, ErrorBox, Sheet, Skeleton, useToast } from "../shared/ui";
 import { api, instantMessage, instantOff, useData } from "./ctx";
 
 type Slot = { start: string; time: string; why?: "full" | "closed" };
-type SlotsResp = { enabled: boolean; days: string[]; closedDays?: string[]; taken?: Slot[]; date?: string; slots: Slot[]; minutes?: number; message?: string };
+type SlotsResp = { enabled: boolean; days: string[]; closedDays?: string[]; fullDays?: string[]; nearest?: string | null; taken?: Slot[]; date?: string; slots: Slot[]; minutes?: number; message?: string };
 
 import * as W from "../shared/when";
 const { clock, dayName, dayNum, localDay, monthName } = W;
@@ -47,12 +47,18 @@ export function SlotPicker({ lat, lng, serviceId, addonIds, value, onChange, exc
     <div className="stack">
       <div className="day-strip" role="listbox" aria-label={L("اختر اليوم", "Choose a day")}>
         {!data ? [1, 2, 3, 4, 5].map((i) => <Skeleton key={i} w={64} h={78} r={20} />) : [...data.days, ...(data.closedDays ?? [])].sort().map((d) => {
-          const shut = !!data.closedDays?.includes(d);
+          const shut = !!data.closedDays?.includes(d), full = !!data.fullDays?.includes(d);
           return (
-          <button key={d} role="option" aria-selected={d === day} disabled={shut} className={`day ${d === day ? "on" : ""}`} onClick={() => { setDay(d); }}>
-            <span className="dn">{dayName(d)}</span><b className="num">{dayNum(d)}</b><span className="mn">{shut ? L("مغلق", "Closed") : monthName(d)}</span>
+          <button key={d} role="option" aria-selected={d === day} disabled={shut} className={`day ${full ? "full" : ""} ${d === day ? "on" : ""}`} onClick={() => { setDay(d); }}>
+            <span className="dn">{dayName(d)}</span><b className="num">{dayNum(d)}</b><span className="mn">{shut ? L("مغلق", "Closed") : full ? L("ممتلئ", "Full") : monthName(d)}</span>
           </button>); })}
       </div>
+      {!loading && data?.nearest && !value && (!data.slots.length || !!data.taken?.length) && (
+        <button className="near-slot rise" onClick={() => { setDay(localDay(new Date(data.nearest!))); onChange(data.nearest!); }}>
+          <span className="dot-ic tone-sun"><CalendarCheck size={20} /></span>
+          <span className="grow"><span className="xs muted">{data.slots.length ? L("أقرب موعد فارغ", "Nearest free time") : L("هذا اليوم ممتلئ، وأقرب موعد فارغ", "This day is full. Nearest free time")}</span><b>{slotLabel(data.nearest)}</b></span>
+          <span className="near-go">{L("اختاره", "Choose")}</span>
+        </button>)}
       {loading && !data?.slots?.length ? <div className="slot-grid">{[1, 2, 3, 4, 5, 6, 7, 8].map((i) => <Skeleton key={i} h={46} r={14} />)}</div>
         : !groups.length ? <div className="card flat center stack-sm" style={{ padding: 22 }}>
             <CalendarClock size={26} style={{ margin: "0 auto", opacity: .5 }} />
@@ -60,13 +66,13 @@ export function SlotPicker({ lat, lng, serviceId, addonIds, value, onChange, exc
             <span className="xs muted">{data?.message ?? L("جرّب يوماً آخر — كل الكباتن محجوزون", "Try another day — all captains are booked")}</span>
           </div>
         : <>
-          {!data?.slots.length && <div className="card flat small center">{L("كل مواعيد هذا اليوم محجوزة أو مغلقة، جرّب يوم ثاني", "Every time on this day is taken or closed, try another day")}</div>}
+          {!data?.slots.length && <div className="card flat small center">{L("كل مواعيد هذا اليوم ممتلئة أو مغلقة، جرّب يوم ثاني", "Every time on this day is full or closed, try another day")}</div>}
           {groups.map((g) => (
           <div key={g.key} className="stack-sm rise">
             <div className="row xs muted" style={{ gap: 6 }}>{g.icon}{L(g.ar, g.en)}</div>
             <div className="slot-grid">
               {g.slots.map((s) => <button key={s.start} disabled={!!s.why} className={`slot ${value === s.start && !s.why ? "on" : ""}`} onClick={() => onChange(s.start)}>
-                <span className="num">{clock(s.start)}</span>{s.why && <span className="slot-why">{s.why === "full" ? L("محجوز", "Booked") : L("مغلق", "Closed")}</span>}</button>)}
+                <span className="num">{clock(s.start)}</span>{s.why && <span className="slot-why">{s.why === "full" ? L("ممتلئ", "Full") : L("مغلق", "Closed")}</span>}</button>)}
             </div>
           </div>
         ))}</>}

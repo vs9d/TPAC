@@ -32,17 +32,18 @@ export async function jobMinutes(db: Db, serviceId: number, addonIds: number[] =
   return Math.max(15, r?.m ?? 30);
 }
 
-/** Working days from today to today + days_ahead: the ones open for booking, and the ones staff closed. */
+/** Working days from today to today + days_ahead: the ones open for booking, and the ones staff closed. `full`: open days staff marked full. */
 export async function bookingDays(db: Db, zoneId: number | null) {
   const s = (await getSettings(db)).booking;
   const today = todayLocal();
   const days = Array.from({ length: s.days_ahead + 1 }, (_, i) => addDays(today, i));
-  const closed = await q<{ day: string }>(
-    `SELECT to_char(day,'YYYY-MM-DD') AS day FROM booking_blocks WHERE start_time IS NULL AND day BETWEEN $1 AND $2 AND (zone_id IS NULL OR zone_id = $3)`,
+  const marks = await q<{ day: string; kind: string }>(
+    `SELECT to_char(day,'YYYY-MM-DD') AS day, kind FROM booking_blocks WHERE start_time IS NULL AND day BETWEEN $1 AND $2 AND (zone_id IS NULL OR zone_id = $3)`,
     [days[0], days.at(-1), zoneId], db);
-  const shut = new Set(closed.map((c) => c.day));
+  const shut = new Set(marks.filter((m) => m.kind === "closed").map((m) => m.day)), full = new Set(marks.filter((m) => m.kind === "full").map((m) => m.day));
   const working = days.filter((d) => (s.hours[String(dowOf(d))] ?? []).length > 0);
-  return { open: working.filter((d) => !shut.has(d)), closed: working.filter((d) => shut.has(d)) };
+  const open = working.filter((d) => !shut.has(d));
+  return { open, closed: working.filter((d) => shut.has(d)), full: open.filter((d) => full.has(d)) };
 }
 export const bookableDays = async (db: Db, zoneId: number | null) => (await bookingDays(db, zoneId)).open;
 
@@ -73,11 +74,12 @@ export function onShift(c: Pick<Captain, "schedule">, s: Settings, start: Date, 
   return withinHours(c.schedule, start) && withinHours(c.schedule, new Date(end.getTime() - 60_000));
 }
 
-export type Slot = { start: string; time: string; free: number; total: number; blocked?: boolean; past?: boolean; off?: boolean };
+export type Slot = { start: string; time: string; free: number; total: number; blocked?: boolean; marked?: boolean; past?: boolean; off?: boolean };
 
 /**
  * The day's slot grid with capacity. `free` = captains who could take a job of `minutes` starting then.
  * Customers can only take slots with enough free captains; full and closed ones are shown to them in grey.
+ * `marked`: stopped by staff but shown as full, not as closed.
  * `off`: outside the zone's hours, or no captain works then — not a time that was ever on offer.
  */
 export async function daySlots(db: Db, date: string, zoneId: number | null, minutes: number, opts: { zoneHours?: any; exceptOrder?: string | null } = {}) {
@@ -87,9 +89,8 @@ export async function daySlots(db: Db, date: string, zoneId: number | null, minu
   const captains = await zoneCaptains(db, zoneId);
   const dayStart = at(date, 0), dayEnd = at(date, 24 * 60 + 12 * 60);
   const busy = await busyBetween(db, captains.map((c) => c.id), dayStart, dayEnd, opts.exceptOrder);
-  const blocks = await q<{ start_time: string | null; end_time: string | null }>(
-    `SELECT start_time::text, end_time::text FROM booking_blocks WHERE day = $1 AND (zone_id IS NULL OR zone_id = $2)`, [date, zoneId], db);
-  const wholeDay = blocks.some((b) => !b.start_time);
+  const blocks = await q<{ start_time: string | null; end_time: string | null; kind: string }>(
+    `SELECT start_time::text, end_time::text, kind FROM booking_blocks WHERE day = $1 AND (zone_id IS NULL OR zone_id = $2)`, [date, zoneId], db);
   const earliest = Date.now() + s.lead_min * 60_000;
   const brk = s.break_from && s.break_to ? [toMin(s.break_from), toMin(s.break_to)] : null;
 
@@ -98,14 +99,16 @@ export async function daySlots(db: Db, date: string, zoneId: number | null, minu
     const open = toMin(a), close = toMin(b) > open ? toMin(b) : toMin(b) + 24 * 60;
     for (let m = open; m + minutes <= close; m += s.slot_min) {
       const t0 = at(date, m), t1 = new Date(t0.getTime() + minutes * 60_000), t1b = new Date(t1.getTime() + s.buffer_min * 60_000);
-      const blocked = wholeDay || blocks.some((x) => x.start_time && m < toMin(x.end_time!) && m + minutes > toMin(x.start_time))
+      const hit = blocks.filter((x) => !x.start_time || (m < toMin(x.end_time!) && m + minutes > toMin(x.start_time)));
+      const shut = hit.some((x) => x.kind === "closed")
         || (!!brk && m < brk[1] && m + minutes > brk[0])
         || (opts.zoneHours ? !withinHours(opts.zoneHours, t0) : false);
+      const blocked = shut || hit.length > 0;
       const duty = captains.filter((c) => onShift(c, st, t0, t1));
       const off = !duty.length || (opts.zoneHours ? !withinHours(opts.zoneHours, t0) : false);
       const past = t0.getTime() < earliest;
       const free = blocked || past ? 0 : duty.filter((c) => !busy.some((x) => x.captain_id === c.id && new Date(x.s) < t1b && new Date(x.e) > t0)).length;
-      slots.push({ start: t0.toISOString(), time: hhmm(m), free, total: captains.length, ...(blocked ? { blocked } : {}), ...(past ? { past } : {}), ...(off ? { off } : {}) });
+      slots.push({ start: t0.toISOString(), time: hhmm(m), free, total: captains.length, ...(blocked ? { blocked } : {}), ...(blocked && !shut ? { marked: true } : {}), ...(past ? { past } : {}), ...(off ? { off } : {}) });
     }
   }
   return { date, minutes, captains: captains.length, slots };
@@ -122,6 +125,7 @@ export async function assertBookable(db: Db, start: Date, zoneId: number | null,
   const slot = grid.slots.find((x) => new Date(x.start).getTime() === start.getTime());
   if (!slot) throw bad("slot_invalid", "اختر موعداً من الأوقات المعروضة");
   if (slot.past) throw bad("slot_too_soon", "هذا الموعد قريب جداً، اختر وقتاً لاحقاً");
+  if (slot.marked) throw conflict("slot_full", "هذا الموعد ممتلئ، اختر وقتاً آخر");
   if (slot.blocked) throw bad("slot_closed", "هذا الوقت مغلق للحجز");
   if (slot.free === 0) throw conflict("slot_full", "هذا الموعد ممتلئ، اختر وقتاً آخر");
   if (slot.free < captains) throw conflict("slot_full", "ما يتوفر كابتنين بهذا الموعد، اختر وقتاً آخر");

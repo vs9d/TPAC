@@ -159,6 +159,29 @@ describe("scheduled booking & captain availability", () => {
     expect(await one("SELECT 1 FROM captain_bookings WHERE order_id=$1", [o.id])).toBeNull();
   });
 
+  it("staff can show a free time or day as full, and the nearest free time is suggested", async () => {
+    const c = await customer(), DAY = baghdadDate(3), NEXT = baghdadDate(4);
+    expect((await slots(c, DAY)).nearest).toBe(slotAt(DAY, (await slots(c, DAY)).slots[0].time));
+    const part = await admin.ok("POST", "/admin/booking-blocks", { day: DAY, startTime: "16:00", endTime: "17:00", kind: "full" });
+    const s = await slots(c, DAY);
+    expect(s.slots.some((x: any) => x.time === "16:00")).toBe(false);
+    expect(s.taken.find((x: any) => x.time === "16:00").why).toBe("full");
+    const no = await book(c, slotAt(DAY, "16:00"));
+    expect([no.status, no.body.error.code]).toEqual([409, "slot_full"]);
+    // Closed wins where both cover a time.
+    const shut = await admin.ok("POST", "/admin/booking-blocks", { day: DAY, startTime: "16:00", endTime: "16:30" });
+    expect((await slots(c, DAY)).taken.find((x: any) => x.time === "16:00").why).toBe("closed");
+    const whole = await admin.ok("POST", "/admin/booking-blocks", { day: DAY, kind: "full" });
+    const full = await slots(c, DAY);
+    expect(full.days).toContain(DAY); expect(full.fullDays).toEqual([DAY]); expect(full.date).toBe(DAY);
+    expect(full.slots).toEqual([]);
+    expect(full.nearest).toBe(slotAt(NEXT, (await slots(c, NEXT)).slots[0].time));
+    expect((await book(c, slotAt(DAY, "12:00"))).body.error.code).toBe("slot_full");
+    expect((await book(c, full.nearest)).status).toBe(201);
+    for (const b of [part, shut, whole]) await admin.ok("DELETE", `/admin/booking-blocks/${b.id}`);
+    expect((await slots(c, DAY)).fullDays).toEqual([]);
+  });
+
   it("starts an appointment shortly before its time (captain gets it as the current job)", async () => {
     const c = await customer();
     const o = (await book(c, slotAt(TOMORROW, "18:00"))).body.order;
