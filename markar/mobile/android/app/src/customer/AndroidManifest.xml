@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The customer app never tracks location in the background: drop the captain-only background-location service
+     and its foreground-service permission that the location plugin brings in, so Google Play asks no questions. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove" />
+    <application>
+        <service android:name="com.equimaps.capacitor_background_geolocation.BackgroundGeolocationService" tools:node="remove" />
+    </application>
+</manifest>
