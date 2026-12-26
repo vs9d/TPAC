@@ -1650,3 +1650,6 @@ html.app-ui input, html.app-ui textarea, html.app-ui [contenteditable="true"], h
 .fin-kpis .stat .value { font-size: clamp(15px, 4.5vw, 26px); }
 .stack > .fin-h { margin-top: 14px; }
 .chip:disabled { opacity: .4; cursor: not-allowed; }
+/* calling off a day */
+.day-list { display: grid; gap: 8px; max-height: 190px; overflow-y: auto; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.push-sample { display: grid; gap: 6px; justify-items: start; }

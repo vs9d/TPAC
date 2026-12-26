@@ -1,4 +1,5 @@
 import { dateRange, financePeriod, inRange } from "../services/finance.js";
+import { cancelDay, dayBookings } from "../services/dayCancel.js";
 import { captainThanks } from "../services/thanks.js";
 import { customerCars } from "../services/customerCars.js";
 import { announceAreasSafely, waitingAreas } from "../services/areaWaitlist.js";
@@ -223,6 +224,21 @@ adminRouter.get("/availability", requirePerm("orders.view"), async (req, res) =>
   const zone = req.query.zone ? Number(req.query.zone) : null;
   if (zone && Number.isFinite(zone)) await scopeZone(req, zone);
   res.json(await availabilityBoard(pool, date, Number.isFinite(zone) ? zone : null, bid(req)));
+});
+/** Calling off a day: what it would cancel, then the cancellation with one apology and personal discount code per customer. */
+const dayOnly = z.string().refine((s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && addDays(s, 0) === s && s >= addDays(todayLocal(), -14) && s <= addDays(todayLocal(), 60), "اليوم غير صحيح");
+adminRouter.get("/day-cancel", requirePerm("orders.manage"), async (req, res) => {
+  const b = parse(z.object({ date: dayOnly, zone: z.coerce.number().int().optional() }), req.query);
+  res.json(await dayBookings(b.date, b.zone ?? null));
+});
+adminRouter.post("/day-cancel", requirePerm("orders.manage"), requirePerm("notifications.send"), async (req, res) => {
+  const b = parse(z.object({ date: dayOnly, zoneId: z.coerce.number().int().nullable().optional(), includeCancelled: z.boolean().default(true), closeDay: z.boolean().default(true),
+    discount: z.coerce.number().int().min(0).max(100), maxDiscount: z.coerce.number().int().min(250).nullable().optional(), validDays: z.coerce.number().int().min(1).max(365).default(30),
+    title: t(2, 80), body: t(5, 500) }), req.body);
+  if (b.discount > 0 && !can(req.auth, "catalog.manage")) throw forbidden("ما عندك صلاحية إنشاء أكواد خصم");
+  const r = await cancelDay(aid(req), { ...b, day: b.date, zoneId: b.zoneId ?? null, maxDiscount: b.maxDiscount ?? null });
+  await audit(pool, req, "booking.day_cancel", "orders", b.date, null, { ...b, cancelled: r.cancelled, customers: r.customers, codes: r.codes, failed: r.failed });
+  res.json(r);
 });
 adminRouter.get("/late-orders", requirePerm("orders.view"), async (req, res) => res.json(await lateOrders(pool, bid(req))));
 adminRouter.post("/booking-blocks", requirePerm("orders.manage"), async (req, res) => {

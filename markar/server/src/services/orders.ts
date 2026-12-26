@@ -417,7 +417,8 @@ export async function completeOrder(captainId: string, orderId: string) {
 // ---------------------------------------------------------- cancellation
 const CUSTOMER_CANCEL_ORDER = ["awaiting_payment", "scheduled", "received", "searching", "no_captain", "accepted", "en_route", "arrived"];
 
-export async function cancelOrder(orderId: string, actor: { type: "customer" | "admin" | "system"; id: string | null }, reason: string) {
+/** `quiet`: no message to the customer or staff, because the caller sends one of its own for many orders. Captains are always told. */
+export async function cancelOrder(orderId: string, actor: { type: "customer" | "admin" | "system"; id: string | null }, reason: string, opts: { quiet?: boolean } = {}) {
   const s = await getSettings();
   const fx = new Effects();
   await tx(async (c) => {
@@ -480,6 +481,7 @@ export async function cancelOrder(orderId: string, actor: { type: "customer" | "
         emit(rooms.captain(o.captain_id), "order:cancelled", { order_id: orderId });
         await notify({ to: { type: "captain", id: o.captain_id }, kind: "order_cancelled", title: "تم إلغاء الطلب", body: `الطلب ${o.order_no} أُلغي`, data: { order_id: orderId } });
       }
+      if (opts.quiet) return;
       if (actor.type !== "customer") {
         await notify({ to: { type: "customer", id: o.user_id }, kind: "order_status", title: "تم إلغاء طلبك",
           body: `${reason}${o.payment_status === "paid" && o.total > 0 && o.payment_method !== "cash" ? " — أعيد المبلغ إلى محفظتك" : ""}`, data: { order_id: orderId } });

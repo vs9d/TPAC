@@ -29,6 +29,7 @@ let draft: { vehicleId: string | null; serviceId: number | null; addons: number[
  */
 export function OrderFlow() {
   const [params] = useSearchParams();
+  useState(() => { const c = params.get("code"); if (c && /^[A-Z0-9_-]{3,30}$/i.test(c)) savePromo(c.toUpperCase()); }); // opened from a message that carries a discount code
   const nav = useNavigate();
   const preview = useContext(SwipePreview);
   const [was] = useState(preview ? draft : null);

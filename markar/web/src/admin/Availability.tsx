@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Ban, CalendarClock, CalendarX, CheckCircle2, Clock, MapPin, Trash2, Users } from "lucide-react";
+import { AlertTriangle, Ban, CalendarClock, CalendarX, CheckCircle2, Clock, MapPin, Megaphone, Trash2, Users } from "lucide-react";
 import { useInterval, useLoad } from "../shared/hooks";
 import { L, num, pick } from "../shared/i18n";
 import { useSocketEvent } from "../shared/socket";
@@ -8,6 +8,7 @@ import { StatusBadge } from "../shared/status";
 import { Avatar, Badge, Button, ErrorBox, Field, Sheet, SkeletonCards, useConfirm, useToast } from "../shared/ui";
 import { clock, dayName, dayNum, localDay, monthName } from "../shared/when";
 import { api, sock, useAdmin } from "./ctx";
+import { DayCancelSheet } from "./DayCancel";
 import { PageHead } from "./kit";
 
 const addDays = (day: string, n: number) => localDay(new Date(new Date(`${day}T12:00:00+03:00`).getTime() + n * 86400_000));
@@ -17,7 +18,7 @@ const LATE: Record<string, [string, string]> = { not_started: ["لم يبدأ ا
 
 /** Captain availability and booking capacity: per-hour free captains, each captain's day, closures, zone staffing, late orders. */
 export function Availability() {
-  const { can } = useAdmin();
+  const { can, me } = useAdmin();
   const today = localDay(new Date());
   const [date, setDate] = useState(today);
   const [zone, setZone] = useState<string>("");
@@ -25,6 +26,7 @@ export function Availability() {
   const late = useLoad<any[]>(api, "/admin/late-orders");
   const [block, setBlock] = useState<{ start?: string; end?: string } | null>(null);
   const [staff, setStaff] = useState(false);
+  const [dayOff, setDayOff] = useState(false);
   const toast = useToast();
   const confirm = useConfirm();
   const [dirty, setDirty] = useState(false);
@@ -43,7 +45,8 @@ export function Availability() {
     <div className="stack-lg">
       <PageHead title={L("التوفر والمواعيد", "Availability & bookings")} sub={L("كم كابتن فارغ بكل ساعة، وجدول كل كابتن، وإيقاف الحجز", "Free captains per hour, each captain's day, and closures")}
         actions={<>{can("map.view") && <Link className="btn secondary" to={`/map?view=bookings&date=${date}`}><MapPin size={16} />{L("على الخريطة", "On the map")}</Link>}
-          {manage && <Button variant="secondary" icon={<CalendarX size={16} />} onClick={() => setBlock({})}>{L("إيقاف الحجز", "Close bookings")}</Button>}</>} />
+          {manage && <Button variant="secondary" icon={<CalendarX size={16} />} onClick={() => setBlock({})}>{L("إيقاف الحجز", "Close bookings")}</Button>}
+          {manage && can("notifications.send") && !me?.branch_id && <Button variant="soft-danger" icon={<Megaphone size={16} />} onClick={() => setDayOff(true)}>{L("إلغاء حجوزات يوم", "Call off a day")}</Button>}</>} />
 
       {(late.data?.length ?? 0) > 0 && (
         <div className="card late-card">
@@ -146,6 +149,7 @@ export function Availability() {
       </>}
 
       <BlockSheet open={!!block} init={block} date={date} zones={d?.zones ?? []} onClose={() => setBlock(null)} onDone={() => { setBlock(null); void board.reload(); }} />
+      <DayCancelSheet open={dayOff} date={date} zones={d?.zones ?? []} onClose={() => setDayOff(false)} onDone={() => { void board.reload(); void late.reload(); }} />
       <StaffSheet open={staff} zones={d?.zones ?? []} onClose={() => setStaff(false)} onDone={() => { setStaff(false); void board.reload(); }} />
       {confirm.node}
     </div>
