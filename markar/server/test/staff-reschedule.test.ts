@@ -49,6 +49,8 @@ it("moves a booking minutes before its time, to any minute, while the customer c
   expect((await move(id, at(day(1), "23:10"))).body.error.code).toBe("same_time");
   expect((await move(id, inMin(-10))).body.error.code).toBe("slot_past");
   expect((await move(id, inMin(90 * 1440))).body.error.code).toBe("slot_too_far");
+  const log = (await admin.ok("GET", `/admin/orders/${id}`)).events.filter((e: any) => e.status === "rescheduled");
+  expect(log.map((e: any) => e.data.to)).toEqual([to, at(day(1), "23:10")]);
   const told = await one("SELECT count(*)::int n FROM notifications WHERE recipient_id=$1 AND title='تغيّر موعد غسلتك'", [c.user?.id ?? (await one("SELECT user_id FROM orders WHERE id=$1", [id])).user_id]);
   expect(told.n).toBe(2);
   await cancel(id);

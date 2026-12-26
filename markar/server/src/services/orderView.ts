@@ -87,7 +87,7 @@ export function forAudience(o: any, audience: "customer" | "captain" | "admin") 
 }
 
 export async function orderEvents(db: Db, orderId: string) {
-  return q("SELECT id, status, actor_type, note, created_at, lat, lng FROM order_events WHERE order_id=$1 ORDER BY id", [orderId], db);
+  return q("SELECT id, status, actor_type, note, created_at, lat, lng, CASE WHEN status='rescheduled' THEN data END AS data FROM order_events WHERE order_id=$1 ORDER BY id", [orderId], db);
 }
 
 export async function addEvent(db: Db, orderId: string, status: string, actorType: string, actorId: string | null,
