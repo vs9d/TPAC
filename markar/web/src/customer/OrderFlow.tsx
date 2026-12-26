@@ -198,7 +198,7 @@ function VehicleStep({ vehicles, vehicleId, setVehicleId, onNext, fleet, family 
 }
 
 export function VehicleForm({ open, onClose, onSaved, initial, base = "/customer/vehicles" }: { open: boolean; onClose: () => void; onSaved: (v: any) => void; initial?: any; base?: string }) {
-  const { catalog, config } = useData();
+  const { catalog, config, catalogFailed, refresh } = useData();
   // What the operator asks for (company cars always take the full details).
   const company = base.includes("/company/");
   const rule = (k: string): { show: boolean; required: boolean } => company ? { show: true, required: k === "make" || k === "model" }
@@ -223,6 +223,8 @@ export function VehicleForm({ open, onClose, onSaved, initial, base = "/customer
     <Sheet open={open} onClose={onClose} title={initial ? L("تعديل السيارة", "Edit car") : L("سيارة جديدة", "New car")}>
       <div className="stack">
         <Field label={L("فئة السيارة", "Category")}>
+          {!catalog && (catalogFailed ? <ErrorBox message={L("ما گدرنا نحمّل فئات السيارات، دنحاول من جديد", "Couldn't load the car types, trying again")} onRetry={refresh} />
+            : <div className="grid-2"><Skeleton h={56} r={18} /><Skeleton h={56} r={18} /></div>)}
           <div className="grid-2">{catalog?.vehicleTypes.map((t) => (
             <button key={t.id} type="button" className={`tile ${f.vehicleTypeId === t.id ? "on" : ""}`} onClick={() => setF({ ...f, vehicleTypeId: t.id })}>
               <div className="row"><Car size={20} /><b className="grow">{pick(t, "name")}</b><span className="tick">{f.vehicleTypeId === t.id && <Check size={14} />}</span></div>

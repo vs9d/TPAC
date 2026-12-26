@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Api } from "../shared/api";
+import { loadUntil } from "../shared/retry";
 import { createSocket } from "../shared/socket";
 
 export const api = new Api("customer");
@@ -19,26 +20,41 @@ export type Config = { gateways: { key: string; name_ar: string; name_en: string
   order_note?: { text_ar: string; text_en: string } | null; home_hero?: HeroWords & { seconds?: number; slides?: (HeroWords & { link: string })[] } | null };
 
 type Area = { lat: number; lng: number; branch: number | null };
-const Ctx = createContext<{ catalog: Catalog | null; config: Config | null; refresh: () => void; setArea: (lat: number, lng: number, coverage: any) => void }>(
-  { catalog: null, config: null, refresh: () => {}, setArea: () => {} });
+const Ctx = createContext<{ catalog: Catalog | null; config: Config | null; catalogFailed: boolean; refresh: () => void; setArea: (lat: number, lng: number, coverage: any) => void }>(
+  { catalog: null, config: null, catalogFailed: false, refresh: () => {}, setArea: () => {} });
 
 /** The catalog follows the customer's place: a branch city (e.g. Mosul) has its own prices and services. */
 let area: Area | null = null;
 const catalogPath = () => (area ? `/catalog?lat=${area.lat}&lng=${area.lng}` : "/catalog");
 
+/** The last catalog stays on the phone, so car types and services are there at once and survive a failed load; a fresh copy replaces it. */
+const SAVED = "markar.catalog";
+const savedCatalog = (): Catalog | null => {
+  try { const c = JSON.parse(localStorage.getItem(SAVED) ?? "null"); return c?.vehicleTypes?.length && Array.isArray(c.services) && Array.isArray(c.plans) ? c : null; } catch { return null; }
+};
+
 export function DataProvider({ children }: { children: ReactNode }) {
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [catalog, setCatalog] = useState<Catalog | null>(savedCatalog);
+  const [catalogFailed, setFailed] = useState(false);
   const [config, setConfig] = useState<Config | null>(null);
-  const load = () => { api.get(catalogPath()).then(setCatalog).catch(() => {}); api.get("/config").then(setConfig).catch(() => {}); };
-  useEffect(load, []);
+  const stops = useRef<{ catalog?: () => void; config?: () => void }>({});
+  const loadCatalog = () => {
+    stops.current.catalog?.();
+    stops.current.catalog = loadUntil(() => api.get<Catalog>(catalogPath()), (c) => {
+      setCatalog(c); setFailed(false);
+      try { localStorage.setItem(SAVED, JSON.stringify(c)); } catch { /* storage full: only the copy is lost */ }
+    }, () => setFailed(true));
+  };
+  const load = () => { loadCatalog(); stops.current.config?.(); stops.current.config = loadUntil(() => api.get<Config>("/config"), setConfig); };
+  useEffect(() => { load(); return () => { stops.current.catalog?.(); stops.current.config?.(); }; }, []);
   const setArea = (lat: number, lng: number, coverage: any) => {
     if (!coverage?.ok) return;
     const branch = coverage.branch?.id ?? null;
     const was = area?.branch ?? null;
     area = { lat, lng, branch };
-    if (branch !== was || (catalog && (catalog.branch_id ?? null) !== branch)) api.get(catalogPath()).then(setCatalog).catch(() => {});
+    if (branch !== was || (catalog && (catalog.branch_id ?? null) !== branch)) loadCatalog();
   };
-  return <Ctx.Provider value={{ catalog, config, refresh: load, setArea }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ catalog, config, catalogFailed, refresh: load, setArea }}>{children}</Ctx.Provider>;
 }
 
 /** «مركار قريباً بمدينتك»: ask to be told when the branch opens. */

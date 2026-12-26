@@ -22,7 +22,7 @@ export function Subscriptions() {
   const [tab, setTab] = useState<"mine" | "plans">("mine");
   const { data, loading, error, reload } = useLoad<{ subscriptions: any[] }>(api, "/customer/subscriptions");
   const credits = useLoad<any[]>(api, "/customer/credits");
-  const { catalog } = useData();
+  const { catalog, catalogFailed, refresh } = useData();
   const [buy, setBuy] = useState<{ plan: any; vt: number | null; car?: string | null } | null>(null);
   const [period, setPeriod] = useState<"month" | "year">("month");
   const [vt, setVt] = useState<number | null>(null);
@@ -206,7 +206,8 @@ export function Subscriptions() {
               {svcIds.map((id) => <button key={id} className={svcPick === id ? "on" : ""} onClick={() => setSvcPick(id)}><Droplets size={16} />{pick(svc[id], "name")}</button>)}
             </div>
           )}
-          {shown.length === 0 && <Empty icon={<Ticket size={26} />} title={L("ماكو باقة بهالاختيار", "No plan for this choice")} text={L("جرّب حجم سيارة أو نوع غسيل ثاني.", "Try another car size or wash type.")} />}
+          {!catalog && (catalogFailed ? <ErrorBox message={L("ما گدرنا نحمّل الباقات، دنحاول من جديد", "Couldn't load the plans, trying again")} onRetry={refresh} /> : <SkeletonCards n={2} h={150} />)}
+          {catalog && shown.length === 0 && <Empty icon={<Ticket size={26} />} title={L("ماكو باقة بهالاختيار", "No plan for this choice")} text={L("جرّب حجم سيارة أو نوع غسيل ثاني.", "Try another car size or wash type.")} />}
           {shown.map((p) => {
             const car = showSizes ? vt : null;
             const price = priceFor(p, car);

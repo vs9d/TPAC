@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Api } from "../shared/api";
+import { loadUntil } from "../shared/retry";
 import { createSocket } from "../shared/socket";
 
 export const api = new Api("admin");
@@ -13,7 +14,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [catalog, setCatalog] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
-  const reloadCatalog = () => { api.get("/catalog").then(setCatalog).catch(() => {}); };
+  const reloadCatalog = () => { loadUntil(() => api.get("/catalog"), setCatalog); };
   useEffect(() => { api.get("/admin/me").then(setMe).catch((e) => setErr(e.message)); reloadCatalog(); }, []);
   // "branch.self": the account works for one branch (its «فرعي» page).
   const can = (p: string) => !!me && (p === "branch.self" ? !!me.branch_id : me.permissions.includes("*") || me.permissions.includes(p));

@@ -5,6 +5,7 @@ import { playTone, stopTone, type SoundCfg } from "../shared/sound";
 import { useConnected, useSocketEvent } from "../shared/socket";
 import { useToast } from "../shared/ui";
 import { api, sock } from "./ctx";
+import { loadUntil } from "../shared/retry";
 import { flushQueue, track } from "./tracker";
 
 const ACTIVE = ["accepted", "en_route", "arrived", "washing"];
@@ -41,7 +42,7 @@ export function CaptainProvider({ children }: { children: ReactNode }) {
       setMe(m); setOrder(cur.order); setOffer(cur.offer); setPoolState(pl ?? []); setHelpersState(hl ?? []); setError(null);
     } catch (e: any) { setError(e.message); } finally { setLoading(false); }
   }, []);
-  useEffect(() => { void refresh(); api.get("/config").then(setConfig).catch(() => {}); void registerNativePush(api, "/captain", "captain"); }, [refresh]);
+  useEffect(() => { void refresh(); const stop = loadUntil(() => api.get("/config"), setConfig); void registerNativePush(api, "/captain", "captain"); return stop; }, [refresh]);
   // Re-sync after every reconnect (offers may have expired meanwhile) and flush queued GPS fixes.
   useEffect(() => { if (connected) { flushQueue(); void refresh(); } }, [connected]);
   // GPS runs while online or on a job.
